@@ -1,0 +1,231 @@
+{
+  "about": "Asset slots for Paper Rocket. The game uses each file if present and falls back to code-made art and sound if not. Music and sfx: local Stable Audio 3 (tools/gen_audio.py). Textures and model references: local Qwen-Image-2.1 (tools/gen_images.py). 3D models: Higgsfield image-to-3D, slimmed by tools/prep_models.py.",
+  "music": {
+    "opening": {
+      "file": "assets/music/opening.mp3",
+      "loop": false,
+      "volume": 0.7,
+      "length": "30 s",
+      "prompt": "Whimsical opening theme for a children's toy-world flight game. Gentle music box and pizzicato strings in 3/4, warm acoustic guitar, a light bandoneon line nodding to Argentine tango, soft sense of wonder that swells as a camera falls from space to a sunny grassy field. 30 seconds, ends on a held major chord. No vocals."
+    },
+    "lab": {
+      "file": "assets/music/lab.mp3",
+      "loop": true,
+      "volume": 0.5,
+      "length": "60–90 s loop",
+      "prompt": "Curious, playful workshop music for a science lab scene in a kids' toy-world game. Marimba, plucked strings, soft clarinet, ticking percussion like a clockwork toy. Medium tempo, loops seamlessly, no vocals."
+    },
+    "flight": {
+      "file": "assets/music/flight.mp3",
+      "loop": true,
+      "volume": 0.5,
+      "length": "90–120 s loop",
+      "prompt": "Adventurous, sunny flying music for an old biplane over Patagonia and the sea. Acoustic guitar strumming, light strings, glockenspiel, a hint of Argentine folk (chacarera rhythm), uplifting but not loud, loops seamlessly, no vocals."
+    },
+    "space": {
+      "file": "assets/music/space.mp3",
+      "loop": true,
+      "volume": 0.45,
+      "length": "90 s loop",
+      "prompt": "Calm, glittering space ambience for a kids' rocket game: soft synth pads, celesta, slow arpeggios, sense of floating above a tiny bright Earth. Loops seamlessly, no vocals."
+    },
+    "match": {
+      "file": "assets/music/match.mp3",
+      "loop": true,
+      "volume": 0.5,
+      "length": "62 s",
+      "prompt": "Joyful football fiesta march, trumpets and trombones, Argentine murga bass drums with cymbals, hand claps, singalong melody, bright and proud, children game soundtrack, instrumental, 116 BPM"
+    }
+  },
+  "textures": {
+    "grass_detail": {
+      "file": "assets/textures/grass-detail.jpg",
+      "size": "512×512, seamless, near-white greyscale (multiplied over the ground colours)",
+      "prompt": "Seamless tileable top-down texture of short stylised cartoon grass, very light grey on near-white, soft small blades and speckles, low contrast, even lighting, no shadows, no objects, game texture."
+    },
+    "graph_paper": {
+      "file": "assets/textures/graph-paper.png",
+      "size": "1024×1024, seamless",
+      "prompt": "Seamless tileable texture of clean blueprint drafting paper: white with light blue grid lines every 1/16 of the image and stronger lines every 1/4, flat even lighting, top-down."
+    },
+    "wood_planks": {
+      "file": "assets/textures/wood-planks.png",
+      "size": "1024×1024, seamless",
+      "prompt": "Seamless tileable texture of warm honey-coloured wooden planks for a cartoon toy garage, vertical boards, soft rounded grain, bright and clean, stylised like a 3D toy, even lighting, no shadows."
+    },
+    "title_card": {
+      "file": "assets/textures/title.png",
+      "size": "2048×1024, transparent background",
+      "prompt": "Title lettering 'Paper Rocket' for a kids' game, chunky rounded 3D toy letters in red, cream and sky blue, a small red biplane looping around the words, soft studio lighting, transparent background, 2048×1024."
+    },
+    "water": {
+      "file": "assets/textures/water.jpg",
+      "size": "512×512, seamless greyscale",
+      "prompt": "see tools/gen_images.py"
+    },
+    "facade": {
+      "file": "assets/textures/facade.jpg",
+      "size": "512×512, 4×4 windows",
+      "prompt": "see tools/gen_images.py"
+    },
+    "crops": {
+      "file": "assets/textures/crops.jpg",
+      "size": "512×512, seamless",
+      "prompt": "see tools/gen_images.py"
+    }
+  },
+  "sfx": {
+    "engine": {
+      "file": "assets/sfx/engine.mp3"
+    },
+    "wind": {
+      "file": "assets/sfx/wind.mp3"
+    },
+    "meadow": {
+      "file": "assets/sfx/meadow.mp3"
+    },
+    "sea": {
+      "file": "assets/sfx/sea.mp3"
+    },
+    "hoop": {
+      "file": "assets/sfx/hoop.mp3"
+    },
+    "miss": {
+      "file": "assets/sfx/miss.mp3"
+    },
+    "checkpoint": {
+      "file": "assets/sfx/checkpoint.mp3"
+    },
+    "takeoff": {
+      "file": "assets/sfx/takeoff.mp3"
+    },
+    "touchdown": {
+      "file": "assets/sfx/touchdown.mp3"
+    },
+    "crash": {
+      "file": "assets/sfx/crash.mp3"
+    },
+    "win": {
+      "file": "assets/sfx/win.mp3"
+    },
+    "moo": {
+      "file": "assets/sfx/moo.mp3"
+    },
+    "baa": {
+      "file": "assets/sfx/baa.mp3"
+    },
+    "click": {
+      "file": "assets/sfx/click.mp3"
+    },
+    "fan": {
+      "file": "assets/sfx/fan.mp3",
+      "about": "desk fan, soft whirr, loop"
+    },
+    "paper": {
+      "file": "assets/sfx/paper.mp3",
+      "about": "a card part slides on paper"
+    },
+    "stamp": {
+      "file": "assets/sfx/stamp.mp3",
+      "about": "rubber stamp thump"
+    },
+    "tick": {
+      "file": "assets/sfx/tick.mp3",
+      "about": "small clock tick"
+    },
+    "pop": {
+      "file": "assets/sfx/pop.mp3",
+      "about": "small pop"
+    },
+    "backfire": {
+      "file": "assets/sfx/backfire.mp3",
+      "about": "engine backfire"
+    },
+    "spark": {
+      "file": "assets/sfx/spark.mp3",
+      "about": "electric spark"
+    },
+    "jet": {
+      "file": "assets/sfx/jet.mp3",
+      "about": "small jet engine, loop"
+    },
+    "starter": {
+      "file": "assets/sfx/starter.mp3",
+      "about": "turbine spooling up"
+    },
+    "whoomph": {
+      "file": "assets/sfx/whoomph.mp3",
+      "about": "burner lights"
+    },
+    "rocket": {
+      "file": "assets/sfx/rocket.mp3",
+      "about": "rocket engine roar, loop"
+    },
+    "ignition": {
+      "file": "assets/sfx/ignition.mp3",
+      "about": "rocket ignition"
+    },
+    "fuse": {
+      "file": "assets/sfx/fuse.mp3",
+      "about": "fuse fizzing"
+    },
+    "decouple": {
+      "file": "assets/sfx/decouple.mp3",
+      "about": "stage separation clack"
+    },
+    "chute": {
+      "file": "assets/sfx/chute.mp3",
+      "about": "parachute opens"
+    },
+    "splash": {
+      "file": "assets/sfx/splash.mp3",
+      "about": "capsule splashdown"
+    },
+    "plasma": {
+      "file": "assets/sfx/plasma.mp3",
+      "about": "re-entry rumble, loop"
+    },
+    "beep": {
+      "file": "assets/sfx/beep.mp3",
+      "about": "soft beep"
+    },
+    "camera": {
+      "file": "assets/sfx/camera.mp3",
+      "about": "camera shutter"
+    },
+    "puff": {
+      "file": "assets/sfx/puff.mp3",
+      "about": "cold gas thruster puff"
+    },
+    "ion": {
+      "file": "assets/sfx/ion.mp3",
+      "about": "ion engine hum, loop"
+    },
+    "servo": {
+      "file": "assets/sfx/servo.mp3",
+      "about": "small servo motor"
+    },
+    "chapter": {
+      "file": "assets/sfx/chapter.mp3",
+      "about": "chapter card chime"
+    },
+    "crowd": {
+      "file": "assets/sfx/crowd.mp3"
+    },
+    "drums": {
+      "file": "assets/sfx/drums.mp3"
+    },
+    "roar": {
+      "file": "assets/sfx/roar.mp3"
+    },
+    "cheer": {
+      "file": "assets/sfx/cheer.mp3"
+    },
+    "firework": {
+      "file": "assets/sfx/firework.mp3"
+    },
+    "whistle": {
+      "file": "assets/sfx/whistle.mp3"
+    }
+  }
+}

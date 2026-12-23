@@ -1,0 +1,157 @@
+/* Rocket flights: the paper dashboard (src/ui/rocketHud.js). Same paper as the plane's HUD (style.css). */
+#rhud { position: fixed; inset: 0; z-index: 10; pointer-events: none; font: 16px/1.3 var(--round); color: var(--ink);
+  --l: max(12px, env(safe-area-inset-left)); --r: max(12px, env(safe-area-inset-right)); --t: max(12px, env(safe-area-inset-top)); --b: max(12px, env(safe-area-inset-bottom)); }
+#rhud[hidden], #rhud [hidden] { display: none !important; }
+#rhud button { pointer-events: auto; }
+#rhud .lab { font: 600 12px var(--round); text-transform: uppercase; letter-spacing: .04em; color: var(--ink); white-space: nowrap; }
+#rhud kbd { font: 700 .74em/1 var(--round); background: #fffdf6; border: 1.5px solid #6d5a33; border-bottom-width: 3px; border-radius: 5px; padding: 2px 6px 1px; margin: 0 1px; white-space: nowrap; vertical-align: 2px; display: inline-block; }
+
+.rh-note { position: absolute; left: calc(var(--l) + 2px); top: calc(var(--t) + 4px); width: min(340px, 30vw); padding: 11px 15px 12px; background: #fbe9a2; border-color: #e5cf7c; border-radius: 2px; transform: rotate(-1.1deg); transform-origin: 40% 0; }
+.rh-note p { margin: 0; font: 22px/1.16 var(--hand); text-wrap: pretty; }
+.rh-note.flip { animation: rh-flip .35s ease-out; }
+@keyframes rh-flip { 0% { transform: rotate(-1.1deg) translateY(-8px) scale(.96); opacity: .4; } }
+.rh-note.warn { background: #ffd2c4; border-color: #e79a86; }
+
+.rh-board { position: absolute; left: 50%; top: calc(var(--t) + 6px); transform: translateX(-50%); display: grid; justify-items: center; }
+.rh-inst { display: flex; padding: 13px 14px 9px; border-radius: 6px; }
+.rh-inst > div { padding: 0 15px; display: grid; gap: 1px; min-width: 96px; }
+.rh-inst > div + div { border-left: 1.5px solid var(--edge); }
+.rh-inst b { font: 700 26px/1.05 var(--round); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rh-inst small { font: 15px/1 var(--hand); color: var(--soft); white-space: nowrap; min-height: 15px; }
+.rh-title { margin-top: -4px; transform: rotate(-1.4deg); z-index: 1; white-space: nowrap; }
+
+.rh-tools { position: absolute; right: var(--r); top: var(--t); display: flex; gap: 6px; }
+.rh-tools button { height: 44px; min-width: 44px; padding: 0 10px; background: var(--paper); border: 1px solid var(--edge); box-shadow: var(--shadow); border-radius: 5px; font: 600 14px var(--round); color: var(--ink); display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; }
+.rh-tools button[aria-pressed=true] { background: #dfe9f0; box-shadow: inset 0 2px 0 rgba(0,0,0,.08), var(--shadow); }
+.rh-tools svg { width: 20px; height: 20px; flex: none; }
+
+/* The flight-path chart: a pinned card, bigger with M. */
+.rh-chart { position: absolute; right: var(--r); top: calc(var(--t) + 62px); width: 262px; padding: 8px; border-radius: 5px; transform: rotate(.6deg); pointer-events: auto; cursor: zoom-in; transition: width .3s, transform .3s; }
+.rh-chart canvas { display: block; width: 100%; aspect-ratio: 10 / 12; border-radius: 3px; }
+.rh-chart.big { width: min(620px, 52vw, calc(100vh - 190px)); transform: none; cursor: zoom-out; z-index: 4; } .rh-chart.big canvas { aspect-ratio: 1; }
+.rh-chart.wide { width: 372px; } .rh-chart.wide canvas { aspect-ratio: 16 / 9; } .rh-chart.wide.big { width: min(900px, 74vw, calc((100vh - 200px) * 1.7)); }
+.rh-chart .cap { position: absolute; left: 50%; bottom: -12px; transform: translateX(-50%) rotate(-1.6deg); font-size: 12px; padding: 5px 12px; white-space: nowrap; pointer-events: none; }
+
+/* Left: throttle lever and the stage card. */
+.rh-left { position: absolute; left: var(--l); bottom: var(--b); display: flex; align-items: flex-end; gap: 12px; }
+.rh-lever { width: 78px; height: clamp(190px, 38vh, 270px); padding: 12px 8px 10px; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: auto; touch-action: none;
+  background: var(--kraft) repeating-linear-gradient(90deg, rgba(255,255,255,.06) 0 3px, rgba(0,0,0,.05) 3px 6px); border: 1px solid var(--kraft2); border-radius: 4px; box-shadow: inset 0 0 0 3px rgba(255,255,255,.12), var(--shadow); }
+.rh-lever .lab { font-weight: 700; color: #3b2a1a; } .rh-lever b { font: 700 19px var(--round); color: #3b2a1a; }
+.rh-track { position: relative; flex: 1; width: 46px; margin-top: 9px; }
+.rh-track::before { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 14px; margin-left: -7px; background: #6e5236; box-shadow: inset 0 2px 3px rgba(0,0,0,.45); border-radius: 3px; }
+.rh-track::after { content: ''; position: absolute; right: -4px; top: 10px; bottom: 10px; width: 8px; background: repeating-linear-gradient(180deg, #3b2a1a 0 2px, transparent 2px 14px); opacity: .55; }
+.rh-knob { position: absolute; left: 2px; right: 2px; height: 26px; margin-top: -13px; border-radius: 3px; background: linear-gradient(#e2513f, #c63c2f); box-shadow: 0 3px 0 #8d2a22, 0 5px 8px rgba(0,0,0,.3); }
+.rh-knob::after { content: ''; position: absolute; left: 9px; right: 9px; top: 12px; height: 2px; background: rgba(255,255,255,.75); }
+.rh-min { position: absolute; left: -3px; right: -3px; height: 0; border-top: 2px dashed #7a2a20; }
+.rh-hover { position: absolute; left: -8px; right: -8px; height: 8px; margin-top: -4px; border-radius: 2px; background: #6fbf57; border: 1.5px solid #2f6b2a; } .rh-lever b.ok { color: #2f6b2a; }
+.rh-stack { width: 128px; padding: 9px 9px 8px; border-radius: 5px; display: grid; gap: 4px; justify-items: center; }
+.rh-stack svg { width: 110px; height: clamp(120px, 27vh, 196px); overflow: visible; }
+.rh-stack .row { width: 100%; display: flex; justify-content: space-between; align-items: baseline; gap: 6px; border-top: 1px dashed var(--edge); padding-top: 3px; }
+.rh-stack .row span { font: 600 11px var(--round); color: var(--soft); } .rh-stack .row b { font: 700 14px var(--round); font-variant-numeric: tabular-nums; }
+
+/* Bottom right: the gauge that matters now, the lean dial, the big button. The middle stays free for the rocket. */
+.rh-dash { position: absolute; right: var(--r); bottom: var(--b); display: flex; align-items: flex-end; gap: 14px; } .rh-dash > .rh-dial { order: 1; } .rh-dash > .rh-actcol { order: 2; }
+.rh-dial { width: 138px; height: 138px; border-radius: 50%; padding: 0; display: grid; place-items: center; background: radial-gradient(circle, var(--paper) 0 62%, var(--paper2) 63% 100%); }
+.rh-dial svg { width: 100%; height: 100%; } .rh-dial text { font: 700 12px var(--round); fill: var(--ink); text-anchor: middle; }
+.rh-gauge { width: 150px; padding: 9px 10px 8px; display: grid; justify-items: center; gap: 0; border-radius: 6px; } .rh-gauge + .rh-gauge { margin-left: -4px; }
+.rh-gauge svg { width: 128px; height: 72px; } .rh-gauge b { font: 700 19px/1 var(--round); font-variant-numeric: tabular-nums; margin-top: -3px; } .rh-gauge small { font: 16px/1.05 var(--hand); color: var(--soft); text-align: center; }
+.rh-gauge.warn { background: #ffe3da; animation: rh-shake .18s infinite; }
+@keyframes rh-shake { 0%, 100% { transform: translate(1px, 0); } 50% { transform: translate(-1px, 1px); } }
+.rh-actcol { display: grid; justify-items: center; gap: 8px; min-width: 190px; }
+.rh-act { position: relative; min-width: 190px; padding: 12px 22px 11px; border: 0; border-radius: 6px; background: linear-gradient(#e2513f, #cf4334); color: #fff; box-shadow: 0 4px 0 var(--red2), 0 9px 16px rgba(20,20,40,.3); cursor: pointer; display: grid; justify-items: center; gap: 2px; touch-action: manipulation; }
+.rh-act b { font: 700 23px/1.05 var(--round); white-space: nowrap; } .rh-act small { font: 17px/1 var(--hand); opacity: .95; white-space: nowrap; }
+.rh-act i { position: absolute; top: -13px; right: -8px; font: 700 12px/1 var(--round); font-style: normal; color: var(--ink); background: #fffdf6; border: 1.5px solid #6d5a33; border-bottom-width: 3px; border-radius: 5px; padding: 4px 8px 3px; }
+.rh-act:active, .rh-act.down { transform: translateY(3px); box-shadow: 0 1px 0 var(--red2); }
+.rh-act.off { background: #e9dfca; color: var(--soft); box-shadow: 0 3px 0 #cdbf9f, 0 6px 12px rgba(20,20,40,.2); }
+.rh-act.hot { animation: rh-hot .7s ease-in-out infinite; }
+@keyframes rh-hot { 50% { transform: scale(1.045); box-shadow: 0 4px 0 var(--red2), 0 0 0 7px rgba(255, 214, 92, .85), 0 9px 16px rgba(20,20,40,.3); } }
+.rh-act.alt2 { background: var(--paper); color: var(--ink); box-shadow: 0 3px 0 var(--edge), 0 6px 12px rgba(20,20,40,.2); min-width: 150px; padding: 8px 16px 7px; } .rh-act.alt2 b { font-size: 17px; } .rh-act.alt2 small { font-size: 15px; color: var(--soft); }
+.rh-chips { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; justify-content: center; } .rh-chips:empty { display: none; } .rh-chips span { font: 600 14px/1 var(--round); color: #fff; text-shadow: 0 1px 3px rgba(20, 30, 60, .75); }
+.rh-chips button { border: 1px solid var(--edge); border-bottom-width: 3px; background: var(--paper); border-radius: 5px; padding: 7px 9px 6px; font: 600 14px/1 var(--round); color: var(--ink); cursor: pointer; } .rh-chips button[aria-pressed=true] { background: #2f6fae; border-color: #22507f; color: #fff; } .rh-chips .way { flex: 1 1 100%; background: #fff3c9; padding: 9px 12px 8px; font-size: 15px; }
+.rh-points { display: flex; gap: 5px; } .rh-points button { border: 1px solid var(--edge); border-bottom-width: 3px; background: var(--paper); border-radius: 5px; padding: 7px 10px 6px; font: 600 14px/1 var(--round); color: var(--ink); cursor: pointer; } .rh-points button[aria-pressed=true] { background: #2f6fae; border-color: #22507f; color: #fff; }
+
+.rh-count { position: absolute; left: 67%; top: 42%; width: 150px; height: 150px; margin: -75px 0 0 -75px; border-radius: 50%; display: grid; place-items: center; font: 700 88px/1 var(--round); color: var(--red); background: radial-gradient(circle, #fffaf0 0 60%, var(--paper2) 61% 100%); box-shadow: var(--shadow); }
+.rh-count.pop { animation: rh-pop .66s ease-out both; } @keyframes rh-pop { 0% { transform: scale(1.7); opacity: 0; } 22% { transform: scale(1); opacity: 1; } 78% { opacity: 1; } 100% { transform: scale(.92); opacity: 0; } }
+.rh-shout { position: absolute; left: 50%; top: 27%; transform: translate(-50%, -50%) rotate(-3deg); font: 700 34px/1 var(--round); color: #fff; background: var(--red); padding: 9px 20px 8px; border-radius: 4px; box-shadow: var(--shadow); white-space: nowrap; animation: rh-shout 1.7s ease-out both; }
+.rh-shout.good { background: #4f9a45; } .rh-shout.blue { background: #2f6fae; }
+@keyframes rh-shout { 0% { transform: translate(-50%, -50%) rotate(-3deg) scale(1.6); opacity: 0; } 12% { transform: translate(-50%, -50%) rotate(-3deg) scale(1); opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; } }
+.rh-warp { position: absolute; left: 50%; top: 150px; transform: translateX(-50%) rotate(-1deg); display: flex; gap: 8px; align-items: center; white-space: nowrap; font: 700 16px var(--round); text-transform: none; }
+.rh-keys { position: absolute; left: 254px; bottom: 18px; max-width: min(430px, calc(100vw - 944px)); text-transform: none; font: 600 13px/1.5 var(--round); letter-spacing: 0; text-align: left; transition: opacity .8s; }
+.rh-touch { position: absolute; right: var(--r); bottom: var(--b); display: none; gap: 10px; }
+.rh-touch button { width: 78px; height: 78px; border-radius: 50%; border: 1px solid var(--edge); background: radial-gradient(circle, var(--paper) 0 60%, var(--paper2) 61% 100%); box-shadow: var(--shadow); font-size: 28px; color: var(--ink); touch-action: none; } .rh-touch button.on { background: #dfe9f0; transform: translateY(2px); }
+.rh-tag { position: absolute; left: 0; top: 0; transform: translate(-50%, -100%); padding: 4px 9px 3px; font: 600 13px/1.1 var(--round); text-align: center; white-space: nowrap; border-radius: 3px; background: var(--paper); border: 1px solid var(--edge); box-shadow: var(--shadow); } .rh-tag::after { content: ''; position: absolute; left: 50%; bottom: -7px; margin-left: -6px; border: 6px solid transparent; border-top-color: var(--paper); border-bottom: 0; }
+.rh-forces { position: absolute; left: 50%; bottom: var(--b); transform: translateX(-50%); padding: 5px 12px; display: flex; gap: 14px; font: 600 13px var(--round); } .rh-forces span::before { content: ''; display: inline-block; width: 18px; height: 6px; margin-right: 6px; border-radius: 2px; background: var(--c); vertical-align: middle; }
+.rh-pause { position: absolute; inset: 0; background: rgba(40, 60, 90, .35); display: grid; place-items: center; pointer-events: auto; z-index: 9; } .rh-pause > div { padding: 22px 28px; display: grid; gap: 10px; min-width: 260px; justify-items: stretch; text-align: center; } .rh-pause h2 { margin: 0 0 4px; font: 700 28px var(--round); color: var(--red); }
+.rh-load { position: absolute; inset: 0; display: grid; place-items: center; background: linear-gradient(#7fc1ea, #cfe9f4); z-index: 20; transition: opacity .5s; } .rh-load.gone { opacity: 0; } .rh-load .card { padding: 20px 30px; font: 24px var(--hand); }
+.rh-flash { position: absolute; inset: 0; background: #fff; opacity: 0; } .rh-flash.go { animation: rh-flash .5s ease-out; } @keyframes rh-flash { 0% { opacity: .85; } 100% { opacity: 0; } }
+
+@media (pointer: coarse) {
+  .rh-touch:not([hidden]) { display: flex; } .rh-act i, .rh-keys { display: none; } .rh-dash { left: 46%; right: auto; transform: translateX(-50%); } .rh-chart { width: 190px; }
+}
+/* A tablet held sideways: the instruments stand between the rocket's card and the thumb buttons, two gauges on top of each other. */
+@media (pointer: coarse) and (min-aspect-ratio: 1/1) and (min-height: 521px) { .rh-dash { left: calc(var(--l) + 232px); right: calc(var(--r) + 176px); transform: none; justify-content: center; } .rh-gauges { flex-direction: column; } .rh-gauge + .rh-gauge { margin-left: 0; } .rh-act, .rh-actcol { min-width: 150px; } }
+/* Not quite wide enough for note, instruments and buttons in one row: the instruments go left and the note under them. The keys leave room for the gauges. */
+@media (max-width: 1290px) and (min-aspect-ratio: 1/1) and (min-height: 521px) { .rh-board { left: var(--l); transform: none; } .rh-note { top: calc(var(--t) + 126px); } .rh-keys { left: calc(var(--iright, 346px) + 16px); top: var(--t); bottom: auto; max-width: min(430px, calc(var(--ifree, 450px) - 32px)); box-sizing: border-box; } }   /* the key hints hang in the sky between the instruments and the buttons */
+@media (max-width: 1000px) { .rh-note { width: 260px; } .rh-note p { font-size: 19px; } .rh-chart { width: 200px; } .rh-chart.wide { width: 270px; } .rh-tools span { display: none; } .rh-inst > div { min-width: 78px; padding: 0 10px; } .rh-inst b { font-size: 21px; } }
+@media (max-height: 520px) {
+  .rh-inst { padding: 9px 8px 6px; } .rh-inst b { font-size: 18px; } .rh-inst small { font-size: 13px; min-height: 0; } .rh-title { font-size: 12px; padding: 5px 10px; }
+  .rh-note { width: 224px; padding: 8px 11px; } .rh-note p { font-size: 17px; } .rh-chart { width: 136px; top: calc(var(--t) + 52px); padding: 5px; } .rh-chart.wide { width: 214px; } .rh-chart .cap { font-size: 10px; padding: 3px 8px; }
+  .rh-lever { width: 66px; height: 170px; } #rhud .rh-lever .lab { font-size: 10.5px; letter-spacing: 0; } .rh-stack { width: 92px; padding: 6px; } .rh-stack svg { width: 78px; height: 92px; } .rh-stack .row b { font-size: 12px; } .rh-stack .row span { font-size: 9px; }
+  .rh-dial { width: 92px; height: 92px; } .rh-gauge { width: 118px; padding: 6px; } .rh-gauge svg { width: 100px; height: 56px; } .rh-gauge b { font-size: 14px; } .rh-gauge small { font-size: 13px; } .rh-gauge .lab { font-size: 10px; }
+  .rh-act { min-width: 134px; padding: 9px 14px; } .rh-act b { font-size: 18px; } .rh-act small { font-size: 14px; } .rh-actcol { min-width: 134px; } .rh-dash { gap: 8px; } .rh-touch button { width: 66px; height: 66px; }
+  .rh-warp { top: 108px; } .rh-count { width: 110px; height: 110px; margin: -55px 0 0 -55px; font-size: 62px; } .rh-shout { font-size: 25px; top: max(27%, 142px); } .rh-forces { bottom: calc(var(--b) + 106px); }
+}
+/* A phone held sideways: the instruments stand between the rocket's card and the thumb buttons. With less room two gauges stand on each other; on the smallest phones the buttons on top take two rows,
+   the instruments stand right beside the note, and the rocket's card shows the picture only. */
+@media (pointer: coarse) and (min-aspect-ratio: 1/1) and (max-height: 520px) { .rh-dash { left: calc(var(--l) + 178px); right: calc(var(--r) + 148px); transform: none; justify-content: center; } #rhud .rh-gauge .lab { letter-spacing: 0; white-space: nowrap; } }
+@media (pointer: coarse) and (min-aspect-ratio: 1/1) and (max-height: 520px) and (max-width: 830px) { .rh-gauges { flex-direction: column; gap: 5px !important; } .rh-gauge + .rh-gauge { margin-left: 0; } }
+@media (min-aspect-ratio: 1/1) and (max-height: 520px) and (min-width: 761px) and (max-width: 960px) { .rh-board { left: calc(var(--l) + 234px); right: calc(var(--r) + 202px); transform: none; } .rh-inst > div { padding: 0 11px; } .rh-chart.wide:not(.big) { width: 203px; } }
+@media (min-aspect-ratio: 1/1) and (max-height: 520px) and (max-width: 760px) {
+  .rh-tools { flex-wrap: wrap; width: 94px; } .rh-chart { top: calc(var(--t) + 102px); } .rh-board { left: calc(var(--l) + 232px); transform: none; max-width: calc(100vw - var(--l) - var(--r) - 334px); } .rh-inst > div { min-width: 0; flex: 0 1 auto; padding: 0 9px; } .rh-inst small { white-space: normal; line-height: .95; } #rhud .rh-inst .lab { letter-spacing: 0; } .rh-note p { font-size: 16px; }
+  .rh-left { gap: 8px; } .rh-stack { width: 66px; box-sizing: border-box; padding: 6px 4px; } .rh-stack .lab, .rh-stack .row { display: none; } .rh-stack svg { width: 56px; height: 104px; }
+  .rh-dash { left: calc(var(--l) + 146px); right: calc(var(--r) + 136px); gap: 6px; } .rh-act, .rh-actcol { min-width: 118px; } .rh-act { padding: 9px 10px; } .rh-act b { font-size: 17px; } .rh-act small { font-size: 13px; } .rh-act.alt2 { padding: 7px 8px 6px; min-width: 0; } .rh-act.alt2 small { font-size: 12px; } .rh-touch button { width: 62px; height: 62px; }
+  .rh-title { justify-self: start; } .rh-shout { top: 39%; } .rh-inst { padding: 9px 6px 6px; } .rh-inst > div { padding: 0 6px; min-width: min-content; } .rh-inst b { font-size: 16px; } #rhud .rh-inst .lab { font-size: 10.5px; }
+  .rh-warp { left: calc(var(--l) + 3px); top: calc(var(--down, 94px) + 1px); transform: rotate(-1deg); font-size: 14px; }   /* under the note: in the middle it would hide the rocket */
+  #rhud:not(:has(.rh-lever:not([hidden]))) .rh-dash { left: calc(var(--l) + 74px); }   /* no lever: more room */
+  #rhud:not(:has(.rh-lever:not([hidden]), .rh-stack:not([hidden]))) .rh-dash { left: var(--l); justify-content: space-between; }   /* the ion flight: the gauges in the free corner, the clock in the middle */
+  #rhud:not(:has(.rh-lever:not([hidden]), .rh-stack:not([hidden]))) .rh-warp { left: 50%; top: 123px; transform: translateX(-50%) rotate(-1deg); } #rhud:not(:has(.rh-lever:not([hidden]), .rh-stack:not([hidden]))) .rh-shout { top: 56%; }
+}
+/* Held upright: buttons and name on top, then the instruments and the note; the controls at the bottom, the middle stays free.
+   --up (over the buttons) and --down (under the note) come from rocketHud.js. */
+@media (max-aspect-ratio: 1/1) {
+  .rh-board { left: var(--l); right: var(--r); top: calc(var(--t) + 52px); transform: none; display: block; }
+  .rh-inst { padding: 9px 3px 7px; width: 100%; box-sizing: border-box; } .rh-inst > div { flex: 1 1 auto; min-width: 0; padding: 0 8px; } #rhud .rh-inst .lab { font-size: 11px; letter-spacing: 0; } .rh-inst b { font-size: 20px; } .rh-inst small { font-size: 14px; min-height: 14px; } .rh-inst::after { display: none; }
+  .rh-title { position: absolute; left: 0; top: -51px; margin: 0; max-width: calc(100vw - 246px); white-space: normal; text-align: center; font-size: 11.5px; line-height: 1.15; padding: 6px 9px; }
+  .rh-note { left: var(--l); right: var(--r); width: auto; top: calc(var(--t) + 130px); padding: 8px 13px 9px; } .rh-note p { font-size: 19px; }
+  .rh-tools span, .rh-keys { display: none; } .rh-warp { top: auto; bottom: calc(var(--up, 230px) + 178px); font-size: 14px; } .rh-forces { bottom: auto; top: var(--down, 232px); }
+  .rh-left { flex-direction: column-reverse; align-items: stretch; gap: 8px; } .rh-lever { width: 66px; height: 170px; box-sizing: border-box; } #rhud .rh-lever .lab { font-size: 10.5px; letter-spacing: 0; } .rh-lever b { font-size: 17px; }
+  .rh-stack { width: 66px; box-sizing: border-box; padding: 6px 4px; } .rh-stack .lab, .rh-stack .row { display: none; } .rh-stack svg { width: 56px; height: 104px; }
+  .rh-dash { display: contents; } .rh-dash > .rh-dial { position: absolute; left: calc(var(--l) + 74px); bottom: var(--b); width: 98px; height: 98px; }
+  .rh-dash > .rh-gauges { position: absolute; left: calc(var(--l) + 74px); bottom: calc(var(--b) + 106px); flex-direction: column-reverse; }
+  .rh-gauge { width: 98px; box-sizing: border-box; padding: 6px 4px; } .rh-gauge + .rh-gauge { margin-left: 0; } .rh-gauge svg { width: 84px; height: 48px; } .rh-gauge b { font-size: 14px; } .rh-gauge small { font-size: 13px; } #rhud .rh-gauge .lab { font-size: 10.5px; line-height: 1.05; white-space: normal; text-align: center; letter-spacing: 0; }
+  .rh-dash > .rh-actcol { position: absolute; right: var(--r); bottom: calc(var(--b) + 78px); min-width: 0; justify-items: end; gap: 7px; } .rh-act { min-width: 168px; padding: 10px 14px 9px; } .rh-act b { font-size: 20px; } .rh-act small { font-size: 15px; } .rh-act.alt2 { min-width: 120px; }
+  .rh-points { flex-wrap: wrap; justify-content: flex-end; max-width: 188px; } .rh-chips { justify-content: flex-end; max-width: 188px; } .rh-touch { gap: 8px; } .rh-touch button { width: 66px; height: 66px; }
+  .rh-chart { top: auto; bottom: var(--up, 230px); width: 128px; } .rh-chart.wide { width: 168px; } .rh-chart.big, .rh-chart.wide.big { top: calc(var(--t) + 130px); bottom: auto; width: calc(100vw - 42px); }
+  .rh-shout { top: 51%; font-size: 26px; } .rh-count { left: 76%; top: 44%; width: 110px; height: 110px; margin: -55px 0 0 -55px; font-size: 62px; }
+}
+@media (max-aspect-ratio: 1/1) and (pointer: fine) { .rh-dash > .rh-actcol { bottom: var(--b); } }
+/* Small phones held upright: how fast the time runs stands right under the note (under the names of the forces while they are shown), left of the chart. */
+@media (max-aspect-ratio: 1/1) and (max-height: 720px) { .rh-warp { bottom: auto; top: calc(var(--down, 232px) + 2px); left: 41%; } #rhud:has(.rh-forces:not([hidden])) .rh-warp { top: calc(var(--down, 232px) + 46px); } }
+/* No lever, dial or rocket card (the ion flight): the gauges take the free corner. */
+@media (max-aspect-ratio: 1/1) { #rhud:not(:has(.rh-lever:not([hidden]), .rh-stack:not([hidden]), .rh-dial:not([hidden]))) .rh-dash > .rh-gauges { left: var(--l); bottom: var(--b); } }
+/* A phone's browser with its own bars: a small chart and a short lever leave the long notes their room. */
+@media (max-aspect-ratio: 1/1) and (max-height: 600px) { .rh-chart:not(.big), .rh-chart.wide:not(.big) { width: 98px; padding: 5px; } .rh-note p { font-size: 17.5px; } .rh-chart:not(.big) .cap { font-size: 9.5px; padding: 3px 6px; } .rh-lever { height: 146px; } .rh-warp { left: 46%; font-size: 13px; } }
+@media (max-aspect-ratio: 1/1) and (max-width: 380px) { .rh-act { min-width: 0; padding: 9px 11px 8px; } .rh-act b { font-size: 19px; } .rh-act.alt2 b { font-size: 17px; } .rh-act small { font-size: 14px; } .rh-chart.wide:not(.big) { width: 160px; } }
+/* A tablet held upright: the same, bigger. */
+@media (max-aspect-ratio: 1/1) and (min-width: 620px) {
+  #rhud > :is(.rh-board, .rh-note, .rh-left, .rh-tools, .rh-touch, .rh-warp, .rh-forces, .rh-chart), .rh-dash > * { zoom: 1.4; }
+  .rh-chart { bottom: calc(var(--up, 230px) / 1.4); } .rh-warp { bottom: calc(var(--up, 230px) / 1.4 + 178px); } .rh-forces { top: calc(var(--down, 232px) / 1.4); } .rh-title { max-width: calc(100vw / 1.4 - 246px); } .rh-chart.big, .rh-chart.wide.big { width: calc((100vw - 48px) / 1.4); }
+}
+
+/* pictures taken on the way: they develop in the middle, then gather at the side */
+.rh-photo { position: absolute; left: 31%; top: 47%; width: 214px; margin: 0; padding: 11px 11px 9px; background: #fffdf7; border-radius: 3px; box-shadow: 0 14px 34px rgba(20, 24, 50, .42), 0 2px 5px rgba(20, 24, 50, .3); transform: translate(-50%, -50%) rotate(var(--a)); z-index: 6; animation: rh-print .5s cubic-bezier(.2, 1.5, .4, 1); transition: left .7s cubic-bezier(.5, 0, .2, 1), top .7s cubic-bezier(.5, 0, .2, 1), width .7s, padding .7s; pointer-events: none; }
+.rh-photo canvas { display: block; width: 100%; aspect-ratio: 1; border-radius: 1px; animation: rh-develop 1.7s ease-out; } .rh-photo figcaption { padding-top: 7px; text-align: center; font-family: var(--hand); color: var(--ink); } .rh-photo b { display: block; font-weight: 400; font-size: 23px; line-height: 1; } .rh-photo small { display: block; font-size: 15px; line-height: 1.12; opacity: .8; margin-top: 4px; }
+.rh-photo.small { left: calc(var(--l) + 46px + var(--i) * 38px); top: calc(var(--pdown, 236px) + 66px); width: 84px; padding: 5px 5px 3px; z-index: 2; } .rh-photo.small b { font-size: 12px; } .rh-photo.small small { display: none; }
+@keyframes rh-print { 0% { transform: translate(-50%, 60%) rotate(9deg) scale(.6); opacity: 0; } } @keyframes rh-develop { 0% { filter: brightness(3.4) sepia(1) contrast(.4); } 45% { filter: brightness(1.7) sepia(.7) contrast(.7); } }
+@media (max-width: 1000px), (max-height: 520px) { .rh-photo { left: 40%; width: 150px; padding: 7px 7px 5px; } .rh-photo b { font-size: 18px; } .rh-photo small { font-size: 12.5px; } .rh-photo.small { width: 52px; padding: 3px; left: calc(var(--l) + 28px + var(--i) * 24px); top: calc(var(--pdown, 150px) + 38px); } .rh-photo.small figcaption { display: none; } }
+@media (min-aspect-ratio: 1/1) and (max-height: 520px) { .rh-photo.small { width: 40px; top: calc(var(--pdown, 120px) + 24px); left: calc(var(--l) + 22px + var(--i) * 20px); } }   /* low windows: between the note and the rocket's card */

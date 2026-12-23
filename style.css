@@ -1,0 +1,344 @@
+/* Paper Rocket HUD: clean rounded cards over the 3D view. */
+/* The letters are part of the game (assets/fonts, SIL Open Font License): the Latin part of both typefaces, as Google Fonts serves it. Arrows, stars and the like come from the device. */
+@font-face { font-family: 'Fredoka'; font-weight: 500 700; font-stretch: 100%; font-display: swap; src: url(assets/fonts/fredoka.woff2) format('woff2'); }
+@font-face { font-family: 'Patrick Hand'; font-weight: 400; font-display: swap; src: url(assets/fonts/patrickhand.woff2) format('woff2'); }
+:root {
+  --paper: #ffffff; --paper2: #eef4f8; --ink: #2f2e36; --soft: #6c6a72; --red: #d9483b; --red2: #a8352d;
+  --blue: #3f7fbf; --gold: #e8b33c; --green: #4f9a45; --note: #fbe58c; --tape: rgba(222, 205, 160, .72);
+  --hand: 'Patrick Hand', 'Comic Sans MS', system-ui, sans-serif; --round: 'Fredoka', system-ui, sans-serif;
+  --shadow: 0 2px 0 rgba(20,40,80,.06), 0 8px 22px rgba(20, 40, 80, .18);
+  color-scheme: light;
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+* { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #4ea3e6; color: var(--ink); font: 16px/1.4 var(--round); }
+body { user-select: none; -webkit-user-select: none; touch-action: none; }
+canvas#view { position: fixed; inset: 0; width: 100vw; height: 100dvh; display: block; }
+button { font: 600 15px var(--round); color: var(--ink); cursor: pointer; border: 0; }
+button:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+
+/* The last picture of the old scene, while the new one is made (view/melt.js). */
+.melt { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; display: block; will-change: transform, opacity; }
+
+/* Paper grain and vignette over everything, so the 3D and the HUD read as one sheet. */
+#grain { position: fixed; inset: 0; pointer-events: none; z-index: 5; mix-blend-mode: multiply; opacity: .32;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .38 0 0 0 0 .3 0 0 0 1.1 -.15'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E"); }
+#vignette { position: fixed; inset: 0; pointer-events: none; z-index: 5; background: radial-gradient(ellipse at 50% 45%, transparent 55%, rgba(60, 40, 20, .28) 100%); }
+
+.card { background: var(--paper); border-radius: 16px; box-shadow: var(--shadow); position: relative; }
+.tape::before { content: ''; position: absolute; top: -9px; left: 50%; width: 64px; height: 18px; margin-left: -32px;
+  background: var(--tape); transform: rotate(-3deg); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+
+/* ---------- Flight HUD ---------- */
+#hud { position: fixed; inset: 0; z-index: 10; pointer-events: none; padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+#hud[hidden] { display: none; }
+#hud .top { display: flex; gap: 12px; align-items: flex-start; }
+#note { flex: 0 1 330px; padding: 8px 12px 10px; background: var(--note); transform: none; }
+#note small { display: block; font: 600 11px var(--round); letter-spacing: .02em; color: #7a6420; }
+#note p { margin: 2px 0 0; font: 21px/1.15 var(--hand); }
+#note.flip { animation: flip .35s ease-out; }
+@keyframes flip { 0% { transform: translateY(-8px) scale(.96); opacity: .4; } 100% { transform: none; opacity: 1; } }
+
+#gauges { display: flex; align-items: center; gap: 12px; padding: 6px 12px 6px 8px; margin: 0 auto; transform: none; }
+#gauges .dial { width: 92px; height: 58px; display: block; }
+#gauges .read { display: grid; gap: 1px; }
+#gauges b { font: 700 22px/1 var(--round); white-space: nowrap; }
+#gauges .lab { font: 600 11px var(--round); color: var(--soft); }
+#ringdots { display: flex; gap: 5px; margin-top: 3px; }
+#ringdots i { width: 13px; height: 13px; border-radius: 50%; border: 2.5px solid var(--red); display: block; }
+#ringdots i.hit { background: var(--gold); border-color: #b9861f; }
+#ringdots i.miss { border-color: #9aa1a8; background: repeating-linear-gradient(45deg, #ddd 0 2px, transparent 2px 4px); }
+
+#tools { display: flex; gap: 6px; pointer-events: auto; }
+#tools button { height: 44px; min-width: 44px; padding: 0 10px; background: var(--paper); box-shadow: var(--shadow); border-radius: 12px; font-size: 14px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+#tools svg { width: 20px; height: 20px; flex: none; }
+#tools button[aria-pressed=true] { background: #dbe9f6; box-shadow: inset 0 2px 0 rgba(0,0,0,.08), var(--shadow); }
+
+#ringhint { position: absolute; right: 108px; display: flex; align-items: center; gap: 4px; transform: translateY(-50%); font: 600 14px var(--round); color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+#ringhint svg { width: 30px; height: 30px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.3)); }
+#ringhint::after { content: '▶'; color: var(--red); font-size: 16px; text-shadow: none; }
+#ringhint[hidden] { display: none; }
+#aim { position: absolute; left: 0; top: 0; display: grid; justify-items: center; transform: translate(-50%, -50%); font: 600 13px var(--round); color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+#aim svg { width: 44px; height: 44px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.35)); } #aim[hidden] { display: none; }
+#aim:not(.off) #aimarrow { display: none; } #aim.off circle { display: none; }
+#stall { position: absolute; left: 50%; top: 32%; transform: translate(-50%, -50%); font: 700 34px var(--round); color: var(--red);
+  border: 4px solid var(--red); padding: 2px 14px; border-radius: 6px; background: rgba(251, 245, 230, .75); letter-spacing: .04em; }
+#stall small { display: block; font: 18px var(--hand); letter-spacing: 0; text-align: center; color: var(--ink); }
+#stall[hidden] { display: none; }
+
+/* Throttle lever (left) and pitch buttons (right). */
+#lever { position: absolute; left: max(12px, env(safe-area-inset-left)); bottom: max(12px, env(safe-area-inset-bottom)); width: 78px; padding: 8px 8px 10px; pointer-events: auto; text-align: center; transform: none; }
+#lever .lab { font: 600 12px var(--round); color: var(--soft); }
+#lever b { font: 700 18px var(--round); display: block; }
+#track { position: relative; height: clamp(110px, 30dvh, 190px); margin: 6px auto 4px; width: 46px; touch-action: none; cursor: ns-resize; }
+#track::before { content: ''; position: absolute; left: 50%; top: 8px; bottom: 8px; width: 10px; margin-left: -5px; border-radius: 5px;
+  background: repeating-linear-gradient(0deg, #d9cdb2 0 2px, #ebe1c9 2px 12px); box-shadow: inset 0 1px 2px rgba(0,0,0,.25); }
+#knob { position: absolute; left: 0; right: 0; height: 28px; margin-top: -14px; border-radius: 4px; background: var(--red); box-shadow: 0 2px 0 var(--red2), 0 4px 8px rgba(0,0,0,.25); }
+#knob::after { content: ''; position: absolute; left: 8px; right: 8px; top: 12px; height: 3px; background: rgba(255,255,255,.6); border-radius: 2px; }
+
+#pad { position: absolute; right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); width: clamp(128px, 34dvh, 168px); aspect-ratio: 1; border-radius: 50%;
+  pointer-events: auto; touch-action: none; transform: none; background: radial-gradient(circle, #fffaf0 0 38%, var(--paper) 39% 100%); }
+#pad::before { content: ''; position: absolute; inset: 22%; border-radius: 50%; border: 2px dashed #c9bda2; }
+#pad .lab { position: absolute; font: 600 12px var(--round); color: var(--soft); }
+#pad .t { top: 6px; left: 50%; transform: translateX(-50%); } #pad .b { bottom: 6px; left: 50%; transform: translateX(-50%); }
+#pad .l { left: 8px; top: 50%; transform: translateY(-50%); } #pad .r { right: 8px; top: 50%; transform: translateY(-50%); }
+#padknob { position: absolute; left: 50%; top: 50%; width: 42%; aspect-ratio: 1; margin: -21% 0 0 -21%; border-radius: 50%; background: var(--blue);
+  box-shadow: 0 3px 0 #2d5f93, 0 6px 10px rgba(0,0,0,.25); transition: transform .08s; }
+
+#route { position: absolute; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(46vw, 520px); height: 40px; padding: 0 14px; }
+#route .line { position: absolute; left: 14px; right: 14px; top: 22px; border-top: 2px dashed #b9ad92; }
+#route .mk { position: absolute; top: 12px; height: 18px; transform: translateX(-50%); }
+#route .strip { position: absolute; top: 18px; height: 9px; background: #e6dcc3; border: 1.5px solid #7fa0cf; border-radius: 2px; }
+#route .ace { position: absolute; top: 18px; height: 9px; background: var(--gold); }
+#route .ring { width: 11px; height: 11px; top: 17px; border-radius: 50%; border: 2.5px solid var(--red); background: var(--paper); }
+#route .ring.hit { background: var(--gold); border-color: #b9861f; } #route .ring.miss { border-color: #9aa1a8; }
+#route .me { position: absolute; top: 3px; width: 24px; height: 16px; transform: translateX(-50%); transition: left .1s linear; }
+#keys { position: absolute; left: 50%; top: calc(var(--bdown, 142px) + 14px); bottom: auto; transform: translateX(-50%); font: 15px var(--hand); color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.5); white-space: nowrap; }
+@media (pointer: coarse) { #keys { display: none; } }
+
+/* The engine at work (I): a window into the picture (view/engineCam.js draws the engine into the hole). And the forces key (V). */
+#engwin { position: absolute; right: max(12px, env(safe-area-inset-right)); top: 66px; width: 268px; box-sizing: border-box; border: 4px solid #fff6e0; border-radius: 14px; overflow: hidden; color: var(--ink); box-shadow: 0 2px 0 rgba(90,70,40,.35), 0 8px 20px rgba(20,30,60,.28); }
+#enghole { aspect-ratio: 1.36; } #engwin[data-kind=jet] { width: 316px; } #engwin[data-kind=jet] #enghole { aspect-ratio: 2.15; }
+/* Low windows: the engine window ends above the compass; in the lowest ones the compass goes while it is open. */
+@media (min-height: 581px) and (max-height: 640px) and (min-aspect-ratio: 1/1) { #enghole { max-height: calc(100dvh - 431px); } }
+@media (min-height: 461px) and (max-height: 580px) and (min-aspect-ratio: 1/1) { #enghole { max-height: calc(100dvh - 291px); } #hud:has(#engwin:not([hidden])) #compass { display: none; } }
+/* Narrow windows: beside the engine window the labels under the instrument card stand below each other, and the window itself gets smaller. */
+@media (max-width: 1260px) and (min-height: 461px) and (min-aspect-ratio: 1/1) { #hud:has(#engwin:not([hidden])) #labels { flex-direction: column; align-items: center; } }
+@media (max-width: 1120px) and (min-height: 461px) and (min-aspect-ratio: 1/1) { #engwin[data-kind=jet] { width: 268px; } }
+@media (max-width: 900px) and (min-height: 461px) and (min-aspect-ratio: 1/1) { #engwin, #engwin[data-kind=jet] { width: 200px; } }
+#hud:has(#engwin:not([hidden])) #keys { max-width: calc(100vw - 690px); white-space: normal; text-align: center; } #hud:has(#engwin:not([hidden])):has(#airgauge:not([hidden])) #keys { max-width: calc(100vw - 770px); }
+@media (max-height: 610px) and (max-width: 1140px) { #hud:has(#engwin:not([hidden])):has(#airgauge:not([hidden])) #keys { display: none; } }   /* no room left: they are back when the window closes */
+#engwin h3 { position: absolute; left: 0; top: 0; margin: 0; padding: 2px 11px 4px 7px; border-radius: 0 0 11px 0; background: #fff6e0; font: 600 13px/1.25 var(--round); }
+#engwords { display: flex; justify-content: space-between; gap: 3px; padding: 5px 5px 1px; background: #fff6e0; }
+#engwords b { flex: 1 1 auto; padding: 1px 4px 2px; border-radius: 8px; text-align: center; font: 600 13px/1.25 var(--round); color: #a3967c; transition: background .12s, color .12s; } #engwords b.on { background: #f2a93b; color: #4a2c08; }
+#engwin p { margin: 0; padding: 1px 6px 3px; background: #fff6e0; text-align: center; text-wrap: balance; font: 500 12.5px/1.25 var(--round); color: var(--soft); font-variant-numeric: tabular-nums; }
+#engwin[hidden], #forcekey[hidden] { display: none; }
+#forcekey { position: absolute; left: 50%; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 50px); transform: translateX(-50%); padding: 5px 10px; display: flex; gap: 12px; font: 600 13px var(--round); white-space: nowrap; }
+@media (max-width: 1260px) and (min-height: 461px) and (min-aspect-ratio: 1/1) { #forcekey { left: calc(50% + 74px); } }   /* over the route, clear of the switches */
+#forcekey span::before { content: ''; display: inline-block; width: 18px; height: 6px; margin-right: 6px; border-radius: 2px; background: var(--c); vertical-align: middle; }
+
+/* ---------- Screens ---------- */
+.screen { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 16px; background: rgba(40, 55, 90, .35); overflow: auto; }
+.screen[hidden] { display: none; }
+#start { place-items: end center; background: none; padding-bottom: max(5vh, env(safe-area-inset-bottom)); }   /* the Earth turns above the card */
+@media (min-aspect-ratio: 19/10) { #start { place-items: center start; padding-left: max(28px, 5vw, env(safe-area-inset-left)); } #start .sheet { width: min(470px, 54vw); } }   /* and beside it on a sideways phone */
+.sheet { width: min(560px, 100%); padding: 22px 24px 20px; transform: none; }
+.sheet h1 { margin: 0; font: 700 clamp(32px, 6vw, 48px)/1.02 var(--round); color: var(--red); }
+.sheet h2 { margin: 4px 0 12px; font: 600 19px var(--round); }
+.sheet p { margin: 6px 0; }
+.how { font: 17px/1.3 var(--hand); color: var(--soft); }
+.row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; align-items: center; }
+.go { background: var(--red); color: #fff; font-size: 20px; padding: 12px 26px; border-radius: 4px; box-shadow: 0 3px 0 var(--red2), 0 6px 12px rgba(0,0,0,.2); }
+.go:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--red2); }
+.alt { background: var(--paper2); padding: 12px 18px; border-radius: 4px; box-shadow: var(--shadow); }
+.stats { font: 19px/1.35 var(--hand); }
+#rotate { position: fixed; left: 50%; top: min(65%, calc(100% - 275px)); transform: translate(-50%, -50%); z-index: 15; padding: 7px 8px 7px 14px; font: 18px/1.15 var(--hand); display: flex; align-items: center; gap: 10px; pointer-events: auto; width: max-content; max-width: 78vw; } #rotate .alt { padding: 9px 14px; }
+#rotate[hidden] { display: none; }
+#loading { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: #4ea3e6; color: #fff; }
+#loading .card { color: var(--ink); padding: 18px 24px; transform: none; text-align: center; }
+#loading b { font: 700 28px var(--round); color: var(--red); display: block; }
+#loading span { font: 19px var(--hand); }
+#loading small { display: block; max-width: 24em; margin: 8px auto 0; font: 500 13px/1.4 var(--round); opacity: .7; overflow-wrap: anywhere; }
+
+/* Phones held sideways are short: shrink the HUD. Portrait: stack the top row. */
+@media (max-height: 460px) {
+  #note p { font-size: 17px; } #note { flex-basis: 260px; padding: 6px 10px 7px; }
+  #gauges .dial { width: 74px; height: 46px; } #gauges b { font-size: 18px; }
+  #tools button { height: 40px; min-width: 40px; font-size: 13px; padding: 0 8px; }
+  #lever { width: 68px; padding: 6px; } #engwin, #engwin[data-kind=jet] { top: 58px; width: 212px; } #enghole, #engwin[data-kind=jet] #enghole { aspect-ratio: 1.7; } #hud:has(#engwin:not([hidden])) #config { display: none; } #engwords b { font-size: 11.5px; } #engwin p { font-size: 11px; }
+  #route { width: min(40vw, 420px); }
+}
+@media (max-aspect-ratio: 1/1) {
+  #hud .top { flex-wrap: wrap; gap: 8px; } #note { flex: 1 1 100%; transform: none; } #note p { font-size: 18px; }
+  #gauges { margin: 0; gap: 8px; padding: 4px 8px; } #gauges .dial { width: 70px; height: 44px; } #gauges b { font-size: 18px; }
+  #tools { margin-left: auto; display: grid; grid-template-columns: 42px 42px; gap: 5px; }
+  #tools button { width: 42px; height: 42px; min-width: 0; padding: 0; } #tools span { display: none; }
+  #route { display: none; } #engwin, #engwin[data-kind=jet] { width: 190px; right: max(8px, env(safe-area-inset-right)); top: calc(var(--hdown, 236px) + 44px); } #engwords b { font-size: 11px; padding: 1px 2px; } #engwin p { font-size: 11px; }
+  #stall { top: 45%; }
+}
+
+/* ---------- Opening ---------- */
+#cine { position: fixed; inset: 0; z-index: 12; pointer-events: none; }
+#cine[hidden] { display: none; }
+#ctitle { position: absolute; left: 50%; top: 18%; transform: translateX(-50%); text-align: center; opacity: 0; transition: opacity 1s; }
+#ctitle b { display: block; font: 700 clamp(44px, 10vw, 96px)/1 var(--round); color: var(--red); text-shadow: 0 3px 0 #f3e7cc, 0 8px 18px rgba(0,0,0,.4); letter-spacing: .01em; }
+#ctitle span { display: inline-block; margin-top: 10px; font: 26px var(--hand); color: #fff; opacity: 0; transition: opacity 1s; text-shadow: 0 2px 6px rgba(0,0,0,.6); }
+#ctitle.on { opacity: 1; } #ctitle.sub span { opacity: 1; }
+@media (min-aspect-ratio: 1/1) { #ctitle { top: 8%; } #ctitle b { font-size: clamp(40px, 13vh, 96px); } #ctitle span { margin-top: 1vh; font-size: min(26px, 5vh); } }   /* over the Earth, not on it */
+#caption { position: absolute; left: 50%; bottom: max(28px, env(safe-area-inset-bottom)); width: min(620px, calc(100vw - 40px)); padding: 14px 20px; transform: translateX(-50%);
+  font: clamp(19px, 2.6vw, 25px)/1.25 var(--hand); opacity: 0; transition: opacity .8s, transform .8s; }
+#caption.on { opacity: 1; transform: translateX(-50%) translateY(-4px); }
+#bSkip { position: absolute; right: max(14px, env(safe-area-inset-right)); top: max(14px, env(safe-area-inset-top)); pointer-events: auto; padding: 10px 16px; opacity: .85; }
+#route .ring.turn { border-color: var(--blue); }
+#ringdots { flex-wrap: wrap; max-width: 120px; gap: 3px; } #ringdots i { width: 9px; height: 9px; border-width: 2px; }
+
+/* ---------- Paper interface (docs/reference/art-target-flight-hud.webp) ----------
+   The world is a toy planet; only the interface is paper: cream cards with a pushpin, taped labels,
+   a cardboard throttle and a card dial. No grain over the 3D view. */
+:root { --paper: #f8f2e4; --paper2: #efe5cf; --ink: #3a3330; --soft: #6e6355; --edge: #d8c9a8; --kraft: #c8a274; --kraft2: #a9825a;
+  --tape: rgba(236, 222, 186, .82);
+  --shadow: 0 1px 0 rgba(120, 95, 60, .18), 0 6px 16px rgba(40, 30, 15, .22); }
+#grain { display: none; }
+#vignette { background: radial-gradient(ellipse at 50% 45%, transparent 62%, rgba(20, 50, 90, .14) 100%); }
+.card { background: var(--paper); border-radius: 5px; border: 1px solid var(--edge); }
+.tape::before { width: 70px; height: 20px; margin-left: -35px; top: -10px; background: var(--tape); display: block;
+  clip-path: polygon(0 8%, 4% 0, 9% 9%, 15% 1%, 22% 8%, 30% 0, 100% 0, 100% 92%, 95% 100%, 89% 90%, 82% 100%, 75% 92%, 0 100%); }
+.label { background: var(--paper); color: var(--ink); border: 1px solid var(--edge); box-shadow: var(--shadow); position: relative;
+  font: 600 14px/1 var(--round); letter-spacing: .03em; text-transform: uppercase; padding: 7px 14px; border-radius: 2px; }
+.label::before, .label::after { content: ''; position: absolute; top: -4px; bottom: -4px; width: 14px; background: var(--tape); }
+.label::before { left: -8px; transform: rotate(-4deg); } .label::after { right: -8px; transform: rotate(5deg); }
+
+/* Top: sticky note (left), pinned instrument card with the mission label taped under it (centre), tools (right). */
+#note { background: #fbe9a2; border-color: #e5cf7c; border-radius: 2px; transform: rotate(-1.2deg); padding: 10px 14px 11px; }
+#note p { margin: 0; }
+#board { margin: 0 auto; display: grid; justify-items: center; }
+#gauges { margin: 0; padding: 12px 16px 9px; gap: 0; border-radius: 6px; align-items: stretch; }
+#gauges .read { padding: 0 16px; align-content: start; }
+#gauges .read + .read { border-left: 1.5px solid var(--edge); }
+#gauges .read:first-child { padding-left: 4px; } #gauges .read:last-child { padding-right: 4px; }
+#gauges .lab { font: 600 12px var(--round); text-transform: uppercase; letter-spacing: .04em; color: var(--ink); }
+#gauges b { font: 700 25px/1.05 var(--round); }
+#gauges .dial { width: 62px; height: 38px; margin-top: 2px; }
+#ringdots { max-width: 112px; gap: 4px; margin-top: 5px; } #ringdots i { width: 11px; height: 11px; border-width: 2px; background: var(--paper); }
+.pin::after { content: ''; position: absolute; left: 50%; top: -9px; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 32%, #fff 0 14%, #d8d4cc 15% 45%, #8f897f 75%); box-shadow: 0 3px 3px rgba(0,0,0,.3); }
+#mlabel { margin-top: -5px; transform: rotate(-1.5deg); z-index: 1; }
+#tools button { background: var(--paper); border: 1px solid var(--edge); border-radius: 5px; font-family: var(--round); }
+#tools button[aria-pressed=true] { background: #dfe9f0; }
+
+/* Cardboard throttle lever. */
+#lever { background: var(--kraft) repeating-linear-gradient(90deg, rgba(255,255,255,.06) 0 3px, rgba(0,0,0,.05) 3px 6px);
+  border: 1px solid var(--kraft2); border-radius: 4px; box-shadow: inset 0 0 0 3px rgba(255,255,255,.12), var(--shadow); }
+#lever .lab { font: 700 12px var(--round); letter-spacing: .05em; text-transform: uppercase; color: #3b2a1a; }
+#lever b { color: #3b2a1a; }
+#track::before { width: 14px; margin-left: -7px; background: #6e5236; box-shadow: inset 0 2px 3px rgba(0,0,0,.45); border-radius: 3px; }
+#track::after { content: ''; position: absolute; right: 0; top: 10px; bottom: 10px; width: 8px;
+  background: repeating-linear-gradient(180deg, #3b2a1a 0 2px, transparent 2px 14px); opacity: .55; }
+#knob { left: 3px; right: 3px; height: 26px; margin-top: -13px; border-radius: 3px; background: linear-gradient(#e2513f, #c63c2f); box-shadow: 0 3px 0 #8d2a22, 0 5px 8px rgba(0,0,0,.3); }
+
+/* Climb dial (mouse and keyboard) and the paper thumb stick (touch). */
+#vario { position: absolute; right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); width: 150px; aspect-ratio: 1;
+  border-radius: 50%; padding: 0; display: grid; place-items: center; background: radial-gradient(circle, var(--paper) 0 62%, var(--paper2) 63% 100%); }
+#vario .lab { position: absolute; top: 18px; font: 700 12px var(--round); letter-spacing: .05em; text-transform: uppercase; }
+#vario svg { width: 86%; height: 86%; margin-top: 14px; } #vario text { font: 700 13px var(--round); fill: var(--ink); }
+#pad { background: radial-gradient(circle, var(--paper) 0 38%, var(--paper2) 39% 100%); }
+#pad::before { border-color: var(--edge); }
+#padknob { background: radial-gradient(circle at 40% 35%, #5d94c8, #2f6fae); box-shadow: 0 3px 0 #22507f, 0 6px 10px rgba(0,0,0,.25); }
+@media (pointer: fine) { #pad { display: none; } }
+@media (pointer: coarse) { #vario { display: none; } }
+
+/* Compass (sim/countries.js does the sums): the card turns so N points north; the plane is your nose; the dashed
+   ring shows the way to the next hoop along the shortest route. Above the climb dial, or above the thumb stick. */
+#compass { position: absolute; right: max(14px, env(safe-area-inset-right)); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 162px);
+  width: 128px; aspect-ratio: 1; border-radius: 50%; padding: 0; display: grid; place-items: center;
+  background: radial-gradient(circle, var(--paper) 0 60%, var(--paper2) 61% 100%); }
+#compass svg { width: 88%; height: 88%; margin-top: -6px; overflow: visible; }
+#compass #crose, #compass #ctarget { transform-origin: 50px 50px; transform-box: view-box; }
+#compass b { position: absolute; bottom: 9px; font: 700 13px var(--round); color: var(--ink); background: var(--paper); padding: 0 5px; border-radius: 3px; }
+#compass text { font: 700 11px var(--round); fill: var(--ink); text-anchor: middle; dominant-baseline: central; }
+#compass text.n { fill: #d9483b; font-size: 13px; }
+@media (pointer: coarse) { #compass { width: 98px; bottom: calc(max(14px, env(safe-area-inset-bottom)) + clamp(128px, 34dvh, 168px) + 10px); } #compass b { font-size: 11px; bottom: 5px; } }
+/* Short screens (phones held sideways): the switch card takes the space above the dial, so the compass sits low on
+   the left, between the throttle lever and the route strip. */
+@media (max-height: 460px) { #compass { width: 84px; right: auto; left: calc(max(12px, env(safe-area-inset-left)) + 88px); bottom: max(12px, env(safe-area-inset-bottom)); }
+  #compass b { font-size: 10px; bottom: 2px; padding: 0 3px; } }
+body.exploring #compass, body.exploring #clabel { display: none !important; }
+/* The country below, taped under the mission label; it flips in when it changes. */
+#labels { display: flex; flex-wrap: nowrap; justify-content: center; align-items: flex-start; gap: 4px 20px; width: max-content; }
+@media (max-aspect-ratio: 1/1) { #labels { flex-wrap: wrap; width: auto; max-width: 100%; } }
+/* Wide screens: the buttons (Pause!) keep their corner. When it gets tight the note gives way first, then the two labels stand below each other. */
+@media (min-aspect-ratio: 1/1) { #tools { flex: none; } #note { flex-shrink: 99999; min-width: 190px; } #board { min-width: 0; } #labels { flex-wrap: wrap; width: auto; } }
+@media (max-height: 460px) { #labels { flex-direction: column; align-items: center; gap: 0; } #clabel { margin-top: 1px; padding: 3px 9px; } #clabel b { font-size: 12px; } #clabel span { font-size: 10px; } }
+#clabel { margin-top: -3px; transform: rotate(1deg); text-transform: none; letter-spacing: 0; padding: 5px 11px; z-index: 1; }
+#clabel[hidden] { display: none; }
+#clabel span { font: 600 11px var(--round); text-transform: uppercase; letter-spacing: .04em; color: var(--soft); }
+#clabel b { font: 700 14px var(--round); }
+#clabel.flip { animation: flipc .5s ease-out; }
+@keyframes flipc { 0% { transform: rotate(1deg) translateY(-6px) scale(1.15); } 100% { transform: rotate(1deg); } }
+
+/* Bottom: route strip and the taped key hints. */
+#route { border-radius: 4px; }
+#keys { color: var(--ink); text-shadow: none; text-transform: none; font: 600 13px var(--round); letter-spacing: 0; }
+#note.flip { animation: flipn .35s ease-out; }
+@keyframes flipn { 0% { transform: rotate(-1.2deg) translateY(-8px) scale(.96); opacity: .4; } 100% { transform: rotate(-1.2deg); opacity: 1; } }
+#forcekey, #caption, #rotate { border-radius: 5px; }
+.sheet { border-radius: 6px; } .go, .alt { border-radius: 4px; }
+.alt { border: 1px solid var(--edge); }
+@media (max-height: 460px) {
+  #gauges { padding: 8px 10px 6px; } #gauges b { font-size: 19px; } #gauges .read { padding: 0 10px; } #gauges .dial { width: 50px; height: 31px; }
+  #mlabel { font-size: 12px; padding: 5px 10px; }
+  #vario { width: 112px; } #vario .lab { top: 12px; font-size: 10px; } #keys { display: none; }
+  #tools span { display: none; }
+}
+@media (max-aspect-ratio: 1/1) {
+  #board { order: 3; flex: 1 1 100%; } #note { transform: none; }
+  #gauges .read { padding: 0 8px; } #gauges b { font-size: 18px; } #mlabel { font-size: 11px; }
+}
+
+/* ---------- Free camera (explore the Earth) ---------- */
+#explore, #xheight, #xkeys, #xaim { display: none; }
+body.exploring #explore { display: flex; } body.exploring #xheight { display: grid; } body.exploring #xkeys { display: block; }
+/* Tablets and small windows: the buttons show their pictures only, so they stay clear of the instrument card. */
+@media (max-width: 1180px) { #tools span { display: none; } #tools button { padding: 0; } }
+@media (max-width: 1260px) and (min-aspect-ratio: 1/1) and (min-height: 461px) { #keys { white-space: normal; text-align: center; width: max-content; max-width: calc(100vw - 440px); } #route { left: 344px; right: 196px; width: auto; max-width: 520px; margin: 0 auto; transform: none; } }
+@media (max-width: 1020px) and (min-aspect-ratio: 1/1) and (min-height: 461px) { #note { flex-basis: 250px; } #note p { font-size: 18px; } }
+body.exploring :is(#note, #board, #lever, #route, #keys, #vario, #aim, #stall, #engwin, #forcekey, #bForces, #bEngine, #bPause) { display: none !important; }
+body.exploring #tools { margin-left: auto; }
+body.exploring #xaim:not([hidden]) { display: block; }   /* where W flies */
+#xaim { position: absolute; left: 50%; top: 50%; width: 7px; height: 7px; margin: -3.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px rgba(40, 50, 70, .55); pointer-events: none; }
+/* The card shares its row with the buttons on the right (--beside: the room they take); a long name gets a second line. */
+#explore { --beside: 209px; position: absolute; left: max(14px, env(safe-area-inset-left)); right: calc(max(12px, env(safe-area-inset-right)) + var(--beside)); top: max(14px, env(safe-area-inset-top)); margin: 0 auto;
+  padding: 12px 14px 10px 18px; align-items: center; gap: 16px; pointer-events: auto; border-radius: 6px; width: fit-content; }
+@media (max-width: 1180px) { #explore { --beside: 104px; } }
+@media (max-height: 460px) { #explore { --beside: 54px; } }
+#explore > * { flex: none; }
+#explore .read { display: grid; gap: 1px; padding-right: 16px; border-right: 1.5px solid var(--edge); }
+#explore .lab { font: 600 12px var(--round); text-transform: uppercase; letter-spacing: .04em; }
+#explore b { font: 700 22px/1.1 var(--round); white-space: nowrap; }
+#explore small { font: 15px var(--hand); color: var(--soft); white-space: nowrap; }
+#explore .read:nth-of-type(2) { flex: 0 1 auto; min-width: 0; } #explore .read:nth-of-type(2) :is(b, small) { white-space: normal; text-wrap: balance; } #explore small { line-height: 1.1; }
+#explore .go, #explore .alt { font-size: 16px; padding: 10px 16px; white-space: nowrap; }
+#explore .alt { margin-right: -6px; }
+#xheight { position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); gap: 10px; pointer-events: auto; }
+#xheight button { width: 56px; height: 56px; border-radius: 50%; background: var(--paper); border: 1px solid var(--edge); box-shadow: var(--shadow); font-size: 22px; color: var(--ink); touch-action: none; }
+#xheight button:active { background: var(--paper2); transform: translateY(1px); }
+#xkeys { position: absolute; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); white-space: nowrap; text-transform: none; font: 600 13px var(--round); letter-spacing: 0; }
+@media (pointer: coarse) {
+  #xheight { bottom: calc(max(14px, env(safe-area-inset-bottom)) + clamp(128px, 34dvh, 168px) + 14px); }
+  #xkeys { font-size: 12px; }
+}
+#pad .lab i { font-style: normal; } #pad .lab i + i, body.exploring #pad .lab i:first-child { display: none; } body.exploring #pad .lab i + i { display: inline; }
+@media (max-height: 460px) { #explore { padding: 8px 10px 7px 12px; gap: 10px; } #explore b { font-size: 18px; } #explore .read { padding-right: 10px; } #explore .go, #explore .alt { font-size: 14px; padding: 9px 11px; } #xkeys, body.exploring #bExplore { display: none !important; } }
+@media (max-height: 460px) and (max-width: 760px) { #explore { gap: 8px; } #explore .go, #explore .alt { font-size: 13px; padding: 9px 8px; margin: 0; } }
+body.exploring #rotate { left: max(12px, env(safe-area-inset-left)); transform: translateY(-50%); max-width: calc(100vw - 104px); }   /* ▲ and ▼ stay free */
+@media (max-aspect-ratio: 1/1) { #explore { top: 64px; left: 12px; right: 12px; margin: 0; flex-wrap: wrap; width: auto; } #explore .read { padding-right: 10px; } #explore .read:nth-of-type(2) { flex: 1 1 45%; } #explore .read:nth-of-type(3) { border-right: 0; padding-right: 0; } #explore b { font-size: 18px; white-space: normal; } #explore small { white-space: normal; line-height: 1.1; } #explore .go, #explore .alt { flex: 1 1 40%; padding: 10px 8px; margin: 0; } #xkeys { display: none !important; } }
+
+/* Gear, flaps and helpers: a small card of switches beside the throttle (tap or G / F / H). */
+#config { position: absolute; left: calc(max(12px, env(safe-area-inset-left)) + 90px); bottom: max(12px, env(safe-area-inset-bottom));
+  display: grid; grid-template-columns: auto auto; grid-auto-flow: column; grid-template-rows: repeat(4, auto); gap: 4px; padding: 6px; pointer-events: auto; }
+#config button { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-width: 104px; padding: 5px 9px;
+  background: var(--paper2); border-radius: 10px; }
+#config .lab { font: 600 11px var(--round); color: var(--soft); }
+#config b { font: 700 14px var(--round); }
+#config button.warn b { color: var(--red); }
+#config button.moving { gap: 5px; } #config button.moving b { color: #c48a14; font-size: 12px; letter-spacing: -.01em; }
+body.exploring #config { display: none; }
+#config .meter { display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: 8px; min-width: 104px; padding: 5px 9px;
+  background: var(--paper2); border-radius: 10px; }
+#config .meter b { text-align: right; }
+#config .meter i { grid-column: 1 / -1; height: 4px; margin-top: 3px; border-radius: 2px; background: #dde3e8; overflow: hidden; }
+#config .meter u { display: block; height: 100%; width: 100%; background: #7cbf63; transform-origin: left; text-decoration: none; }
+#config .warn b { color: var(--red); } #config .warn u { background: var(--red); }
+#config .hot u { background: #e0a020; }
+#bBoost { touch-action: none; user-select: none; }
+#bBoost.on { background: #ffe1a8; } #bBoost.on b { color: #b35a00; }
+/* Short screens (phones held sideways): the switch card moves above the thumb stick / climb dial and gets compact. */
+@media (max-height: 460px) {
+  #config { left: auto; right: max(14px, env(safe-area-inset-right)); bottom: calc(max(14px, env(safe-area-inset-bottom)) + clamp(128px, 34dvh, 168px) + 8px);
+    gap: 3px; padding: 4px; }
+  #config button, #config .meter { min-width: 84px; padding: 3px 7px; gap: 6px; border-radius: 8px; }
+  #config .lab { font-size: 10px; } #config b { font-size: 12px; }
+  #config .meter i { height: 3px; margin-top: 2px; }
+}
+/* The smallest phones held sideways: the buttons in two rows, so that note and instruments have room. */
+@media (max-height: 460px) and (max-width: 760px) and (min-aspect-ratio: 1/1) { #tools { flex-wrap: wrap; justify-content: flex-end; width: 134px; } #bExplore { order: -3; } #bSound { order: -2; } #bPause { order: -1; } body.exploring #tools { width: auto; } #note { padding: 8px 11px 8px; } #note p { font-size: 15.5px; line-height: 1.13; } }

@@ -1,0 +1,43 @@
+// Where everything stands in the composed valley of the Andes (andes.js), as [right, ahead, height above R] in metres
+// from the camera of HERO. Made by tools/terrain/trace.mjs from docs/reference/art-target-andes.webp: change it there.
+export const EYE = { alt: 240, pitch: -0.8 };
+export const LEFT = [[-281, 174, 99], [-263, 177, 101], [-248, 180, 103], [-232, 183, 107], [-219, 182, 105], [-205, 178, 101], [-192, 177, 89], [-181, 175, 80], [-169, 181, 82], [-151, 191, 93], [-142, 186, 87], [-128, 198, 100], [-119, 195, 95], [-104, 213, 103], [-86, 219, 101], [-75, 225, 102], [-64, 234, 105], [-51, 247, 110], [-37, 261, 114], [-26, 251, 97], [-15, 234, 74], [-2, 224, 56]];   // the long wall on the left
+export const RIGHT = [[63, 200, 99], [73, 205, 100], [83, 206, 97], [106, 212, 100], [138, 237, 115], [153, 227, 100], [164, 233, 104], [184, 242, 111], [194, 232, 100], [207, 224, 90], [229, 232, 100], [240, 215, 86], [255, 215, 92], [267, 197, 78], [277, 185, 73], [291, 173, 70]];   // the snowy cliffs on the right
+export const FAR = [
+  [[-277, 264, 44], [-255, 278, 59], [-214, 296, 85], [-174, 304, 101], [-136, 310, 126], [-118, 314, 111], [-99, 316, 103], [-85, 318, 109], [-66, 318, 96], [-50, 314, 84]],
+  [[-38, 332, 83], [-23, 337, 100], [-1, 340, 128], [15, 338, 107], [25, 334, 101], [38, 326, 72], [48, 326, 85], [63, 326, 71], [80, 328, 74], [94, 324, 54], [105, 316, 44]],
+  [[103, 300, 58], [129, 304, 70], [149, 308, 87], [164, 310, 101], [187, 312, 130], [209, 312, 107], [228, 306, 80], [250, 296, 61]],
+];   // the high summits behind
+export const SPUR = [[-1, 340, 128], [6, 316, 77], [22, 290, 52], [30, 262, 29]];   // from the middle summit into the valley's head
+export const EDGE = [[323, 296, 49], [335, 300, 69], [350, 304, 111], [372, 306, 129], [434, 312, 115]];
+export const LONE = [30, 152, 132], LONE_FEET = [[-27, 114, 38], [5, 108, 38], [41, 100, 38], [89, 111, 38], [82, 170, 38], [28, 204, 38], [-20, 168, 42]];
+export const LONE_SLABS = [[36, 131, 106], [57, 122, 78], [17, 126, 82]];   // slabs leaning on it
+export const CRYSTALS = [[-27, 104, 61, 23], [-38, 97, 55, 17], [-45, 92, 58, 20], [-56, 82, 50, 12], [-64, 73, 53, 15], [-72, 67, 57, 19], [-82, 61, 51, 13], [-91, 54, 55, 17], [-104, 48, 53, 15], [-7, 118, 57, 19], [65, 114, 60, 22], [121, 155, 54, 16], [221, 134, 47, 9], [-134, 163, 49, 11], [-15, 222, 49, 11], [151, 86, 48, 10], [152, 77, 52, 14], [162, 72, 51, 13], [175, 75, 53, 15], [192, 79, 51, 13], [201, 77, 54, 16]];   // … and how high they stand
+export const PATHS = [
+  [[-206, 64], [-184, 75], [-166, 86], [-151, 101], [-134, 113], [-115, 128], [-92, 135], [-67, 147], [-50, 161], [-20, 179], [5, 197], [22, 212]],
+  [[3, 55], [26, 62], [48, 70], [71, 77], [87, 86], [97, 98], [96, 110], [117, 120], [151, 129], [176, 141], [196, 152]],
+];
+// [kind, right, ahead, scale, turn]
+export const PROPS = [
+  ['tree_rock_big', -207, 101, 2.2, 0.0],
+  ['tree_rock_flat', -153, 63, 2.4, 2.4],
+  ['tree_rock_big', -146, 65, 1.5, 4.8],
+  ['tree_rock_big', -115, 81, 1.7, 0.9],
+  ['tree_rock_flat', -59, 100, 1.4, 3.3],
+  ['tree_rock_big', -105, 98, 1, 5.7],
+  ['tree_rock_flat', -186, 93, 0.9, 1.8],
+  ['tree_rock_flat', 11, 78, 1.5, 4.2],
+  ['tree_rock_big', 110, 67, 3.1, 2.0],
+  ['tree_rock_big', 167, 65, 2.5, 0.6],
+  ['tree_rock_big', 179, 61, 2, 3.4],
+  ['tree_rock_flat', 155, 66, 1.7, 1.2],
+  ['tree_rock_flat', 131, 102, 1.4, 0.4],
+  ['tree_rock_flat', 144, 94, 1.2, 2.8],
+  ['tree_rock_big', 180, 121, 1, 5.2],
+  ['tree_rock_flat', -80, 83, 0.8, 1.3],
+  ['tree_rock_heap', -157, 150, 1.8, 3.7], ['tree_rock_heap', -143, 147, 1.6, 6.1], ['tree_rock_heap', -162, 142, 1.4, 2.2], ['tree_rock_heap', -91, 183, 1.9, 4.6], ['tree_rock_heap', -76, 173, 2, 0.7], ['tree_rock_heap', -62, 169, 1.6, 3.1], ['tree_rock_heap', -101, 162, 1.4, 5.5], ['tree_rock_heap', 1, 227, 1.8, 1.6], ['tree_rock_heap', -13, 236, 1.6, 4.0], ['tree_rock_heap', 227, 164, 1.5, 0.2], ['tree_rock_heap', 244, 157, 1.4, 2.6], ['tree_rock_heap', 114, 147, 1.2, 5.0],
+  ['tree_saguaro', -23, 61, 5.4, 1.1], ['tree_saguaro', -174, 100, 3, 3.5], ['tree_saguaro', -87, 133, 2.2, 5.9], ['tree_saguaro', -16, 148, 1.9, 2.0], ['tree_saguaro', -2, 162, 1.8, 4.4], ['tree_saguaro', 7, 187, 1.7, 0.5], ['tree_saguaro', 167, 139, 2.4, 2.9],
+  ['tree_tussock', -67, 62, 4.5, 5.3], ['tree_tussock', -62, 60, 3, 1.4], ['tree_tussock', -52, 72, 3.6, 3.8], ['tree_tussock', -56, 70, 2.4, 6.2], ['tree_tussock', -53, 57, 4, 2.4], ['tree_tussock', -50, 58, 2.7, 4.8], ['tree_tussock', -14, 60, 4.7, 0.9], ['tree_tussock', -19, 61, 3.2, 3.3], ['tree_tussock', -27, 78, 2.9, 5.7], ['tree_tussock', -22, 76, 2, 1.8], ['tree_tussock', 5, 64, 4.3, 4.2], ['tree_tussock', 1, 62, 2.9, 0.3], ['tree_tussock', 15, 56, 4.8, 2.7], ['tree_tussock', 19, 58, 3.3, 5.1], ['tree_tussock', 37, 56, 3.7, 1.2], ['tree_tussock', 32, 58, 2.5, 3.6], ['tree_tussock', 63, 65, 4.5, 6.0], ['tree_tussock', 68, 63, 3, 2.2], ['tree_tussock', 72, 58, 4, 4.6], ['tree_tussock', 67, 56, 2.7, 0.7], ['tree_tussock', 87, 87, 3.6, 3.1], ['tree_tussock', 92, 90, 2.4, 5.5], ['tree_tussock', 69, 88, 2.9, 1.6], ['tree_tussock', 63, 89, 2, 4.0], ['tree_tussock', 47, 83, 3.1, 0.1], ['tree_tussock', 52, 81, 2.1, 2.5], ['tree_tussock', 28, 75, 3.4, 4.9], ['tree_tussock', 23, 72, 2.3, 1.0], ['tree_tussock', 130, 96, 3.1, 3.4], ['tree_tussock', 136, 98, 2.1, 5.8], ['tree_tussock', 109, 79, 3.4, 2.0], ['tree_tussock', 103, 80, 2.3, 4.4], ['tree_tussock', 140, 63, 4.3, 0.5], ['tree_tussock', 144, 61, 2.9, 2.9], ['tree_tussock', 149, 57, 4.7, 5.3], ['tree_tussock', 144, 54, 3.2, 1.4], ['tree_tussock', 174, 58, 4.8, 3.8], ['tree_tussock', 180, 60, 3.3, 6.2], ['tree_tussock', 191, 64, 4, 2.3], ['tree_tussock', 186, 65, 2.7, 4.7], ['tree_tussock', 92, 62, 3.7, 0.8], ['tree_tussock', 96, 61, 2.5, 3.2], ['tree_tussock', 107, 110, 2.5, 5.6], ['tree_tussock', 100, 107, 1.7, 1.8], ['tree_tussock', 153, 111, 2.5, 4.2], ['tree_tussock', 159, 114, 1.7, 0.3], ['tree_tussock', 168, 106, 2.6, 2.7], ['tree_tussock', 163, 108, 1.8, 5.1], ['tree_tussock', 195, 115, 2.5, 1.2], ['tree_tussock', 200, 112, 1.7, 3.6], ['tree_tussock', 55, 73, 3.4, 6.0], ['tree_tussock', 50, 70, 2.3, 2.1], ['tree_tussock', -82, 79, 3.1, 4.5], ['tree_tussock', -79, 81, 2.1, 0.6], ['tree_tussock', -104, 63, 3.7, 3.0], ['tree_tussock', -110, 64, 2.5, 5.4], ['tree_tussock', -125, 58, 4, 1.6], ['tree_tussock', -119, 56, 2.7, 4.0], ['tree_tussock', -87, 57, 4.2, 0.1], ['tree_tussock', -91, 55, 2.8, 2.5], ['tree_tussock', -178, 81, 2.9, 4.9], ['tree_tussock', -176, 83, 2, 1.0], ['tree_tussock', -199, 81, 3.1, 3.4], ['tree_tussock', -206, 83, 2.1, 5.8], ['tree_tussock', -142, 80, 2.9, 1.9], ['tree_tussock', -136, 78, 2, 4.3], ['tree_tussock', -169, 114, 2.3, 0.4], ['tree_tussock', -173, 110, 1.6, 2.8], ['tree_tussock', -115, 91, 2.6, 5.2], ['tree_tussock', -112, 94, 1.8, 1.4], ['tree_tussock', -93, 104, 2.3, 3.8], ['tree_tussock', -100, 106, 1.6, 6.2], ['tree_tussock', -83, 115, 2.3, 2.3], ['tree_tussock', -76, 112, 1.6, 4.7], ['tree_tussock', -48, 139, 2.2, 0.8], ['tree_tussock', -53, 135, 1.5, 3.2], ['tree_tussock', -33, 145, 2.2, 5.6], ['tree_tussock', -28, 144, 1.5, 1.7], ['tree_tussock', -230, 109, 2.6, 4.1], ['tree_tussock', -239, 111, 1.8, 0.2], ['tree_tussock', -66, 88, 2.6, 2.6], ['tree_tussock', -60, 85, 1.8, 5.0], ['tree_tussock', -43, 94, 2.5, 1.2], ['tree_tussock', -47, 91, 1.7, 3.6],
+  ['tree_scrub', -207, 93, 2.4, 6.0], ['tree_scrub', -226, 109, 1.7, 2.1], ['tree_scrub', -155, 63, 2.2, 4.5], ['tree_scrub', -141, 80, 1.8, 0.6], ['tree_scrub', -79, 69, 2.4, 3.0], ['tree_scrub', -59, 94, 2, 5.4], ['tree_scrub', -62, 109, 1.8, 1.5], ['tree_scrub', -138, 120, 1.6, 3.9], ['tree_scrub', -114, 109, 1.6, 0.0], ['tree_scrub', 10, 78, 2.4, 2.4], ['tree_scrub', 22, 73, 2.6, 4.8], ['tree_scrub', 58, 91, 1.8, 1.0], ['tree_scrub', 145, 80, 2.7, 3.4], ['tree_scrub', 139, 111, 1.7, 5.8], ['tree_scrub', 117, 124, 1.7, 1.9], ['tree_scrub', 130, 129, 1.6, 4.3], ['tree_scrub', 216, 129, 1.6, 0.4], ['tree_scrub', 80, 99, 1.8, 2.8], ['tree_scrub', 144, 148, 1.5, 5.2], ['tree_scrub', -84, 94, 1.6, 1.3],
+  ['tree_rock_flat', -9, 62, 0.5, 3.7], ['tree_rock_flat', 33, 65, 0.45, 6.1], ['tree_rock_flat', 59, 74, 0.6, 2.2], ['tree_rock_flat', 74, 79, 0.4, 4.6], ['tree_rock_flat', 16, 62, 0.45, 0.8], ['tree_rock_flat', 79, 65, 0.5, 3.2], ['tree_rock_flat', -128, 79, 0.5, 5.6], ['tree_rock_flat', -153, 76, 0.4, 1.7], ['tree_rock_flat', -121, 105, 0.45, 4.1], ['tree_rock_flat', -26, 104, 0.5, 0.2], ['tree_rock_flat', -91, 119, 0.4, 2.6], ['tree_rock_flat', 138, 116, 0.5, 5.0], ['tree_rock_flat', 187, 126, 0.5, 1.1], ['tree_rock_flat', 64, 88, 0.45, 3.5], ['tree_rock_flat', -99, 79, 0.4, 5.9],
+];

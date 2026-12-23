@@ -1,0 +1,88 @@
+// The whole journey: 6 chapters, 21 steps. One list drives the map, the passport, the chapter cards and what comes next.
+//   kind     lab (a lesson in the garage, src/garage) | plane | rocket | space
+//   brief    what to do, one short line each · goals: what earns each stamp · take: the line to remember
+//   build    workshop task before a rocket flight (see game/builds in sim/parts.js)
+export const CHAPTERS = [
+  { n: 1, title: 'The old plane', place: 'A field near Buenos Aires', text: 'An old red racer lives in a wooden garage on the pampas. To fly it we need three secrets: how a wing lifts, how an engine turns a propeller, and how you steer.' },
+  { n: 2, title: 'The jet', place: 'Where the air gets thin', text: 'The propeller has run out of air to grab. A jet swallows far more of it, squeezes it, burns it and throws it out of the back.' },
+  { n: 3, title: 'Fire', place: 'The launch pad by the sea', text: 'A jet stops where the air stops. A rocket brings its own oxygen along, so nothing can stop it. Not even the sky.' },
+  { n: 4, title: 'Orbit', place: 'Falling around the Earth', text: 'Going up is easy. Staying up means going sideways so fast that the ground curves away beneath you.' },
+  { n: 5, title: 'The Moon', place: '50 kilometres away', text: 'Now everything we know, one after the other: launch, stages, orbit, a long quiet coast, and a second world.' },
+  { n: 6, title: 'The long sail', place: 'Asteroid Pebble', text: 'The smallest engine of all pushes no harder than a sheet of paper. It only needs sunlight, and patience.' },
+];
+
+export const STEPS = [
+  { id: 'tunnel', ch: 1, kind: 'lab', title: 'The wing', short: 'How a wing lifts', q: 'How can thin air hold up a heavy plane?',
+    goals: { done: 'Play the whole song', clean: 'Never stall', ace: 'The song in under 30 seconds' },
+    take: 'Faster air over the top pushes less than the air below, and the wing throws air downward. Both lift the plane.' },
+  { id: 'piston', ch: 1, kind: 'lab', title: 'The engine', short: 'How an engine turns a propeller', q: 'How does a spoonful of fuel turn a propeller?',
+    goals: { done: 'Climb to 400 metres', clean: 'Never let it stop', ace: '8 perfect sparks out of 10' },
+    take: 'Suck, squeeze, bang, blow: the engine burns fuel and air to spin a propeller that grabs the sky.' },
+  { id: 'steer', ch: 1, kind: 'lab', title: 'Steering', short: 'How to tell a plane where to go', q: 'How do you steer in thin air?',
+    goals: { done: 'Slip through 7 gates', clean: 'Through 10 gates', ace: 'All 12, even upside down' },
+    take: 'Stick back, nose up. To fly a curve, tip the wings and pull: the lift swings you round.' },
+  { id: 'm1', ch: 1, kind: 'plane', n: 1, title: 'To the Ice and Back', short: 'Fly to Antarctica and home', q: 'Can you fly to the ice and find your way home?',
+    brief: ['Fly south through the hoops to Base Esperanza.', 'Turn at the ice and follow the hoops home.', 'Land on the strip by the garage.'],
+    goals: { done: 'Land back home', clean: 'All 11 hoops', ace: 'Stop in the gold box' }, take: 'Speed gives the wings their grip. Hold on to it, all the way to the ground.' },
+  { id: 'm2', ch: 1, kind: 'plane', n: 2, title: 'Around the World', short: 'One lap of the planet', q: 'How high can a propeller climb?',
+    brief: ['Head east and pick up five weather kites.', 'Cross the night side: lamps mark the halfway strip.', 'Climb until the engine gasps, then come home.'],
+    goals: { done: 'One full lap, land at home', clean: 'All five kites, no stall', ace: 'The lap in under 12 minutes' }, take: 'High up there is less air to burn and less air to push. A propeller has a ceiling.' },
+  { id: 'jet', ch: 2, kind: 'lab', title: 'The jet engine', short: 'Suck, squeeze, bang, blow, all at once', q: 'What if an engine had no pistons at all?',
+    goals: { done: 'Relight it in the dive', clean: 'Never too hot', ace: 'Relight within 3 seconds' },
+    take: 'Suck, squeeze, bang, blow, all at the same time. Far stronger than a propeller, but it still needs air from outside.' },
+  { id: 'm3', ch: 2, kind: 'plane', n: 3, title: 'Jet Leap', short: 'Jump over the top of the air', q: 'What happens when a jet runs out of air?',
+    brief: ['Fly four gates between 350 and 580 m.', 'Dive for speed, then pull up into a leap.', 'The engine goes out at 650 m. Coast over the top, relight below 520 m and land.'],
+    goals: { done: 'Flame out, relight, land', clean: 'Relight on the first try', ace: 'Coast above 800 m' }, take: 'Oxygen wall reached. Time to build a rocket.' },
+  { id: 'solid', ch: 3, kind: 'lab', title: 'The solid rocket', short: 'Fire that brings its own oxygen', q: 'How can a fire burn where there is no air?',
+    goals: { done: 'An egg through all three rings', clean: 'No egg broken', ace: 'With only three rockets' },
+    take: 'It carries its own oxygen. Big push, no off-switch, so you plan before you light it.' },
+  { id: 'm4', ch: 3, kind: 'rocket', n: 4, title: 'Ignition', short: 'Higher than any jet', q: 'Can a rocket pass the place where the jet gave up?', build: 'm4',
+    brief: ['Build: nose, parachute, solid motor, fins.', 'Light it and steer between the storm clouds.', 'Fall back and open the parachute.'],
+    goals: { done: 'Reach 800 m and land safely', clean: 'Touch no cloud', ace: 'Land within 150 m of the pad' }, take: 'A rocket needs no outside air: it brings its own.' },
+  { id: 'liquid', ch: 3, kind: 'lab', title: 'The liquid rocket', short: 'A rocket with a throttle', q: 'How do you switch a rocket off, and on again?',
+    goals: { done: 'Hover in three cages, then land', clean: 'Never slip out of a cage', ace: 'Engine off, on again, and down softer than 1 m/s' },
+    take: 'Separate tanks and pumps let us throttle up, slow down, or shut off in flight.' },
+  { id: 'm5', ch: 3, kind: 'rocket', n: 5, title: 'Max Q', short: 'Gently through the thick air', q: 'Why does a rocket slow down on the way to space?', build: 'm5',
+    brief: ['Lift off at full throttle.', 'Ease off while the air pushes hardest.', 'Touch the edge of space at 1,000 m.'],
+    goals: { done: 'Reach 1,000 m with the hull in one piece, and land', clean: 'Hull at 90% or better', ace: 'Top of the flight between 1,000 and 1,150 m' }, take: 'Fast and low is where the air pushes hardest. Ease through it, then go.' },
+  { id: 'm6', ch: 3, kind: 'rocket', n: 6, title: 'Staging', short: 'Throw away what is empty', q: 'Why throw half of the rocket away?', build: 'm6',
+    brief: ['Stack two stages with a decoupler between them.', 'When stage 1 runs dry, drop it at once.', 'Let stage 2 carry on alone.'],
+    goals: { done: 'Reach 2,000 m', clean: 'Stage within 2 seconds of empty', ace: 'Stage within half a second' }, take: 'An empty tank is only weight. Drop it, and the same push takes you further.' },
+  { id: 'm7', ch: 3, kind: 'rocket', n: 7, title: 'Fairing', short: 'Carry something made of glass', q: 'How do you carry glass through a storm of air?', build: 'm7',
+    brief: ['Put the glass satellite under a fairing.', 'Hold straight in the crosswind.', 'Open the shells above 800 m, let the satellite go above 1,200 m.'],
+    goals: { done: 'Release it in one piece above 1,200 m', clean: 'Never more than 4 g', ace: 'Drop the shells between 800 and 900 m' }, take: 'Thick air breaks fragile things. A shell carries them through, then it is only weight.' },
+  { id: 'm8', ch: 4, kind: 'rocket', n: 8, title: 'Orbit', short: 'Fall around the Earth', q: 'Why don’t satellites fall down?', build: 'm8',
+    brief: ['Lift off, then lean east along the dashed path.', 'Cut the engine when the high point reaches 1,500 m.', 'At the high point, burn sideways until the path closes.'],
+    goals: { done: 'Low point of the orbit above 1,000 m', clean: '35% fuel left', ace: 'High and low points within 100 m' }, take: 'An orbit is a fall that keeps missing the ground.' },
+  { id: 'vacuum', ch: 4, kind: 'lab', title: 'The vacuum bell', short: 'Why space engines are so wide', q: 'Why do space engines have such huge bells?',
+    goals: { done: 'Beat both fixed bells to space', clean: 'The flame never flutters', ace: 'Beat the flight computer' },
+    take: 'In space a wide bell catches every bit of push. Near the ground it only wobbles.' },
+  { id: 'm9', ch: 4, kind: 'space', n: 9, title: 'Rendezvous', short: 'Meet a satellite', q: 'How do you stop when there is no air to brake?',
+    brief: ['A lost satellite drifts behind two walls of old junk.', 'Push until your line is green: then it leads through a gap.', 'The ghost ship shows where you would stop. Park in the lit frame!'],
+    goals: { done: 'Park in the lit frame beside it', clean: 'Touch no junk', ace: 'Through both gaps, with less than 25% of the fuel' }, take: 'In space nothing slows you down. Every push needs an equal push to stop it.' },
+  { id: 'm10', ch: 4, kind: 'space', n: 10, title: 'Re-entry', short: 'Home through the fire', q: 'How do you slow down from 780 km/h without brakes?',
+    brief: ['Turn backward and burn until the low point drops into the air.', 'Drop the engine and keep the shield to the flames.', 'Small parachute first, then the three big ones.'],
+    goals: { done: 'Splash down', clean: 'Never hotter than 70%', ace: 'Land in the marked zone' }, take: 'A blunt shield pushes the hot air away from itself. The air is the brake.' },
+  { id: 'm11', ch: 5, kind: 'rocket', n: 11, title: 'Around the Moon', short: 'See the far side', q: 'What is on the other side of the Moon?', build: 'm11',
+    brief: ['Reach orbit, then burn at the marker until the path touches the Moon.', 'Burn at the closest point to be captured.', 'Photograph the far side, and come home.'],
+    goals: { done: 'Orbit the Moon, take a photo, come home', clean: 'All three craters', ace: '10% fuel left' }, take: 'Between two worlds the engine sleeps: gravity does the flying.' },
+  { id: 'm12', ch: 5, kind: 'rocket', n: 12, title: 'Moon Landing', short: 'Down on one flame', q: 'How do you land where parachutes flop?', build: 'm12',
+    brief: ['From Moon orbit, burn backward to come down.', 'Stay upright and cancel the sideways drift.', 'Legs out below 50 m. Touch down softer than 3 m/s.'],
+    goals: { done: 'Land inside the gold ring', clean: '15% fuel left', ace: 'Land inside the inner ring' }, take: 'No air, no parachute, no wings: only one flame, held just right.' },
+  { id: 'ion', ch: 6, kind: 'lab', title: 'The ion thruster', short: 'A push made of sunlight', q: 'Can a push as light as paper win a race?',
+    goals: { done: 'Overtake the chemical puck', clean: 'The panel always in the sun', ace: 'A quarter of the xenon left' },
+    take: 'A tiny push that sips fuel adds up to great speed over time, as long as the sun shines on it.' },
+  { id: 'm13', ch: 6, kind: 'space', n: 13, title: 'Ion Spiral', short: 'Sail to asteroid Pebble', q: 'How far can a whisper carry you?',
+    brief: ['Point along your path and switch the thruster on.', 'It sleeps in the Earth’s shadow and wakes in the sun.', 'Spiral out to Pebble, 12 km up, and stop beside it.'],
+    goals: { done: 'Meet Pebble gently', clean: '30% xenon left', ace: 'Arrive in 12 laps or fewer' }, take: 'Slow, steady and tireless beats strong and short.' },
+];
+// Missions beside the journey: always open, with their own sticker on the map. They do not count among its stamps, and nothing waits for them.
+export const EXTRAS = [
+  { id: 'boca', ch: 1, extra: true, kind: 'plane', title: 'Match Day', short: 'A banner over La Boca', q: 'How do you fly a flag as long as two buses?',
+    brief: ['Hook the banner on the beach: low, between the two poles.', 'Fly round the stadium, so that all four stands can read it.', 'Let the paper rain on the pitch, then land in the last light.'],
+    goals: { done: 'Wake all four stands, bring the paper and land', clean: 'Hook it at the first try, never drag it', ace: '80% of the paper on the pitch' }, take: 'A banner is all drag: the engine pays for every metre of cloth.' },
+];
+export const stepOf = id => STEPS.find(s => s.id === id) || EXTRAS.find(s => s.id === id);
+export const nextOf = id => { const i = STEPS.findIndex(s => s.id === id); return (i >= 0 && STEPS[i + 1]) || null; };
+export const KIND = { lab: 'Garage', plane: 'Mission', rocket: 'Mission', space: 'Mission' };
+export const nameOf = s => s.extra ? 'Bonus mission' : s.kind === 'lab' ? 'Garage' : `Mission ${s.n}`;

@@ -1,0 +1,43 @@
+/* The movie camera (view/cinema.js, key M): film bars, and the notes of the flight as subtitles. body.cinema: it is filming; .steer: the camera is behind the plane. */
+#bars { position: fixed; inset: 0; z-index: 9; pointer-events: none; overflow: hidden; --h: clamp(34px, 10.5dvh, 116px); }
+#bars::before, #bars::after { content: ''; position: absolute; left: 0; right: 0; height: var(--h); background: #0b0a0d; transition: transform .55s cubic-bezier(.3, .8, .3, 1); }
+#bars::before { top: 0; transform: translateY(-101%); } #bars::after { bottom: 0; transform: translateY(101%); }
+body.cinema #bars::before, body.cinema #bars::after { transform: none; }
+@media (max-aspect-ratio: 1/1) { #bars { --h: clamp(56px, 9dvh, 96px); } }
+
+/* What is left of the cards: the way back, pause, a warning, the button that lights the jet again, and on touch screens the lever and the stick. */
+body.cinema #hud > :not(.top, #aim, #stall, #bRelight, #lever, #pad), body.cinema #hud .top > :not(#note, #tools), body.cinema #tools > :not(#bMovie, #bPause), body.cinema:not(.steer) #aim { display: none !important; }
+body.cinema #hud .top { justify-content: flex-end; }
+body.cinema #tools { display: flex; width: auto; margin-left: auto; order: 0; }
+body.cinema #tools button { order: 0; background: transparent; border-color: #ffffff38; box-shadow: none; opacity: .85; } body.cinema #tools svg { filter: grayscale(1) invert(1) brightness(1.6); } body.cinema #bMovie { display: inline-flex !important; }
+body.cinema #tools button:is(:hover, :focus-visible) { opacity: 1; background: #ffffff24; }
+@media (pointer: fine) { body.cinema :is(#lever, #pad) { display: none !important; } }
+@media (pointer: coarse) { body.cinema :is(#lever, #pad) { opacity: .5; } }
+
+/* Low phones with all buttons in one row: a little closer together, or the note beside them gets too narrow and lies on the air gauge. */
+@media (pointer: coarse) and (max-height: 460px) and (min-width: 761px) and (max-width: 900px) { body:not(.cinema) #tools { gap: 2px; } body:not(.cinema) #tools button { width: 37px; min-width: 0; padding-inline: 0; justify-content: center; } }
+body.exploring #bMovie { display: none !important; }
+
+/* Subtitles: each note shows for a while. */
+body.cinema #note { position: fixed; left: 50%; bottom: calc(clamp(34px, 10.5dvh, 116px) + 14px); width: max-content; max-width: min(760px, 78vw); padding: 0; min-width: 0; background: none; border: 0; box-shadow: none; transform: translateX(-50%); animation: none; }
+body.cinema #note::before, body.cinema #note::after { display: none; }
+body.cinema #note p { margin: 0; color: #fff; font: 500 clamp(16px, 1.5vw + 6px, 23px)/1.25 var(--round); text-align: center; text-wrap: balance; text-shadow: 0 1px 2px #000c, 0 0 10px #000a; }
+body.cinema #note.flip { animation: subtitle 7.5s linear forwards; }
+@keyframes subtitle { 0% { opacity: 0; } 4% { opacity: 1; } 92% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+@media (max-aspect-ratio: 1/1) { body.cinema #note { bottom: auto; top: calc(clamp(56px, 9dvh, 96px) + 12px); max-width: 88vw; } }
+@media (pointer: coarse) and (min-aspect-ratio: 1/1) { body.cinema #note { max-width: min(560px, 48vw); } }
+
+#filmkeys { display: none; }
+body.cinema #filmkeys { display: block !important; position: fixed; left: 50%; bottom: calc(clamp(34px, 10.5dvh, 116px) / 2); transform: translate(-50%, 50%); color: #cfcbd2; font: 500 14px var(--round); white-space: nowrap; animation: subtitle 9s linear forwards; }
+#filmkeys b { color: #fff; border: 1px solid #ffffff55; border-radius: 4px; padding: 1px 6px; font-weight: 600; }
+@media (max-aspect-ratio: 1/1) { body.cinema #filmkeys { bottom: calc(clamp(56px, 9dvh, 96px) / 2); } }
+
+/* The replay of Match Day (view/matchStage.js, film): film bars, the note as a subtitle, and a sign in the corner. */
+#replay { display: none; position: fixed; z-index: 10; left: max(18px, env(safe-area-inset-left)); top: calc(clamp(34px, 10.5dvh, 116px) / 2); transform: translateY(-50%); align-items: center; gap: 12px; color: #cfcbd2; font: 500 14px var(--round); }
+#replay b { display: inline-flex; align-items: center; gap: 8px; color: #fff; font-size: 17px; } #replay b::before { content: ''; width: 11px; height: 11px; border-radius: 50%; background: #ff4a3d; animation: beat .6s ease-in-out infinite alternate; }
+body.replay #replay { display: flex; } body.replay #filmkeys { display: none !important; } body.replay #hud :is(#aim, #lever, #pad) { display: none !important; }
+body.replay::after { content: ''; position: fixed; inset: 0; z-index: 8; background: #fff; pointer-events: none; animation: flash .5s ease-out forwards; } @keyframes flash { from { opacity: .85; } to { opacity: 0; } }
+@media (max-aspect-ratio: 1/1) { #replay { top: calc(clamp(56px, 9dvh, 96px) / 2); } }
+/* Match Day's own button beside the subtitles, not on them. */
+@media (min-aspect-ratio: 1/1) { body.cinema #bRelight.own { left: auto; right: 24px; margin: 0; bottom: calc(clamp(34px, 10.5dvh, 116px) + 14px); } }
+@media (min-aspect-ratio: 1/1) and (pointer: coarse) { body.cinema #bRelight.own { right: calc(max(14px, env(safe-area-inset-right)) + 176px); } }

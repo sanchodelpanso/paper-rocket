@@ -1,0 +1,16 @@
+// A parking place that hangs in space: two rings of lamps joined by four rails, with a parking sign on top. Its middle is at (0, 0, 0), open toward ±x.
+// The "Why?" page about stopping (why/pages/stop.js) and Mission 9 (view/driftSet.js) use it.
+import * as THREE from 'three';
+import { Lamps } from './fair.js';
+import { mesh, paint } from './things.js';
+
+const PI = Math.PI, V = (x, y, z) => new THREE.Vector3(x, y, z), ease = (rate, dt) => 1 - Math.exp(-rate * dt);
+// half: half its length, h and w: half its height and width (m) · plate: how big the sign is
+export function bay({ half: HALF = 2.6, h: H = 2.95, w: W = 2.35, every = 0.72, wire = 0.055, bulb = 0.13, plate: P0 = 1 } = {}) {
+  const g = new THREE.Group(), rail = paint('#e8e2d2', { roughness: 0.35 }), loop = x => { const P = [], r = H * 0.29; for (let q = 0; q < 4; q++) for (let i = 0; i < 6; i++) { const a = (q + i / 5) * PI / 2; P.push(V(x, (q === 0 || q === 3 ? 1 : -1) * (H - r) + Math.cos(a) * r, (q < 2 ? 1 : -1) * (W - r) + Math.sin(a) * r)); } return P; };
+  const rings = [-HALF, HALF].map(x => { const l = new Lamps(loop(x), { every, wire, bulb, color: '#e8e2d2' }); g.add(l.g); return l; }); for (const y of [-1, 1]) for (const z of [-1, 1]) mesh(new THREE.CylinderGeometry(wire * 0.82, wire * 0.82, HALF * 2, 10).rotateZ(PI / 2), rail, g).position.set(0, y * (H - H * 0.088), z * (W - H * 0.088));
+  const sign = new THREE.Group(); sign.position.set(HALF, H, 0); sign.scale.setScalar(P0); g.add(sign); mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.6, 10).translate(0, 0.3, 0), rail, sign); const board = (s, d, r) => { const p = new THREE.Shape(), h = s / 2; p.moveTo(-h + r, -h); p.lineTo(h - r, -h); p.quadraticCurveTo(h, -h, h, -h + r); p.lineTo(h, h - r); p.quadraticCurveTo(h, h, h - r, h); p.lineTo(-h + r, h); p.quadraticCurveTo(-h, h, -h, h - r); p.lineTo(-h, -h + r); p.quadraticCurveTo(-h, -h, -h + r, -h); return new THREE.ExtrudeGeometry(p, { depth: d, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 3 }).translate(0, 0, -d / 2); };
+  const plate = new THREE.Group(), s = new THREE.Shape(), hole = new THREE.Path(); plate.position.y = 1.25; sign.add(plate); mesh(board(1.5, 0.1, 0.28), paint('#f6f1e4'), plate); mesh(board(1.32, 0.14, 0.22), paint('#2f7fd6', { emissive: '#2f7fd6', emissiveIntensity: 0.25 }), plate);
+  s.moveTo(-0.34, -0.46); s.lineTo(-0.12, -0.46); s.lineTo(-0.12, -0.12); s.lineTo(0.08, -0.12); s.absarc(0.08, 0.17, 0.29, -PI / 2, PI / 2, false); s.lineTo(-0.34, 0.46); hole.moveTo(-0.12, 0.08); hole.lineTo(0.06, 0.08); hole.absarc(0.06, 0.17, 0.09, -PI / 2, PI / 2, false); hole.lineTo(-0.12, 0.26); s.holes.push(hole); mesh(new THREE.ExtrudeGeometry(s, { depth: 0.22, bevelEnabled: false, curveSegments: 14 }).translate(0, 0, -0.11), paint('#ffffff', { emissive: '#ffffff', emissiveIntensity: 0.25 }), plate);
+  return { g, v: 0, spin: 0, light(s) { for (const r of rings) r.light(s); }, twirl(v = 9) { this.v = v; }, update(dt, t) { for (const r of rings) r.update(dt); this.v *= Math.exp(-dt * 0.9); this.spin += this.v * dt; if (Math.abs(this.v) < 1.2) { this.spin -= Math.round(this.spin / (2 * PI)) * 2 * PI * ease(3, dt); this.v *= 0.9; this.spin *= Math.exp(-dt * 2.5); } plate.rotation.y = -0.35 + this.spin + Math.sin(t * 0.7) * 0.1; } };
+}
