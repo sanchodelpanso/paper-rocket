@@ -134,6 +134,18 @@ button:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
 .stats { font: 19px/1.35 var(--hand); }
 #rotate { position: fixed; left: 50%; top: min(65%, calc(100% - 275px)); transform: translate(-50%, -50%); z-index: 15; padding: 7px 8px 7px 14px; font: 18px/1.15 var(--hand); display: flex; align-items: center; gap: 10px; pointer-events: auto; width: max-content; max-width: 78vw; } #rotate .alt { padding: 9px 14px; }
 #rotate[hidden] { display: none; }
+/* Phones are held sideways (tablets either way). The same condition stands in main.js: `upright`. */
+#turn { display: none; }
+@media (orientation: portrait) and (max-width: 599px) and (pointer: coarse) {
+  #turn { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: #4ea3e6; touch-action: none; }
+  #turn .card { transform: none; width: min(270px, 80vw); box-sizing: border-box; padding: 18px 22px 20px; text-align: center; color: var(--ink); }
+  #turn svg { display: block; width: 120px; margin: 0 auto 6px; }
+  #turn g { transform-origin: 50px 50px; animation: turn 2.6s ease-in-out infinite; }
+  #turn b { display: block; font: 700 22px/1.2 var(--round); color: var(--red); }
+  #turn small { display: block; margin-top: 8px; font: 500 14px/1.4 var(--round); opacity: .75; }
+}
+@keyframes turn { 0%, 20% { transform: none; } 55%, 100% { transform: rotate(90deg); } }
+@media (prefers-reduced-motion: reduce) { #turn g { animation: none; transform: rotate(90deg); } }
 #loading { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: #4ea3e6; color: #fff; }
 #loading .card { color: var(--ink); padding: 18px 24px; transform: none; text-align: center; }
 #loading b { font: 700 28px var(--round); color: var(--red); display: block; }

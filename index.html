@@ -56,6 +56,12 @@
 <body>
 <div id="loading"><div class="card"><b>Paper Rocket</b><span id="loadmsg">Building the planet…</span></div></div>
 
+<!-- Phones held upright: the game is played sideways (style.css, `upright` in main.js). -->
+<div id="turn" role="alert"><div class="card">
+  <svg viewBox="0 0 100 100" aria-hidden="true"><g><rect x="31" y="12" width="38" height="76" rx="7" fill="#2f2e36"/><rect x="35" y="19" width="30" height="62" rx="2" fill="#bfe3f2"/><path d="M50 36l9 24-9-5-9 5z" fill="#d9483b"/></g></svg>
+  <b>Turn your phone sideways</b><small>Nothing happens? Switch off the rotation lock.</small>
+</div></div>
+
 <canvas id="view"></canvas>
 <div id="grain"></div><div id="vignette"></div><div id="bars"></div><div id="replay" aria-hidden="true"><b>Replay</b><span></span></div>
 

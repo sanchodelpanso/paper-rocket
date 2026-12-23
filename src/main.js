@@ -359,8 +359,10 @@ async function boot() {
   const ex = new THREE.Vector3(), tmp = new THREE.Vector3(), q = new THREE.Quaternion();
   // The graphics can be gone at any moment, even in the middle of a picture (see `wait` below). Such a picture is left out, and the loop goes on until they are back.
   const gone = () => renderer.getContext().isContextLost();
+  // A phone held upright shows only "Turn your phone" (#turn in style.css, the same condition): the game stands still behind it, once its first picture is there. Safari on iPhones cannot be told to lock the screen.
+  const upright = matchMedia('(orientation: portrait) and (max-width: 599px) and (pointer: coarse)');
   function frame(now) {
-    if (gone()) last = now; else try { picture(now); } catch (e) { if (!gone()) throw e; }
+    if (gone() || upright.matches && window.__game.drawn) last = now; else try { picture(now); } catch (e) { if (!gone()) throw e; }
     requestAnimationFrame(frame);
   }
   function picture(now) {
@@ -504,7 +506,8 @@ async function boot() {
 
   // Out of sight: no sound, and a flight waits on its pause card until the player is back. A phone may put the sound to sleep by itself (a call): the next tap wakes it.
   const wait = () => { if (auto) return; if (state === 'flying') pause(true); else if (state === 'rocket' && !rocket.bookOpen) rocket.pause(true); };
-  document.addEventListener('visibilitychange', () => { sound.sleep(document.hidden); if (document.hidden) wait(); });
+  const rest = () => { const off = document.hidden || upright.matches; sound.sleep(off); if (off) wait(); };
+  document.addEventListener('visibilitychange', rest); upright.addEventListener('change', rest); rest();
   // The system can take the graphics away, mostly from a game in the background. They come back by themselves, and what lived in them starts afresh (garage/air.js, anime/volume.js). If they don't within 6 seconds that the player sees, the page starts again.
   let dark = 0; const again = n => { dark = setTimeout(() => document.hidden ? again(0) : n < 5 ? again(n + 1) : location.reload(), 1000); };
   $('view').addEventListener('webglcontextlost', () => { wait(); clearTimeout(dark); again(0); }); $('view').addEventListener('webglcontextrestored', () => clearTimeout(dark));
