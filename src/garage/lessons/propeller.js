@@ -2,7 +2,9 @@
 // The player twists them until the pull tears the thread, strand by strand; then it flies out of the door and climbs, and pops balloons until the band is empty. So who turns the propeller of a real plane? On to the engine.
 // No stamps, no way to lose. Pull, speed and the air come from sim/propeller.js: the arrow, the smoke, the sound and the thread all show the same numbers.
 import * as THREE from 'three';
-import { run, Climb, PROP, STRANDS, HOLDS, MASS, OUT, BALLOONS, STEP } from '../../sim/propeller.js';
+import { run, Climb, PROP, STRANDS, HOLDS, MASS, OUT, BALLOONS } from '../../sim/propeller.js';
+import { Glide } from '../../sim/paper.js';
+import { after } from '../rig.js';
 import { Smoke } from '../air.js';
 import { Trail } from '../../why/lines.js';
 import { Arrow, matte, mesh, paint } from '../things.js';
@@ -69,9 +71,9 @@ export default {
     const nose = () => front.set(S.at.x, S.at.y, S.at.z).addScaledVector(S.dir, HUB * BIG);
 
     // One strand after the other gives way.
-    const tug = dt => {
+    const tug = (dt, t0) => {
       const k = 3 - S.left; if (k > 2) return; const over = S.pull > STRANDS[k]; S.bear[k] = clamp(S.bear[k] + (over ? dt : -dt * 0.5), 0, HOLDS); if (S.bear[k] < HOLDS) return;
-      S.left--; L.tween(0.35, e => { curl[k] = e; }); L.play('tick', 0.5, 0.8 + 0.2 * k); L.play('pop', 0.28, 1.5 - 0.2 * k); L.chime(NOTES[k * 2], 0.18, 1); L.rig.shake = 0.5 + 0.3 * k; L.pop(S.left ? 'Pling!' : 'Snap!', tmp.set(0, OUT.y + 0.05, POST + 0.45)); S.jerk = 1;
+      S.left--; L.tween(0.35, e => { curl[k] = e; }); L.play('tick', 0.5, 0.8 + 0.2 * k); L.play('pop', 0.28, 1.5 - 0.2 * k); L.chime(NOTES[k * 2], 0.18, 1); L.rig.shake = 0.5 + 0.3 * k; L.pop(S.left ? 'Pling!' : 'Snap!', tmp.set(0, OUT.y + 0.05, POST + 0.45)); S.jerk = 1; S.rang = t0;
     };
     const news = n => {
       if (n[0] === 'balloon') { const [, i, ok] = n, o = balls[i]; if (ok) { S.hits++; o.userData.ball.visible = false; o.userData.string.visible = false; L.play('pop', 0.48, 0.9 + 0.06 * S.row); L.chime(NOTES[Math.min(S.row++, 5)], 0.24, 1.6); party.burst(tmp.set(0, o.position.y + 1.4, o.position.z), 34, { up: 1.6, wide: 1.9, size: 0.03, floor: -9 }); } else { S.row = 0; L.play('miss', 0.25); } score(); }
@@ -79,7 +81,9 @@ export default {
     };
 
     // ---------- Every frame ----------
-    let acc = 0; const look = (w, h, az, ahead = 0, dy = 0, sec = 1.6, el = 6, fov = 40) => { S.view = { at: S.at.toArray(), w, h, az, el, fov }; S.ahead = ahead; S.dy = dy; follow(1); L.rig.go(S.view, sec); }, follow = k => { const v = S.view?.at; if (!v) return; v[0] = mix(v[0], S.at.x, k); v[1] = mix(v[1], Math.max(S.at.y + S.dy, 1.5), k); v[2] = mix(v[2], S.at.z + S.ahead, k); };
+    const glide = new Glide(), look = (w, h, az, ahead = 0, dy = 0, sec = 1.6, el = 6, fov = 40) => { S.view = { at: S.at.toArray(), w, h, az, el, fov }; S.ahead = ahead; S.dy = dy; follow(0); L.rig.go(S.view, sec); }, goal = [0, 0, 0], follow = dt => { const v = S.view?.at; if (!v) return; [S.at.x, Math.max(S.at.y + S.dy, 1.5), S.at.z + S.ahead].forEach((g, i) => { v[i] = dt ? after(v[i], goal[i], g, 9, dt) : g; goal[i] = g; }); };
+    // First the plane flies on, then the camera looks for it, then everything else is drawn round it.
+    const fly = () => { const p = glide.at(S.way.p); S.at.set(0, p.y, Z0 + S.fwd * Math.max(0, 1 - p.x) + p.x); S.dir.set(0, Math.sin(p.th), Math.cos(p.th)); }; L.rig.ahead = real => { if (S.mode === 'fly') { glide.run(real * (S.rate ?? 1), S.way.p, h => S.way.step(h, S.hold)); fly(); } if (S.view && real > 0) follow(real); };
     const M = {
       S, twist, press, skip, BALLOONS, STRANDS,
       key(e, on) { if (S.mode === 'fly' && pullKeys().includes(e.code)) { S.keyed = on; press(on || lift.down); } else if (on && !e.repeat && e.code === 'Space' && S.mode !== 'fly') S.hurry = true; },
@@ -88,9 +92,9 @@ export default {
         const to = free ? S.run : { w: 0, pull: 0, flow: 0, loose: 0 }, e = Math.min(1, real * (S.on ? 3.2 : 1.6)); S.w = mix(S.w, S.idle ? TAU * 0.42 / SLOW : to.w, e); const pw = S.run.w ? clamp(S.w / S.run.w, 0, 1.2) ** 2 : 0; S.pull = mix(S.pull, free ? to.pull / WEIGHT * pw : 0, Math.min(1, real * 7)); S.flow = mix(S.flow, to.flow, e); S.loose = mix(S.loose, to.loose, e);
         S.spin -= S.w * SLOW * real; prop.rotation.x = -S.spin; rubber.rotation.x = -S.spin * 0.5; const wound = S.mode === 'fly' ? S.way.band : 1; rubber.scale.set(1, 0.45 + 0.55 * wound, 0.45 + 0.55 * wound);
         // On the bench: the thread gets tight, the plane leans into it. In the air: as computed.
-        if (S.mode === 'stand') { S.tense = mix(S.tense, soft(0.05, 0.5, S.pull) * (S.left ? 1 : 0), Math.min(1, real * 6)); S.fwd = mix(S.fwd, 0.07 * S.tense + 0.05 * (3 - S.left), Math.min(1, real * 8)); S.jerk = (S.jerk || 0) * Math.exp(-real * 5); const j = S.jerk * Math.sin(t * 40) * 0.012, sh = 0.0022 * clamp(S.pull, 0, 1.7); S.at.set(sh * Math.sin(t * 61), OUT.y + sh * Math.sin(t * 47 + 1), Z0 + S.fwd + j); S.dir.set(0, 0.02 * Math.sin(t * 33) * sh * 100 * 0.2, 1).normalize(); if (S.game) { tug(real); if (S.shown !== Math.max(0, S.pull).toFixed(1)) score(); } }
-        else { acc += real * (S.rate ?? 1); while (acc >= STEP) { acc -= STEP; S.way.step(STEP, S.hold); } for (const n of S.way.news.splice(0)) news(n); const p = S.way.p; S.at.set(0, p.y, Z0 + S.fwd * Math.max(0, 1 - p.x) + p.x); S.dir.set(0, Math.sin(p.th), Math.cos(p.th)); S.tense *= 0.9; }
-        pose(plane, S.at, S.dir, S.roll); plane.scale.setScalar(BIG); spinYarn(t); if (S.view) follow(Math.min(1, real * 9)); party.update(real); balls.forEach((o, i) => { if (!o.visible) return; const next = S.mode === 'fly' && S.way.next === i, m = o.userData.ball.material; o.rotation.z = Math.sin(t * 0.9 + i) * 0.05; m.emissiveIntensity = next ? 0.35 + 0.25 * Math.sin(t * 8) : 0.12; if (o.userData.k !== undefined) o.scale.setScalar(o.userData.k); });
+        if (S.mode === 'stand') { S.tense = mix(S.tense, soft(0.05, 0.5, S.pull) * (S.left ? 1 : 0), Math.min(1, real * 6)); S.fwd = mix(S.fwd, 0.07 * S.tense + 0.05 * (3 - S.left), Math.min(1, real * 8)); S.jerk = (S.jerk || 0) * Math.exp(-real * 5); const j = S.jerk * Math.sin((t - (S.rang || 0)) * 40) * 0.012, sh = 0.0022 * clamp(S.pull, 0, 1.7); S.at.set(sh * Math.sin(t * 61), OUT.y + sh * Math.sin(t * 47 + 1), Z0 + S.fwd + j); S.dir.set(0, 0.02 * Math.sin(t * 33) * sh * 100 * 0.2, 1).normalize(); if (S.game) { tug(real, t); if (S.shown !== Math.max(0, S.pull).toFixed(1)) score(); } }
+        else { for (const n of S.way.news.splice(0)) news(n); fly(); S.tense *= Math.exp(-real * 6.3); }
+        pose(plane, S.at, S.dir, S.roll); plane.scale.setScalar(BIG); spinYarn(t); party.update(real); balls.forEach((o, i) => { if (!o.visible) return; const next = S.mode === 'fly' && S.way.next === i, m = o.userData.ball.material; o.rotation.z = Math.sin(t * 0.9 + i) * 0.05; m.emissiveIntensity = next ? 0.35 + 0.25 * Math.sin(t * 8) : 0.12; if (o.userData.k !== undefined) o.scale.setScalar(o.userData.k); });
         nose(); u.uDisc.value.set(front.x, front.y, front.z, R); u.uFlow.value.set(S.flow * 0.78, S.flow * 3.2 + S.loose * 5, soft(0.45, 1, S.loose) * (free ? 1 : 0), 0.26); u.uT.value = t; smoke.on = S.smoke && S.mode === 'stand'; if (S.mode === 'fly' && smoke.mesh.visible && (S.clear = (S.clear || 0) + real) > 1.2) smoke.mesh.visible = false;
         pull.show(S.pull > 0.08 && S.arrow); if (S.pull > 0.08 && S.arrow) pull.set(tmp.copy(front).addScaledVector(S.dir, 0.05), 0, S.pull * S.dir.y, S.pull * S.dir.z);
         // The tip of a blade draws its circle; in the air the wing tips draw their way.
@@ -99,7 +103,7 @@ export default {
         if (S.mode === 'fly') { G.near = 0.16; G.box = 16; G.focus.set(S.at.x, 0.5, S.at.z).applyMatrix4(G.M); }
         const turns = S.w / TAU; L.loop('fan', S.idle ? 0 : clamp(turns / 40, 0, 1) * 0.13 + clamp(S.pull, 0, 1.7) * 0.05, 0.7 + turns * 0.036, 0.08); L.loop('wind', S.mode === 'fly' ? 0.09 : clamp(S.flow * 0.05, 0, 0.07), 0.9, 0.2);
       },
-      dispose() { removeEventListener('pointerdown', onDown); removeEventListener('pointerup', onUp); removeEventListener('pointercancel', onUp); balls.forEach(o => o.traverse(m => { if (m.isMesh) m.material.dispose(); })); },
+      dispose() { L.rig.ahead = null; removeEventListener('pointerdown', onDown); removeEventListener('pointerup', onUp); removeEventListener('pointercancel', onUp); balls.forEach(o => o.traverse(m => { if (m.isMesh) m.material.dispose(); })); },
     };
     const hold = touch ? 'Hold the button' : 'Hold <b>Space</b>', far = tall ? 0.62 : 1, sign = (id, html, dz, col) => L.tag(id, html, () => tmp.set(0, OUT.y + R + 0.03, Z0 + HUB * BIG + dz).clone(), { side: 't', col });
     L.script([
@@ -110,7 +114,7 @@ export default {
           S.over = S.twist > 32 ? (S.over || 0) + 1 : 0; if (S.over > 40 && !S.steep && narrator.over) { S.steep = true; tell('steep', '<u>Too steep!</u> Now they only stir the air. <b>Back a little!</b>'); }
         }, hint: () => S.touched ? 'Look for the twist with the <b>longest green arrow</b>, and hold it there.' : `Move the slider${touch ? '' : ', or press <b>→</b>'}: it twists the blades.`, after: 11, until: () => S.left === 0, leave: () => { L.show(twist, false); L.untag(); S.want = 17; S.game = false; } },
       { id: 'out', enter: () => {
-        S.mode = 'fly'; S.way = new Climb(); acc = 0; S.rate = 0.35; L.cloth(false, 0.7); tell('snap'); L.shout('Off it goes!', 'good', 1.6); look(tall ? 4 : 5.5, 2.8, -26, 0.8, 0.1, 0.9, 7, 46); L.show(lift, true); score(); G.assets?.play?.('flight'); balls.forEach((o, i) => { o.userData.k = 0.01; o.visible = true; L.wait(0.15 + i * 0.12).then(() => { L.tween(0.4, k => { o.userData.k = Math.max(0.01, k * (1 + 0.3 * Math.sin(k * Math.PI))); }); }); });
+        S.mode = 'fly'; S.way = new Climb(); S.rate = 0.35; L.cloth(false, 0.7); tell('snap'); L.shout('Off it goes!', 'good', 1.6); look(tall ? 4 : 5.5, 2.8, -26, 0.8, 0.1, 0.9, 7, 46); L.show(lift, true); score(); G.assets?.play?.('flight'); balls.forEach((o, i) => { o.userData.k = 0.01; o.visible = true; L.wait(0.15 + i * 0.12).then(() => { L.tween(0.4, k => { o.userData.k = Math.max(0.01, k * (1 + 0.3 * Math.sin(k * Math.PI))); }); }); });
       }, update: () => { S.rate = L.st < 1.1 ? 0.35 : 1; if (!S.side && S.at.z > 9.5) { S.side = true; look(tall ? 6 : 10, 5.6, tall ? -34 : -62, tall ? 1.6 : 2.4, 0.5, 1.6, 6, 46); } if (!S.told && narrator.over && L.st > 1.4) { S.told = true; narrator.say('climb'); L.say(`${hold}: up it goes. <b>Let go:</b> level. Pop the balloons!`); } if (S.told && narrator.over && L.st > 8) L.say(''); }, until: () => S.way.over, leave: () => { L.show(lift, false); S.hold = false; } },
       { id: 'empty', enter: () => { const all = S.hits === BALLOONS.length; L.score(null); if (S.hits > 3) { L.shout(all ? 'All six!' : `${S.hits} balloons!`, all ? 'ace' : 'good', 2); L.play(all ? 'win' : 'checkpoint', 0.5); } tell('empty', 'The rubber band is <u>empty</u>. A real plane needs something stronger. <b>Something with fire!</b>'); S.rate = 0.6; look(tall ? 3 : 4.4, 2.6, tall ? -34 : -58, 0.6, 0, 2.2, 5, 42); }, until: () => said(2.6), leave: () => { G.propelled(); } },
       { id: 'over' },

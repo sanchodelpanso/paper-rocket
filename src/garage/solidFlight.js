@@ -14,7 +14,7 @@ export const thrust = (core, n, b) => surface(core, n, b) * RHO * RATE * VE;    
 
 const STEP = 1 / 240;
 export class Flight {
-  constructor(core, n) { this.core = core; this.n = n; this.web = web(core, n); this.full = this.prop = fuel(core, n); this.b = 0; this.push = 0; this.h = 0; this.v = 0; this.t = 0; this.a = 0; this.load = 1; this.peak = 0; this.when = 0; this.top = 0; this.left = false; this.dud = false; this.over = false; this.rest = 0; }
+  constructor(core, n) { this.core = core; this.n = n; this.web = web(core, n); this.full = this.prop = fuel(core, n); this.b = 0; this.push = 0; this.h = 0; this.v = 0; this.t = 0; this.a = 0; this.load = 1; this.peak = 0; this.when = 0; this.top = 0; this.left = false; this.dud = false; this.over = false; }
   get left01() { return this.full ? this.prop / this.full : 0; }
   get burnt() { return Math.min(1, this.b / this.web); }
   get burning() { return this.b < this.web; }
@@ -25,7 +25,7 @@ export class Flight {
     this.top = Math.max(this.top, this.h); if (this.left && this.v < 0 && this.h > 0.01) this.over = true; if (!this.burning && this.h <= 0 && this.push < 0.3) { this.over = true; this.dud = this.top < 0.3; }
   }
   // Moves on by dt; stops at the highest point (over) or when a rocket that never left the pad has burned out (over and dud).
-  step(dt) { this.rest += dt; while (this.rest >= STEP && !this.over) { this.rest -= STEP; this.tick(STEP); } return this; }
+  step(dt) { const n = dt > 0 ? Math.max(1, Math.ceil(dt / STEP - 0.05)) : 0; for (let i = 0; i < n && !this.over; i++) this.tick(dt / n); return this; }   // up to the very moment of the picture, or it trembles
 }
 const memo = {};
 // Where a rocket gets to: { top (m), peak (times its weight), when: 'start' | 'end' | 'even' of the burn, t (s to the top), dud }

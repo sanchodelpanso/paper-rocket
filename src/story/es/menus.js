@@ -691,6 +691,7 @@ export default {
   // ui/quiet.js
   'Motor': null,
   'Ruedas': null,
+  'Ayudas': null,
   'Turbo': null,
   'Nafta': null,
   'Carga': null,
@@ -1145,4 +1146,9 @@ export default {
   'On the ring!': '¡En el aro!',
   'On the<br>ring!': '¡En el<br>aro!',
   'down at {} km/h': 'bajó a {} km/h',
+  // Several games, and the simulation (ui/games.js, ui/pause.js)
+  'Games': 'Partidas',
+  'New game': 'Partida nueva',
+  'My games': 'Mis partidas',
+  '{} h {} min': '{} h {} min',
 };

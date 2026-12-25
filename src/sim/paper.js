@@ -26,6 +26,15 @@ export class Paper {
   stop() { this.vx = 0.12; this.vy = 0; this.q = 0; this.L = this.D = 0; this.load = 0; }
 }
 export const STEP = 1 / 240;
+// The plane as it is drawn. It flies in whole steps, but a picture comes whenever the screen wants one: shown at its last step, it jumped back and forth by up to 2 cm against the camera (3 pixels), and in slow motion
+// it stood still for some pictures. So it is shown between its last two steps, exactly as far along as the clock is (the same for the real planes: view/drawnPlane.js).
+//   run(dt, p, step): dt seconds go by for the plane p, step(h) moves it on by h · at(p): where it is at this moment, { x, y, th }
+export class Glide {
+  constructor() { this.acc = 0; this.p = this.a = this.b = null; this.now = { x: 0, y: 0, th: 0 }; }
+  run(dt, p, step) { if (this.p !== p) this.take(p); this.acc += dt; while (this.acc >= STEP) { this.acc -= STEP; this.a = { x: p.x, y: p.y, th: p.th }; step(STEP); this.b = { x: p.x, y: p.y, th: p.th }; } return this.at(p); }
+  take(p) { this.p = p; this.acc = 0; this.a = this.b = { x: p.x, y: p.y, th: p.th }; }
+  at(p) { if (this.p !== p) this.take(p); const k = this.acc / STEP, { a, b, now } = this; for (const n of ['x', 'y', 'th']) now[n] = a[n] + (b[n] - a[n]) * k; return now; }
+}
 
 // ---------- The way home: six rings ----------
 // x: metres on the way, y: metres over the garage's floor. Low, high, low, high: a dive makes it fast, and the speed carries it up to the next one. The evening air rises a little (AIR), so a good flight keeps its height.

@@ -24,16 +24,17 @@ const step = (v, s, min) => s ? Math.round((v - min) / s) * s + min : v;
 // A slider: a groove in cardboard with a red card knob. bands: [{ from, to, col }] painted along the groove.
 export function slider(parent, { label = '', min = 0, max = 1, value = min, step: st = 0, unit = '', fmt = v => v.toFixed(0), bands = [], keys = null, vertical = false, onChange, wide = false, ends = null } = {}) {
   const box = el(`<div class="w w-slider ${vertical ? 'v' : ''} ${wide ? 'wide' : ''}"><div class="w-top"><span class="w-lab">${label}</span><b class="w-val"></b></div>
-    <div class="w-track" role="slider" tabindex="0" aria-label="${label}" aria-valuemin="${min}" aria-valuemax="${max}"><i class="w-groove"></i><i class="w-knob"></i></div>${ends ? `<div class="w-ends"><span>${plain(ends[0])}</span><span>${plain(ends[1])}</span></div>` : ''}</div>`, parent);
+    <div class="w-track" role="slider" tabindex="0" aria-label="${label}" aria-valuemin="${min}" aria-valuemax="${max}"><i class="w-groove"></i><i class="w-knob"></i></div>${ends ? `<div class="w-ends"><span>${keyCap(keys?.[0])}${plain(ends[0])}</span><span>${plain(ends[1])}${keyCap(keys?.[1])}</span></div>` : ''}</div>`, parent);   // the words at its ends show the key that goes there
   const track = box.querySelector('.w-track'), knob = box.querySelector('.w-knob'), val = box.querySelector('.w-val'), groove = box.querySelector('.w-groove');
   const pc = v => (v - min) / (max - min) * 100;
   const setBands = b => { groove.style.backgroundImage = b.length ? b.map(x => `linear-gradient(${x.col},${x.col})`).join(',') : ''; groove.style.backgroundRepeat = 'no-repeat'; groove.style.backgroundSize = b.map(x => vertical ? `100% ${pc(x.to) - pc(x.from)}%` : `${pc(x.to) - pc(x.from)}% 100%`).join(','); groove.style.backgroundPosition = b.map(x => { const span = pc(x.to) - pc(x.from), at = pc(x.from) / Math.max(1e-6, 100 - span) * 100; return vertical ? `0 ${100 - at}%` : `${at}% 0`; }).join(','); };
   const w = { el: box, value, held: false, enabled: true, bands: setBands,
     set(v, fire = false) { v = clamp(step(v, st, min), min, max); const ch = v !== w.value; w.value = v; knob.style[vertical ? 'bottom' : 'left'] = `${pc(v)}%`; val.textContent = tongue(fmt(v) + unit); track.setAttribute('aria-valuenow', v); if (fire && ch) onChange?.(v); },
+    range(a, b) { w.min = min = a; w.max = max = b; track.setAttribute('aria-valuemin', a); track.setAttribute('aria-valuemax', b); w.set(w.value); },   // from here on it reaches from a to b
     enable(on) { w.enabled = on; box.classList.toggle('off', !on); } };
   drag(track, (e, k) => { if (!w.enabled) return; w.held = k !== 'up'; box.classList.toggle('held', w.held); if (k === 'up') return; const r = track.getBoundingClientRect(); const t = vertical ? 1 - (e.clientY - r.top) / r.height : (e.clientX - r.left) / r.width; w.set(min + clamp(t, 0, 1) * (max - min), true); });
   const d = st || (max - min) / 40;
-  track.addEventListener('keydown', e => { const s = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key]; if (s && w.enabled) { w.set(w.value + s * d, true); e.preventDefault(); e.stopPropagation(); } });
+  track.addEventListener('keydown', e => { const s = keys?.includes(e.code) ? 0 : { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key]; if (s && w.enabled) { w.set(w.value + s * d, true); e.preventDefault(); e.stopPropagation(); } });
   if (keys) w.keys = keys;   // [down, up] key codes, driven every frame by the host
   setBands(bands); w.set(value); w.value = value; w.min = min; w.max = max;
   return w;
@@ -62,7 +63,8 @@ export function dial(parent, { label = '', min = 0, max = 1, value = min, step: 
   return w;
 }
 
-const keyCap = k => k ? `<kbd>${k === 'Space' ? 'Space' : k.replace('Key', '').replace('Digit', '')}</kbd>` : '';
+export const keyName = k => ({ ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓' })[k] || k.replace('Key', '').replace('Digit', '');
+const keyCap = k => k ? `<kbd>${keyName(k)}</kbd>` : '';
 // A button; hold: true gives a press-and-hold one (w.down tells whether it is held).
 export function button(parent, { label = '', key = null, kind = '', hold = false, icon = '', onClick, onDown, onUp } = {}) {
   const b = el(`<button class="w w-btn ${kind}" type="button">${icon ? `<span class="w-ico">${icon}</span>` : ''}<span class="w-lab">${label}</span>${keyCap(key)}</button>`, parent);

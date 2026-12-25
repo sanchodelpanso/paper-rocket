@@ -1,7 +1,7 @@
 // The album: one photograph from every mission, taken by itself at the best moment and kept in this browser (each under its own
-// key, so a full store never costs a stamp). The line under it says what was going on there. ui/passport.js shows them.
+// key and only for the game being played, so a full store never costs a stamp). The line under it says what was going on there. ui/passport.js shows them.
 import { progress } from './progress.js';
-const KEY = 'paperRocket.photo.', W = 480, H = 300;
+const PHOTO = 'paperRocket.photo.', keyOf = id => PHOTO + progress.album() + id, W = 480, H = 300;
 export const MOMENTS = {
   m1: { name: 'On the ice', es: 'En el hielo', text: 'A runway of frozen sea. It carries a plane, and still it floats: ice is lighter than water.' },
   m2: { name: 'The propeller’s ceiling', es: 'El techo de la hélice', text: 'Less air to burn and less air to grab. Up here the old engine can only gasp.' },
@@ -29,8 +29,8 @@ const read = k => { try { return localStorage.getItem(k); } catch { return null;
 
 export const album = {
   due: null, shot: null,   // the picture asked for, and the one from the present flight
-  src: id => read(KEY + id),
-  count: () => Object.keys(MOMENTS).filter(id => read(KEY + id)).length,
+  src: id => read(keyOf(id)),
+  count: () => Object.keys(MOMENTS).filter(id => read(keyOf(id))).length,
   // Ask for a picture of mission `id` in `wait` seconds. where(): the place of the craft on the screen (0…1, from the top left).
   ask(id, wait = 0, where = null) { if (!this.due) this.due = { id, where, at: performance.now() + wait * 1000 }; },
   drop() { this.due = this.shot = null; },
@@ -40,7 +40,7 @@ export const album = {
   put(id, from, x = 0.5, y = 0.5, zoom = 0.84) {
     const w = Math.min(from.width, from.height * W / H) * (from.width === from.height ? 1 : zoom), h = w * H / W, c = document.createElement('canvas'), keep = (v, m) => Math.max(0, Math.min(m, v)); c.width = W; c.height = H; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high';
     g.drawImage(from, keep(x * from.width - w / 2, from.width - w), keep(y * from.height - h * 0.52, from.height - h), w, h, 0, 0, W, H); this.shot = { id, name: MOMENTS[id].name, es: MOMENTS[id].es, canvas: c };
-    if (!progress.dry) setTimeout(() => { try { localStorage.setItem(KEY + id, c.toDataURL('image/jpeg', 0.82)); this.fresh?.(id); } catch {} }, 0);
+    if (!progress.dry) setTimeout(() => { try { localStorage.setItem(keyOf(id), c.toDataURL('image/jpeg', 0.82)); this.fresh?.(id); } catch {} }, 0);
   },
-  clear() { for (const id in MOMENTS) try { localStorage.removeItem(KEY + id); } catch {} },
+  clear() { for (const id in MOMENTS) try { localStorage.removeItem(keyOf(id)); } catch {} },
 };

@@ -13,7 +13,7 @@
 .w-slider.v { width: 92px; text-align: center; } .w-slider.v .w-top { flex-direction: column; align-items: center; gap: 2px; }
 .w-slider.v .w-track { height: clamp(96px, 21dvh, 168px); width: 48px; margin: 6px auto 2px; cursor: ns-resize; } .w-slider.v .w-groove { left: 18px; right: 18px; top: 0; bottom: 0; height: auto; }
 .w-slider.v .w-knob { left: 4px; right: 4px; width: auto; height: 26px; margin: 0 0 -13px; top: auto; } .w-slider.v .w-knob::after { left: 8px; right: 8px; top: 11px; bottom: auto; width: auto; height: 4px; }
-.w-ends { display: flex; justify-content: space-between; font: 15px var(--hand); color: var(--soft); margin-top: -7px; }
+.w-ends { display: flex; justify-content: space-between; font: 15px var(--hand); color: var(--soft); margin-top: -7px; gap: 10px; } .w-ends span { display: flex; align-items: center; gap: 5px; } .w-ends span:last-child { text-align: right; } .w-ends kbd { font-size: 13px; line-height: 1; padding: 3px 5px; }
 .w-dial { width: 122px; text-align: center; padding-bottom: 5px; } .w-dial svg { display: block; width: 100%; margin-top: 2px; touch-action: none; cursor: grab; } .w-dial.held svg { cursor: grabbing; }
 .d-base { fill: var(--paper2); stroke: var(--edge); } .d-tick { stroke: #6e6355; stroke-width: 1.8; } .d-knob circle { fill: #c8a274; stroke: #8a6a42; stroke-width: 1.6; filter: drop-shadow(0 2px 2px rgba(60, 40, 10, .4)); } .d-knob .d-in { fill: #d5b288; stroke: none; filter: none; } .d-arrow { fill: var(--red); }
 .w-btn { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 48px; padding: 9px 18px; font-size: 17px; color: var(--ink); touch-action: none; }

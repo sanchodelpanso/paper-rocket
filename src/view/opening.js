@@ -9,8 +9,8 @@ const ease = t => t * t * (3 - 2 * t);
 
 // Caption cards: [from, to, text, kind]. kind 'tell': a line of the narrator (story/lines.js)
 export const CAPTIONS = [
-  [1.2, 6.6, 'Paper Rocket', 'title'],
-  [2.4, 6.6, 'a tiny Earth', 'sub'],
+  [1.2, 6.6, 'Cielito', 'title'],
+  [2.4, 6.6, 'a little sky over a tiny Earth', 'sub'],
   [2.7, 7.0, 'planet', 'tell'],
   [8.3, 13.4, 'begins', 'tell'],
 ];

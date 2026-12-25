@@ -59,11 +59,11 @@ export const sag = (core, n) => (DRY + grainMass(core, n)) * G / K;             
 
 // The motor standing on its paper springs with the test weight on top. light() it, then step(dt).
 export class Motor {
-  constructor(core, n) { this.core = core; this.n = n; this.t = 0; this.b = 0; this.push = 0; this.prop = grainMass(core, n); this.h = 0; this.v = 0; this.top = 0; this.lit = this.out = this.landed = this.done = false; this.acc = 0; this.still = 0; this.left = -1; this.w0 = this.weight; }
+  constructor(core, n) { this.core = core; this.n = n; this.t = 0; this.b = 0; this.push = 0; this.prop = grainMass(core, n); this.h = 0; this.v = 0; this.top = 0; this.lit = this.out = this.landed = this.done = false; this.still = 0; this.left = -1; this.w0 = this.weight; }
   get weight() { return (DRY + this.prop) * G; }   // N
   get high() { return this.h - this.w0 / K; }      // m above the springs at their full length; the ruler starts there
   light() { this.lit = true; }
-  step(dt) { for (this.acc += dt; this.acc >= STEP; this.acc -= STEP) this.tick(STEP); }
+  step(dt) { const n = dt > 0 ? Math.max(1, Math.ceil(dt / STEP - 0.05)) : 0; for (let i = 0; i < n; i++) this.tick(dt / n); }   // up to the very moment of the picture, or it trembles
   tick(dt) {
     if (this.lit) {
       const s = surface(this.core, this.n, this.b), flow = s * RHO * RATE; this.t += dt;

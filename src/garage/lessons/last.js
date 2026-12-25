@@ -1,7 +1,8 @@
 // The last evening, after Pebble: everybody Tomi has met is there, each with a paper lantern, and the sun goes down behind the strip. He flies the paper plane once more, from lantern to lantern, sees the satellite pass that he has put
 // up himself, and shows Beto why a paper plane does not fall. No stamps and no way to lose, as in the opening (lessons/paper.js), whose other end this is. How it flies: sim/paper.js (WayOut, Blow). The satellite goes over at the speed of its real orbit.
 import * as THREE from 'three';
-import { WayOut, Blow, LAMPS, THROW, STEP } from '../../sim/paper.js';
+import { WayOut, Glide, Blow, LAMPS, THROW } from '../../sim/paper.js';
+import { after } from '../rig.js';
 import { R } from '../../sim/size.js';
 import { LOW_ORBIT } from '../../sim/orbit.js';
 import { PanelWing, section, WINGS, liftAt, onsetFor } from '../../sim/panels.js';
@@ -63,23 +64,25 @@ export default {
       if (n[0] === 'gust') { L.play('puff', 0.6, 0.8); L.pop('Whoosh!', S.at); }
     };
     const meet = sec => order.forEach((id, i) => { const l = lamps[id], a = l.home.clone(), b = spot(i); L.tween(sec + i * 0.12, k => { const e = soft(0, 1, k); l.home.lerpVectors(a, b, e); }); });
-    const look = (o, sec = 1.6) => { S.view = null; if (L.rig.path) L.rig.hand = () => 0; if (L.rig.hand) L.rig.lead(null); L.rig.go({ fov: 40, el: 5, az: WEST, ...o }, sec); }, follow = k => { const a = S.view?.at; if (!a) return; a[0] = mix(a[0], S.at.x + LANE * 0.5, k); a[1] = mix(a[1], Math.max(S.at.y - 0.2, 2), k); a[2] = mix(a[2], S.at.z + (tall ? 1.2 : 2.4), k); };
+    const look = (o, sec = 1.6) => { S.view = null; if (L.rig.path) L.rig.hand = () => 0; if (L.rig.hand) L.rig.lead(null); L.rig.go({ fov: 40, el: 5, az: WEST, ...o }, sec); }, goal = [0, 0, 0], follow = dt => { const a = S.view?.at; if (!a) return; const was = S.led === a; S.led = a; [S.at.x + LANE * 0.5, Math.max(S.at.y - 0.2, 2), S.at.z + (tall ? 1.2 : 2.4)].forEach((g, i) => { a[i] = after(a[i], was ? goal[i] : g, g, 7, dt); goal[i] = g; }); };
+    // First the plane flies on, then the camera looks for it, then everything else is drawn round it.
+    const fly = () => { const p = glide.at(S.way.p); S.at.set(0, p.y, zOf(p.x)); S.dir.set(0, Math.sin(p.th), Math.cos(p.th)); }; L.rig.ahead = real => { S.rate += (S.to - S.rate) * (1 - Math.exp(-real * 4)); if (S.mode === 'fly') { glide.run(real * S.rate, S.way.p, h => S.way.step(h, S.hold)); fly(); S.roll *= Math.exp(-real * 3.7); } if (S.view && real > 0) follow(real); };
     // What is left when all is told: the names, and where to go from here.
     const end = () => {
       if (L.ended) return; L.ended = true; progress.seen('last'); L.untag(); L.letGo(); narrator.stop(); L.score(null); L.root.classList.add('over', 'curtain'); const n = progress.count, of = STEPS.length * 3, e = L.root.querySelector('.gl-end'); e.hidden = false; e.classList.add('gl-names');
-      e.innerHTML = tongue(`<h3>Paper Rocket</h3><p>The story of Tomi, who found out why it doesn’t fall</p><ul>${['tomi', 'beto', ...ROW].map((id, i) => `<li style="--i:${i}">${face(id)}<b>${PEOPLE[id].name}</b></li>`).join('')}</ul><q>${n < of ? `${n} of ${of} stamps are in your book. And the sky is yours now: <b>fly whatever you like!</b>` : 'Every stamp is in your book. And the sky is yours now: <b>fly whatever you like!</b>'}</q><div><button class="gl-ok"${progress.finished || progress.all ? '' : ' hidden'}>Free flight</button><button class="gl-again" data-a="map">The map</button><button class="gl-again" data-a="again">Once more</button></div>`);
+      e.innerHTML = tongue(`<h3>Cielito</h3><p>The story of Tomi, who found out why it doesn’t fall</p><ul>${['tomi', 'beto', ...ROW].map((id, i) => `<li style="--i:${i}">${face(id)}<b>${PEOPLE[id].name}</b></li>`).join('')}</ul><q>${n < of ? `${n} of ${of} stamps are in your book. And the sky is yours now: <b>fly whatever you like!</b>` : 'Every stamp is in your book. And the sky is yours now: <b>fly whatever you like!</b>'}</q><div><button class="gl-ok"${progress.finished || progress.all ? '' : ' hidden'}>Free flight</button><button class="gl-again" data-a="map">The map</button><button class="gl-again" data-a="again">Once more</button></div>`);
       const b = e.querySelector('.gl-ok'), leave = f => { if (S.left) return; S.left = true; L.play('click', 0.5); f(); }; W.tap(b, () => leave(() => G.exit('shelf'))); W.tap(e.querySelector('[data-a=map]'), () => leave(() => G.exit('map'))); W.tap(e.querySelector('[data-a=again]'), () => leave(() => G.reopen('last'))); (b.hidden ? b.nextElementSibling : b).focus({ preventScroll: true });
     };
 
     // ---------- Every frame ----------
-    let acc = 0; const tip = V3(0, 0, 0), star = V3(0, 0, 0);
+    const glide = new Glide(), tip = V3(0, 0, 0), star = V3(0, 0, 0);
     const M = {
       S, lamps, LAMPS, press, hello, greet, end, order,
       key(e, on) { if (!/^(Space|ArrowUp|ArrowDown|KeyW|KeyS)$/.test(e.code)) return; if (S.mode === 'fly' || S.mode === 'crate') { if (e.code !== 'Space') { S.keyed = on; press(on || lift.down || wind.down); } } else if (on && !e.repeat && !['paper', 'star'].includes(L.stepId)) S.hurry = true; },
       update(dt, t, real) {
-        if (S.h !== S.hTo) { S.h = S.hv > 0 ? Math.min(S.hTo, S.h + S.hv * real) : S.hTo; G.hour(S.h, 0); } S.rate += (S.to - S.rate) * Math.min(1, real * 4); eye.copy(L.rig.here || eye); if (S.mode === 'fly') { acc += real * S.rate; while (acc >= STEP) { acc -= STEP; S.way.step(STEP, S.hold); } for (const n of S.way.news.splice(0)) news(n); const p = S.way.p; S.at.set(0, p.y, zOf(p.x)); S.dir.set(0, Math.sin(p.th), Math.cos(p.th)); S.roll *= 0.94; } else acc = 0;
-        if (S.mode === 'crate') { acc = 0; for (let i = 0; i < 4; i++) blow.step(real / 4, S.hold); const k = clamp(blow.y / 0.3, 0, 1); S.at.set(DESK.x + 0.012 * Math.sin(t * 5) * k, DESK.y + blow.y, DESK.z + 0.02 * k); S.dir.set(0.02 * Math.sin(t * 2.2) * k, Math.sin(TILT * D * k), -1).normalize(); S.roll = 0.10 * Math.sin(t * 2.7) * k; breathe(); smoke.on = blow.v > 1.6 && S.hold; if (smoke.on && !smoke.mesh.visible) { smoke.reset(); smoke.mesh.visible = true; } }
-        if (plane.visible) { pose(plane, S.at, S.dir, S.roll); plane.scale.setScalar(S.big); } if (S.view) follow(Math.min(1, real * 7)); party.update(real);
+        if (S.h !== S.hTo) { S.h = S.hv > 0 ? Math.min(S.hTo, S.h + S.hv * real) : S.hTo; G.hour(S.h, 0); } eye.copy(L.rig.here || eye); if (S.mode === 'fly') { for (const n of S.way.news.splice(0)) news(n); fly(); }
+        if (S.mode === 'crate') { for (let i = 0; i < 4; i++) blow.step(real / 4, S.hold); const k = clamp(blow.y / 0.3, 0, 1); S.at.set(DESK.x + 0.012 * Math.sin(t * 5) * k, DESK.y + blow.y, DESK.z + 0.02 * k); S.dir.set(0.02 * Math.sin(t * 2.2) * k, Math.sin(TILT * D * k), -1).normalize(); S.roll = 0.10 * Math.sin(t * 2.7) * k; breathe(); smoke.on = blow.v > 1.6 && S.hold; if (smoke.on && !smoke.mesh.visible) { smoke.reset(); smoke.mesh.visible = true; } }
+        if (plane.visible) { pose(plane, S.at, S.dir, S.roll); plane.scale.setScalar(S.big); } party.update(real);
         for (const id of all) lamps[id].update(real, eye);
         for (const id of all) {
           const l = lamps[id], w = folk[id], g = w.g, up = l.g.scale.x; g.visible = up > 0.02; if (!g.visible) continue; if (!l.free && (l.home.x !== w.x || l.home.z !== w.z || w.y === undefined)) { w.y = groundAt(l.home.x, l.home.z); w.go = Math.min(1, Math.hypot(l.home.x - w.x, l.home.z - w.z) / Math.max(real, 1e-3) / 3); w.x = l.home.x; w.z = l.home.z; } else w.go = 0;
@@ -94,7 +97,7 @@ export default {
         thread.visible = S.mode === 'crate' && blow.y > 0.02; if (thread.visible) { tip.set(S.at.x, S.at.y - 0.05, S.at.z - 0.02); thread.position.set(DESK.x, DESK.y - 0.03, DESK.z - 0.1); const d = tip.sub(thread.position); thread.scale.y = d.length(); thread.quaternion.setFromUnitVectors(V3(0, 1, 0), d.normalize()); }
         G.near = S.mode === 'crate' ? 0.08 : 0.16; G.box = 18; G.focus.set(flying ? S.at.x : MEET.x, 0.5, flying ? S.at.z : MEET.z - 3).applyMatrix4(G.M); L.loop('wind', S.mode === 'fly' ? 0.10 : S.mode === 'crate' ? clamp(blow.v * 0.045, 0, 0.2) : 0.03, S.mode === 'crate' ? 0.7 + blow.v * 0.1 : 0.9, 0.2);
       },
-      dispose() { removeEventListener('pointerdown', onDown); removeEventListener('pointerup', onUp); removeEventListener('pointercancel', onUp); L.rig.limit = limit; if (L.rig.hand) L.rig.lead(null); for (const id of all) lamps[id].dispose(); },
+      dispose() { removeEventListener('pointerdown', onDown); removeEventListener('pointerup', onUp); removeEventListener('pointercancel', onUp); L.rig.ahead = null; L.rig.limit = limit; if (L.rig.hand) L.rig.lead(null); for (const id of all) lamps[id].dispose(); },
     };
     const hold = touch ? 'Hold the button' : 'Hold <b>Space</b>', F = tall ? 0.62 : 1, at = (v, y = 0) => [v.x, v.y + y, v.z], row = { at: at(MEET, 0.35), w: 13 * F, h: 4.4, fov: 44 };
     L.rig.limit = [16, 5, 8]; const inside = L.view = L.rig.solve(row), P = V3(0, 0, 0), A = V3(0, 0, 0); L.rig.put(inside, 0, 0, 1, P, A);

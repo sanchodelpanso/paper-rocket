@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Paper Rocket</title>
+<title>Cielito</title>
 <meta name="claude:search" content="A 3D toy-style flight and rocket game for kids on a tiny Earth with real continents. Learn how a wing lifts and how engines work in eight hands-on lessons with real air and gas, in a garage where the machines come apart, then fly: an old propeller racer to Antarctica and round the world, a jet to the edge of space, and rockets you build yourself, to orbit, to the Moon and to an asteroid. 13 missions, real physics made simple, a passport full of stamps. Like a flight simulator, a rocket workshop and a science lab in one, painted like an animated film.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#46679f">
@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="assets/icons/icon-180.png">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Paper Rocket">
+<meta name="apple-mobile-web-app-title" content="Cielito">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preload" href="assets/fonts/fredoka.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/patrickhand.woff2" as="font" type="font/woff2" crossorigin>
@@ -65,7 +65,7 @@
 </script>
 </head>
 <body>
-<div id="loading"><div class="card"><b>Paper Rocket</b><span id="loadmsg">…</span></div></div>
+<div id="loading"><div class="card"><b>Cielito</b><span id="loadmsg">…</span></div></div>
 
 <!-- Phones held upright: the game is played sideways (style.css, `upright` in main.js). -->
 <div id="turn" role="alert"><div class="card">
@@ -157,15 +157,17 @@
 
 <section id="start" class="screen" hidden>
   <div class="sheet card tape">
-    <h1>Paper Rocket</h1>
+    <h1>Cielito</h1>
     <h2>From an old propeller plane to the Moon, on a tiny Earth</h2>
     <p class="how">Sound on! The story starts in space.</p>
-    <div class="row"><button class="go" id="bBegin">Begin</button><button class="alt" id="bSkipToFly">Skip to flying</button><button class="alt" id="bExploreT">Explore the Earth and the Moon</button><span class="lang" role="group" aria-label="Español / English"><button type="button" data-lang="es" lang="es">Español</button><button type="button" data-lang="en" lang="en">English</button></span></div>
+    <div class="row"><button class="go" id="bBegin">Begin</button><button class="alt" id="bNew">New game</button><button class="alt" id="bGames" hidden>My games</button><button class="alt" id="bSkipToFly">Skip to flying</button><button class="alt" id="bExploreT">Explore the Earth and the Moon</button><span class="lang" role="group" aria-label="Español / English"><button type="button" data-lang="es" lang="es">Español</button><button type="button" data-lang="en" lang="en">English</button></span></div>
   </div>
 </section>
 
+<section id="games" class="screen" hidden></section>
+
 <div id="cine" hidden>
-  <div id="ctitle"><b>Paper Rocket</b><span>a tiny Earth</span></div>
+  <div id="ctitle"><b>Cielito</b><span>a little sky over a tiny Earth</span></div>
   <div id="caption" class="card tape"></div>
   <button id="bSkip" class="alt">Skip ›</button>
 </div>

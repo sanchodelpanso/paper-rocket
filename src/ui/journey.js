@@ -11,6 +11,7 @@ import { LANG, onLang, setLang, t as tongue } from '../story/lang.js';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = t => t * t * t * (t * (6 * t - 15) + 10), at = id => STEPS.findIndex(s => s.id === id);
 const svg = (d, w = 2.4) => `<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${d}</g></svg>`;
 const ICON = {
+  games: svg('<rect x="3.5" y="8" width="13" height="12.5" rx="1.5"/><path d="M7.5 4.5H19A1.5 1.5 0 0 1 20.5 6v11"/>'),
   how: svg('<circle cx="12" cy="12" r="9"/><path d="M9.2 9.3a2.9 2.9 0 1 1 4 2.7c-.9.4-1.2 1-1.2 2M12 17v.1"/>'), film: svg('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9.2l5 2.8-5 2.8z"/>'), earth: svg('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3.5 3 3.5 15 0 18M12 3c-3.5 3-3.5 15 0 18"/>'),
   free: svg('<path d="M3 13l18-8-6 15-3.5-6z"/>'), up: svg('<path d="M12 19V5M6 11l6-6 6 6"/>', 3), lock: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 11V8a4.5 4.5 0 0 1 9 0v3" fill="none" stroke="currentColor" stroke-width="2.6"/><rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="currentColor"/></svg>',
 };
@@ -21,10 +22,10 @@ const FREE = [['racer', 'racer', 'Racer', 100], ['jet', 'jet', 'Jet', 100], ['ro
 const time = s => s >= 60 ? `${Math.floor(s / 60)} min ${Math.round(s % 60)} s` : `${Math.round(s * 10) / 10} s`, m = v => Math.round(v).toLocaleString('en-US') + ' m';
 const BEST = { paper: v => `${Math.round(v)}% of the paper on the pitch`, time: v => `fastest ${time(v)}`, height: v => `highest ${m(v)}`, top: v => `highest ${m(v)}`, land: v => `landed ${m(v)} from the pad`, dist: v => `landed ${m(v)} from the mark`, fuel: v => `${Math.round(v)}% fuel left`, xenon: v => `${Math.round(v)}% xenon left`, hull: v => `hull at ${Math.round(v)}%`, landing: v => `touchdown at ${(+v).toFixed(1)} m/s`, vs: v => `touchdown at ${(+v).toFixed(1)} m/s`, speed: v => `top speed ${Math.round(v)} km/h`, laps: v => `${Math.round(v * 10) / 10} laps` };
 
-const TOOLS = [['free', 'Free flight'], ['how', 'How to fly'], ['film', 'Opening film'], ['last', 'The last evening'], ['earth', 'Explore the Earth']];
+const TOOLS = [['games', 'Games'], ['free', 'Free flight'], ['how', 'How to fly'], ['film', 'Opening film'], ['last', 'The last evening'], ['earth', 'Explore the Earth']];
 export class Journey {
-  constructor({ progress, sound, onGo, onOpening, onExplore, onFree, howto }) {
-    Object.assign(this, { progress, sound, onGo, onOpening, onExplore, onFree, howto }); this.isOpen = false; this.cards = new Cards({ sound }); this.cam = 0; this.to = 0; this.rate = 10; this.t = 0; this.ft = 16.7;
+  constructor({ progress, sound, onGo, onOpening, onExplore, onFree, onGames, howto }) {
+    Object.assign(this, { progress, sound, onGo, onOpening, onExplore, onFree, onGames, howto }); this.isOpen = false; this.cards = new Cards({ sound }); this.cam = 0; this.to = 0; this.rate = 10; this.t = 0; this.ft = 16.7;
     this.passport = new Passport({ progress, sound, onChange: what => this.changed(what), onClose: () => this.root?.querySelector('.jy-pass').focus({ preventScroll: true }) });
     onLang(() => this.root && this.reword()); this.onSize = () => this.isOpen && this.layout(); this.key = e => this.onKey(e); this.loop = now => this.frame(now);
   }
@@ -49,11 +50,11 @@ export class Journey {
   // ---------- Building the page ----------
   make() {
     this.run = 0; const root = this.root = el(`<section class="pr jy" hidden aria-label="Journey map"><canvas class="jy-gl" aria-hidden="true"></canvas><div class="jy-world"></div>
-      <div class="jy-tools"><button data-t="lang"></button><button data-t="free" hidden>${ICON.free}<span></span></button><button data-t="how">${ICON.how}<span></span></button><button data-t="film">${ICON.film}<span></span></button><button data-t="last" hidden>${ICON.film}<span></span></button><button data-t="earth">${ICON.earth}<span></span></button></div>
+      <div class="jy-tools"><button data-t="games">${ICON.games}<span></span></button><button data-t="lang"></button><button data-t="free" hidden>${ICON.free}<span></span></button><button data-t="how">${ICON.how}<span></span></button><button data-t="film">${ICON.film}<span></span></button><button data-t="last" hidden>${ICON.film}<span></span></button><button data-t="earth">${ICON.earth}<span></span></button></div>
       <button class="jy-pass">${BOOK}<span></span></button><button class="jy-next pr-go" hidden>${ICON.up}<span></span></button></section>`, document.body);
     this.world = root.querySelector('.jy-world'); this.poster = new Poster(root.querySelector('canvas')); const q = s => root.querySelector(s);
     q('[data-t=lang]').onclick = () => setLang(LANG.now === 'es' ? 'en' : 'es'); this.reword();
-    q('[data-t=how]').onclick = () => this.how(); q('[data-t=film]').onclick = () => this.onOpening?.(); q('[data-t=last]').onclick = () => this.onEvening?.(); q('[data-t=earth]').onclick = () => this.onExplore?.(); q('[data-t=free]').onclick = () => this.glide(this.L.shelf.y, 1.6);
+    q('[data-t=games]').onclick = () => this.onGames?.(); q('[data-t=how]').onclick = () => this.how(); q('[data-t=film]').onclick = () => this.onOpening?.(); q('[data-t=last]').onclick = () => this.onEvening?.(); q('[data-t=earth]').onclick = () => this.onExplore?.(); q('[data-t=free]').onclick = () => this.glide(this.L.shelf.y, 1.6);
     q('.jy-pass').onclick = () => this.passport.open(); q('.jy-next').onclick = () => { this.settle(); this.glide(this.L.at[this.now][1] + 20, 0.9, () => this.stop(this.now)?.focus({ preventScroll: true })); };
     root.addEventListener('scroll', () => { root.scrollTop = root.scrollLeft = 0; });
     root.addEventListener('wheel', e => { e.preventDefault(); const k = e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? innerHeight : 1; this.grab(); this.to = this.fit(this.to - clamp(e.deltaY * k, -420, 420) * 1.05 / this.L.u); this.rate = 11; }, { passive: false });
@@ -73,7 +74,7 @@ export class Journey {
     const W = innerWidth, H = innerHeight, L = this.L = plan(W, H), u = L.u; if (this.poster.ok) this.poster.build(L); const px = (x, y) => `left:${(W / 2 + x * u).toFixed(1)}px;top:${((L.TOP - y) * u).toFixed(1)}px`; this.px = px;
     this.root.style.setProperty('--u', u); this.root.style.setProperty('--d', SIZE * u + 'px'); this.world.style.height = L.TOP * u + 'px'; this.root.classList.toggle('narrow', !L.wide); this.root.classList.toggle('plainbg', !this.poster.ok);
     this.world.innerHTML = tongue(`${this.ruler()}${L.marks.map(k => `<div class="jy-mark" style="left:${(RULER * u - 5).toFixed(1)}px;top:${((L.TOP - k.y) * u).toFixed(1)}px"><b>${k.b}</b><span>${k.t}</span></div>`).join('')}<div class="jy-dim" style="${px(L.dim.x, L.dim.y)}"><b>2,500 m</b><span>up</span></div>
-      <div class="jy-title" style="${px(L.cx, L.titleY)}"><b>Paper Rocket</b><span>From a field near Buenos Aires to asteroid Pebble</span></div>
+      <div class="jy-title" style="${px(L.cx, L.titleY)}"><b>Cielito</b><span>From a field near Buenos Aires to asteroid Pebble</span></div>
       ${L.tapes.map(t => { const c = CHAPTERS[t.n - 1]; return `<button class="jy-tape c${t.n}" data-ch="${t.n}" data-y="${t.y}" style="${px(t.x, t.y)};--r:${t.rot}deg"><b>Chapter ${t.n}: ${c.title}</b><span>${c.place}</span></button>`; }).join('')}
       ${[...STEPS, ...EXTRAS].map(s => `<button class="jy-stop ${s.kind === 'lab' ? 'lab-s' : s.extra ? 'extra' : ''}" data-id="${s.id}" data-y="${L.at[s.id][1]}" style="${px(...L.at[s.id])}"></button>`).join('')}
       <div class="jy-shelf" style="${px(L.shelf.x, L.shelf.y)}"><h3></h3><div>${FREE.map(([k, , name]) => `<button data-free="${k}" data-y="${L.shelf.y}" aria-label="${name}"></button>`).join('')}</div></div><div class="jy-me"><img alt="" draggable="false">${'<svg viewBox="0 0 40 70" class="fire" aria-hidden="true"><path d="M8 0C2 24 12 44 20 68C28 44 38 24 32 0z" fill="#f08a2c"/><path d="M13 0C9 18 16 30 20 46C24 30 31 18 27 0z" fill="#ffd95a"/></svg>'}</div>`);

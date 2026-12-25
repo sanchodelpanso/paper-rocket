@@ -89,6 +89,8 @@ export class Garage extends Stage {
   }
   tidy() { const p = this.litter; if (!p) return; this.litter = null; p.removeFromParent(); p.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.map?.dispose(); o.material.dispose(); } }); }
   reopen(id) { return this.wipe(() => this.open(id, { again: true, sec: 0.01 })); }
+  // Where the player is, for the save (game/saves.js): a lesson, or the garage itself.
+  at() { const L = this.lesson; return !L ? undefined : L instanceof Hub ? { k: 'go', id: 'garage' } : { k: 'go', id: L.id }; }
   close() { if (!this.lesson) return; this.lesson.dispose(); this.lesson = null; this.ptr = null; this.curtain.draw(false, 1.1); this.near = 0.08; this.box = 12.5; this.focus.set(0, 2.5, 0).applyMatrix4(this.M); this.rig.indoors = false; }
   exit(where) { const id = this.lesson?.id; if (!where && id === 'paper') return this.home({ skipped: true }); if (!where && id === 'last') where = 'map'; if (!where && this.lesson && !(this.lesson instanceof Hub)) return this.openHub({ from: id, wait: 0.9 }); this.close(); this.onExit(where || 'title', id); }
   // What the player reads at the end of a lesson: medals, how it went, and the one thing to remember.

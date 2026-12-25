@@ -8,7 +8,7 @@ import { plainMaterial } from './chunks.js';
 import { RocketView } from './rocketView.js';
 import { ownLib } from './paint.js';
 import { Lamps } from '../garage/fair.js';
-import { BLANKET, crossOf } from '../game/legs/up.js';
+import { BLANKET, crossOf, landing } from '../game/legs/up.js';
 import { HOOP, aimOf } from '../game/legs/side.js';
 import { D2R, R, WATER, clamp, smooth } from '../sim/planet.js';
 import { AIR } from '../sim/size.js';
@@ -21,6 +21,11 @@ const GOOD = new THREE.Color('#6fe04e'), WAIT = new THREE.Color('#fff6e0'), LATE
 // Two of a thing that glows: one for the world, one for the scene drawn over it.
 const twice = (make, low, high) => [low, high].map((to, i) => { const m = new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false }), o = make(i ? plainMaterial(m) : m); o.frustumCulled = false; o.visible = false; to.add(o); return o; });
 
+// 33 places, evenly spread along the path from where the ship is now to its top.
+const along = (here, pts) => {
+  const T = [here, ...pts.filter(q => q.h > here.h + 0.5)], L = [0], out = []; for (let i = 1; i < T.length; i++) L.push(L[i - 1] + Math.hypot(T[i].x - T[i - 1].x, T[i].h - T[i - 1].h, T[i].z - T[i - 1].z)); const len = L[L.length - 1];
+  for (let i = 0, j = 0; i <= 32; i++) { const s = len * i / 32; while (j < T.length - 2 && L[j + 1] < s) j++; const A = T[j], B = T[j + 1] || A, e = clamp((s - L[j]) / Math.max(1e-6, (L[j + 1] ?? s) - L[j]), 0, 1); out.push({ x: A.x + (B.x - A.x) * e, z: A.z + (B.z - A.z) * e, h: A.h + (B.h - A.h) * e }); } return out;
+};
 export class SkySet {
   constructor(game) { this.game = game; this.low = new THREE.Group(); this.high = new THREE.Group(); this.t = 0; }
   async load(lib) {
@@ -53,14 +58,17 @@ export class SkySet {
   // ---------- 4 ----------
   wind4(f) {
     const k = f.k, on = k.vUp < -1 && k.s.starts > 0 && !k.s.on && !k.s.landed && !k.s.chute?.torn && f.m.top >= 800 * AIR; this.cross.visible = on; if (!on) { this.dots[0].visible = false; return; }
-    const c = crossOf(f), p = V(f.place(c.x, c.z, 0)).normalize(); this.cross.position.copy(p).multiplyScalar(R + Math.max(WATER, meshHeightDir(p.x, p.y, p.z)) + 0.9); this.cross.quaternion.setFromUnitVectors(Y, p); this.cross.scale.setScalar(clamp(this.cross.position.distanceTo(this.game.camera.position) / 150, 1, 3.4) * (1 + (c.on ? 0.1 * Math.sin(this.t * 12) : 0))); const col = c.on ? GOOD : c.x > BLANKET.x ? LATE : WAIT; this.crossM.color.copy(col);
-    const T = c.track, n = Math.min(DOTS, 26), out = []; for (let i = 1; i <= n; i++) { const a = i / n * (T.length - 1), j = Math.min(T.length - 2, Math.floor(a)), e = a - j; out.push(V(f.place(T[j][0] + (T[j + 1][0] - T[j][0]) * e, T[j][1] + (T[j + 1][1] - T[j][1]) * e, T[j][2] + (T[j + 1][2] - T[j][2]) * e))); } this.row(out, col, 7);
+    const c = crossOf(f), L = landing(f), p = V(f.place(L.x, L.z, 0)).normalize(); /* the rule looks a few times a second, but what is drawn has to glide */ this.cross.position.copy(p).multiplyScalar(R + Math.max(WATER, meshHeightDir(p.x, p.y, p.z)) + 0.9); this.cross.quaternion.setFromUnitVectors(Y, p); this.cross.scale.setScalar(clamp(this.cross.position.distanceTo(this.game.camera.position) / 150, 1, 3.4) * (1 + (c.on ? 0.1 * Math.sin(this.t * 12) : 0))); const col = c.on ? GOOD : c.x > BLANKET.x ? LATE : WAIT; this.crossM.color.copy(col);
+    const T = L.track, n = Math.min(DOTS, 26), out = [], h0 = T[0][2], h1 = T[T.length - 1][2]; for (let i = 1, j = 0; i <= n && h0 > h1; i++) { const h = h0 + (h1 - h0) * i / n; while (j < T.length - 2 && T[j + 1][2] > h) j++; const e = clamp((T[j][2] - h) / Math.max(1e-6, T[j][2] - T[j + 1][2]), 0, 1); out.push(V(f.place(T[j][0] + (T[j + 1][0] - T[j][0]) * e, T[j][1] + (T[j + 1][1] - T[j][1]) * e, T[j][2] + (T[j + 1][2] - T[j][2]) * e))); } this.row(out, col, 7);
   }
   // ---------- 5 ----------
   hoop5(f, dt) {
     const k = f.k, hi = this.game.view.high, m = f.m, a = aimOf(f); this.hoops.forEach((h, i) => { h.g.visible = (i === 1) === hi && k.vUp > -30 && !k.s.landed; h.light(m.hoop === 'hit' ? 'on' : 'next'); h.update(dt); if (m.hoop === 'hit' && h.g.scale.x < 1.6) h.g.scale.addScalar(dt * 0.5); if (!m.hoop) h.g.scale.setScalar(1); });
-    const on = k.vUp > 3 && !m.hoop && k.s.starts > 0 && k.alt > 60; if (!on || a.pts.length < 2) { for (const d of this.dots) d.visible = false; return; }
-    const T = a.pts.filter(q => q.h > k.alt), L = [0]; for (let i = 1; i < T.length; i++) L.push(L[i - 1] + Math.hypot(T[i].x - T[i - 1].x, T[i].h - T[i - 1].h, T[i].z - T[i - 1].z)); const len = L[L.length - 1] || 1, gap = Math.max(9, len / (DOTS - 1)), out = []; let j = 0; for (let s = gap - ((this.t * 14) % gap); s < len && out.length < DOTS; s += gap) { while (j < L.length - 2 && L[j + 1] < s) j++; const e = (s - L[j]) / Math.max(1e-6, L[j + 1] - L[j]), A = T[j], B = T[j + 1]; out.push(V(f.place(A.x + (B.x - A.x) * e, A.z + (B.z - A.z) * e, A.h + (B.h - A.h) * e))); }
+    const on = k.vUp > 3 && !m.hoop && k.s.starts > 0 && k.alt > 60; if (!on || a.pts.length < 2) { for (const d of this.dots) d.visible = false; this.aim = this.off = null; return; }
+    // The path is worked out anew eight times a second. A new one takes over within a moment (off: what it still differs by), and the dots wander along it at an even pace (flow), whatever its length does.
+    const here = f.local, now = along(here, a.pts), off = this.off; if (this.aim !== a) { if (this.aim?.pts.length > 1 && off) { const was = along(here, this.aim.pts); for (let i = 0; i < now.length; i++) for (const n of ['x', 'z', 'h']) off[i][n] += was[i][n] - now[i][n]; } else this.off = now.map(() => ({ x: 0, z: 0, h: 0 })); this.aim = a; }
+    const calm = Math.exp(-dt * 9); let len = 0; now.forEach((q, i) => { const o = this.off[i]; for (const n of ['x', 'z', 'h']) { o[n] *= calm; q[n] += o[n]; } if (i) len += Math.hypot(q.x - now[i - 1].x, q.h - now[i - 1].h, q.z - now[i - 1].z); });
+    const gap = Math.max(9, len / (DOTS - 1)), out = []; this.flow = ((this.flow || 0) + 14 * dt / gap) % 1; for (let s = gap * (1 - this.flow); s < len && out.length < DOTS; s += gap) { const u = s / len * (now.length - 1), j = Math.min(now.length - 2, Math.floor(u)), e = u - j, A = now[j], B = now[j + 1]; out.push(V(f.place(A.x + (B.x - A.x) * e, A.z + (B.z - A.z) * e, A.h + (B.h - A.h) * e))); }
     this.row(out, a.ok ? GOOD : WAIT, 8);
   }
   // ---------- 6 ----------

@@ -27,7 +27,7 @@ const EASY = ['empty', 'low', 'thin', 'seized'];
 const WARN = { seized: { es: 'Motor fundido. Planeá y bajá suave', en: 'Engine seized. Glide down gently' }, empty: { es: 'Sin nafta. Nariz abajo y planeá', en: 'Out of fuel. Nose down and glide' }, negg: { es: 'El motor se ahoga: subí un poco', en: 'The engine cuts out: ease the nose up' }, hot: { es: '¡Motor caliente! Menos motor', en: 'Engine hot! Less throttle' }, low: { es: 'Queda poca nafta', en: 'Fuel is low' }, bend: { es: '¡Más suave, se doblan las alas!', en: 'Gently, the wings are bending!' }, thin: { es: 'Poco aire acá arriba. Bajá', en: 'Thin air up here. Go lower' } };
 const BAR = { racer: { top: 200, good: [88, 135] }, jet: { top: 420, good: [145, 300] } };   // the speed bar: its end, and where "good" lies (km/h)
 
-const KNOBS = { '#lever .lab': 'Motor', '#bGear .lab': 'Ruedas', '#bBoost .lab': 'Turbo', '#mFuel .lab': 'Nafta', '#mTemp .lab': 'Motor', '#mG .lab': 'Carga', '#pad .t i:last-child': 'adelante', '#pad .b i:last-child': 'atrás', '#bFlaps .lab': 'Flaps' };
+const KNOBS = { '#lever .lab': 'Motor', '#bGear .lab': 'Ruedas', '#bBoost .lab': 'Turbo', '#mFuel .lab': 'Nafta', '#mTemp .lab': 'Motor', '#mG .lab': 'Carga', '#pad .t i:last-child': 'adelante', '#pad .b i:last-child': 'atrás', '#bFlaps .lab': 'Flaps', '#bHelp .lab': 'Ayudas' };
 const VALUES = { down: 'abajo', up: 'arriba', 'going down': 'bajan', 'going up': 'suben', half: 'medio', full: 'todo', hold: 'apretá', ON: '¡sí!', 'too hot': 'caliente', 'fire out': 'sin fuego', 'too fast!': '¡rápido!', seized: 'roto' };
 
 export class Quiet {

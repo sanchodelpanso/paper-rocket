@@ -203,12 +203,12 @@ export class Physics {
   // triangles), and the flight stood still for that long; now it comes in 16 pieces of ~290 m. What lies right below is made at once, of the others `most` per call, the nearest first.
   // patient: the ground workers will bring a tile's heights (putGrid in tiles.js); what is not urgent waits for them.
   stream(x, y, z, reach = 700, most = 4) {
-    const r = Math.hypot(x, y, z), ux = x / r, uy = y / r, uz = z / r, want = [];
+    const r = Math.hypot(x, y, z), ux = x / r, uy = y / r, uz = z / r, want = []; let under = null;   // under: the tiles below the wheels and the wing tips, up to four where tiles meet (the home strip begins at such a place)
     for (const t of tiles) {
       const dot = t.c[0] * ux + t.c[1] * uy + t.c[2] * uz; if (dot < 0.98) { if (this.pieces.has(t.id)) this.drop(t.id); continue; }   // over 2.4 km away
       const off = (tileAngle(t, ux, uy, uz) - t.half * 1.02) * R, have = this.pieces.get(t.id); if (off > reach + 60) { if (have) this.drop(t.id); continue; }
       if (off > reach && !have) continue;
-      const g = have?.g || nearGrid(t) || (off < NOW && (this.patient ? this.over(t, ux, uy, uz) : true) || !this.patient ? (isBaked(t) ? tileMesh(t) : tileGrid(t, tileDetail(t).near)) : null); if (!g) continue;
+      const g = have?.g || nearGrid(t) || (off < NOW && (this.patient ? this.over(t, ux, uy, uz) && (under ||= this.below(ux, uy, uz)).includes(t) : true) || !this.patient ? (isBaked(t) ? tileMesh(t) : tileGrid(t, tileDetail(t).near)) : null); if (!g) continue;
       const P = have || { g, parts: cut(g), cols: [] }; if (!have) this.pieces.set(t.id, P);
       P.parts.forEach((q, i) => {
         const d = Math.hypot(q.c[0] - x, q.c[1] - y, q.c[2] - z) - q.r; if (P.cols[i]) { if (d > reach + 60) { this.world.removeCollider(P.cols[i], false); this.ground.delete(t.id * 16 + i); P.cols[i] = null; } }
@@ -221,7 +221,8 @@ export class Physics {
       this.ground.set(key, P.cols[i] = this.world.createCollider(RAPIER.ColliderDesc.trimesh(pos, idx, RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES).setFriction(0.8), this.groundBody));
     }
   }
-  over(t, x, y, z) { return tileAngle(t, x, y, z) < t.half * 1.42 && tileOfDir(x, y, z) === t; }   // the tile right below
+  over(t, x, y, z) { return tileAngle(t, x, y, z) < t.half * 1.42 + 12 / R; }   // may a part of it lie right below?
+  below(x, y, z) { const a = Math.abs(y) < 0.9 ? [z, 0, -x] : [0, -z, y], l = Math.hypot(...a) / (8 / R), [e, f, g] = a.map(v => v / l), h = [y * g - z * f, z * e - x * g, x * f - y * e], out = []; for (const [i, j] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]]) { const p = [x + e * i + h[0] * j, y + f * i + h[1] * j, z + g * i + h[2] * j], m = Math.hypot(...p), t = tileOfDir(p[0] / m, p[1] / m, p[2] / m); if (!out.includes(t)) out.push(t); } return out; }   // within 8 m
   drop(id) { const P = this.pieces.get(id); P.cols.forEach((c, i) => { if (c) { this.world.removeCollider(c, false); this.ground.delete(id * 16 + i); } }); this.pieces.delete(id); }
   step() { this.world.step(); }
 }

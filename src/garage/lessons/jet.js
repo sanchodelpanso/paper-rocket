@@ -48,7 +48,7 @@ export default {
     };
     const view = (name, o = {}) => { const [x, y, w, h, az, e, fov] = VIEW[name][tall() ? 1 : flat() ? 2 : 0]; return { at: [x, y + stand.y, name === 'wide' ? BACK : Z], w, h, az, el: e, fov, ...o }; };
     // Takes the camera along with something fast, without the lag of a glide.
-    const carry = (dx, dy) => { const r = L.rig; if (r.view) { r.view.at[0] += dx; r.view.at[1] += dy; } r.v.at.x += dx; r.v.at.y += dy; if (r.from) { r.from.at.x += dx; r.from.at.y += dy; } };
+    const carry = (dx, dy) => L.rig.shift(dx, dy);
     const light = (box, p = J.at) => { L.G.box = box; L.G.focus.set(p.x, p.y - 0.3, Z - 0.4).applyMatrix4(L.G.M); };
     stand.stow = 1; J.at.copy(stand.place(0)); light(6.5); J.demo = { n: 0.05, gas: 0 }; J.air = false; J.glow = 0;
 

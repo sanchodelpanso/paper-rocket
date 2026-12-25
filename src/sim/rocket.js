@@ -31,7 +31,7 @@ export class Rocket {
   on(fn) { this.listeners.push(fn); return this; }
   emit(type, d) { for (const f of this.listeners) f(type, d); }
   save() { return JSON.parse(JSON.stringify(this.s)); }
-  load(s) { this.s = JSON.parse(JSON.stringify(s)); this.debris = []; this.refresh(); this.derive(); }
+  load(s) { this.s = JSON.parse(JSON.stringify(s)); this.debris = []; this.hop = 0; this.refresh(); this.derive(); }
 
   // ---------- What the stack is now ----------
   refresh() { const s = this.s; this.W = weigh(s.parts); this.low = lowest(s.parts); this.engine = this.low.find(p => PARTS[p.id].engine && !PARTS[p.id].side) || null; this.boost = this.low.find(p => p.id === 'booster') || null; this.has = id => s.parts.some(p => p.id === id);
@@ -79,7 +79,8 @@ export class Rocket {
     this.keep(() => { s.parts = layout(s.parts.slice(gone.length)).parts; }, y0); s.v = mad(s.v, nose, 0.8); s.on = false; s.thr = 0; s.starts = 0; s.dry = 0; s.stages++; this.emit('stage', { left, dry }); return 'stage';
   }
   // Change the parts while every part that stays keeps its place in space. y0: where the new bottom was in the old stack.
-  keep(change, y0 = 0) { const s = this.s, b = this.at(y0), nose = this.nose; change(); this.refresh(); s.r = mad(b, nose, this.W.cm); }
+  // hop: how far its middle (the balance point) moved along the nose by that. The camera takes it in slowly (rocketGame.js), or the picture jumps whenever a stage is dropped.
+  keep(change, y0 = 0) { const s = this.s, b = this.at(y0), nose = this.nose, was = s.r; change(); this.refresh(); s.r = mad(b, nose, this.W.cm); this.hop = (this.hop || 0) + dot(sub(s.r, was), nose); }
   // Let go of everything under the part `id`: the service module before the way down, the empty stage under the lander.
   shed(id, push = 2.2) {
     const s = this.s, i = s.parts.findIndex(p => p.id === id); if (i <= 0 || s.dead) return false; const gone = s.parts.slice(0, i), y0 = s.parts[i].y; this.drop(gone, push, 'stage', 0.25);

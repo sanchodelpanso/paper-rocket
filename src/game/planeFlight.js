@@ -61,7 +61,7 @@ export class Flight {
   emit(type, data) { if (type === 'done' && this.dry) data.ace = false;   /* he ran dry, and the tank was filled up for him in the air: that costs the gold */
     if (type === 'ring' && !data.school) this.help(data.ok ? -0.1 : 0.17); for (const f of this.listeners) f(type, data); }
   // How much easy flying does by itself (0 … 1, easy.js). Nothing at first; more for somebody who is stuck, less again when it goes well. Nobody is told.
-  help(d) { this.aid = clamp((this.aid || 0) + d, 0, 1); }
+  help(d) { this.aid = this.mode === 'sim' ? 0 : clamp((this.aid || 0) + d, 0, 1); }
   // Its things in the world, shown and hidden with the mission (planeMissions.js sets `view`).
   enter() { this.view?.show(this); }
   leave() { if (this.P) this.P.wind = null; for (const d of this.decks || []) this.P.phys.removeDeck(d); this.decks = null; this.view?.hide(this); }
@@ -114,7 +114,7 @@ export class Flight {
   }
 
   // ---- Notes ----
-  say(b) { if (b.tell) return this.tell(b.tell); const w = typeof b === 'string' ? b : typeof b.note === 'function' ? b.note(this) : b.note ?? b; if (this.mode && !w?.es) return;   /* the quiet screen shows what to do and does not explain it */ const n = { ...(typeof b === 'string' ? {} : b), note: tr(w) }; this.lastSaid = n.note; this.saidAt = this.t; this.emit('note', n); }
+  say(b) { if (b.tell) return this.tell(b.tell); const w = typeof b === 'string' ? b : typeof b.note === 'function' ? b.note(this) : b.note ?? b; if (this.mode && this.mode !== 'sim' && !w?.es) return;   /* the quiet screen shows what to do and does not explain it; the simulation has its notes back */ const n = { ...(typeof b === 'string' ? {} : b), note: tr(w) }; this.lastSaid = n.note; this.saidAt = this.t; this.emit('note', n); }
   // Each beat is said once, when its moment has come, and not on the heels of the last one.
   speak(P) {
     for (const b of this.beats) if (!this.said.has(b.id) && !(this.ask?.now && b.tell) && this.t - this.saidAt >= (b.gap ?? 5) && !(b.tell && this.t < this.hushAt) && b.when(this, P)) { this.said.add(b.id); this.say(b); return; }
@@ -167,6 +167,7 @@ export class Flight {
   // One thing: { act: 'go' | 'up' | 'down' | 'left' | 'right' | 'path' | 'slow' | 'brake' | …, text, bar: the speed bar goes with it, now: it cannot wait until somebody has finished talking }, or null. guide.js has the words, ui/quiet.js draws it.
   asking(P) {
     const easy = this.mode === 'easy', jet = !!P.cfg.jet, k = P.speed * 3.6, W = this.skyWay, lift = jet ? 145 : 88; if (this.busy || this.over) return null;
+    if (this.mode === 'sim') return (this.phase === 'air' ? this.asks?.(P, W, false) : this.phase === 'ground' && (!this.flown || this.stopped) ? this.asksDown?.(P, false) : null) || null;   // a simulation: only what is special to this flight; how to fly is the pilot's business
     if (easy && this.phase === 'air' && this.perilT > 0.25) return { act: 'up', text: ASK.hill, now: true };
     if (this.phase === 'ground' && (!this.flown || this.stopped)) { const own = this.asksDown?.(P, easy); if (own !== undefined) return own; return k >= lift ? { act: 'up', text: ASK.now, bar: true, now: true } : { act: 'go', text: easy ? ASK.go : ASK.full, bar: true, now: k > 4 }; }
     if (this.phase !== 'air') return easy || k < 4 || jet && P.throttle < 0.03 ? null : jet ? { act: 'slow', text: ASK.shut, now: true } : { act: 'brake', text: ASK.brake, now: true };

@@ -203,7 +203,7 @@ export class Hud {
     // In wide windows too: how far down the note and the labels reach depends on the words, the window and the typeface.
     else if (innerWidth >= innerHeight && performance.now() > (this.lowT || 0)) { this.lowT = performance.now() + 250; const st = $('hud').style, b = low($('labels')); st.setProperty('--ndown', `${(low($('note')) || 7) + 3}px`); if (b) st.setProperty('--bdown', `${b}px`); }
     const k = (P.wind && P.airV || P.speed) * 3.6, set = (id, v) => { v = this.words?.[v] ?? v; if (this.last[id] !== v) { this.last[id] = v; $(id).textContent = v; } };
-    set('spd', `${Math.round(k)} km/h`); const tail = Math.round((mission.tail || 0) * 3.6 / 5) * 5; set('spdlab', tail > 15 ? `+${tail} wind` : 'Speed'); $('spdlab').classList.toggle('wind', tail > 15);   // the wind that carries him comes on top of what the dial shows
+    set('spd', `${Math.round(k)} km/h`); const tail = Math.round((mission.tail || 0) * 3.6 / 5) * 5; set('spdlab', tail > 15 ? `+${tail} ${tr({ es: 'viento', en: 'wind' })}` : tongue('Speed')); $('spdlab').classList.toggle('wind', tail > 15);   // the wind that carries him comes on top of what the dial shows
     // Mission 1 shows the height over the ground. The later ones speak of heights over the sea; near the ground both say how far down it is.
     set('alt', `${Math.max(0, Math.round(mission.vehicle ? mix(P.over, P.alt, soft(20, 70, P.over)) : P.agl))} m`);
     set('thr', `${Math.round(input.throttle * 100)}%`);
@@ -222,7 +222,7 @@ export class Hud {
     if (this.last.gearCls !== `${gm}${gearWarn}`) { this.last.gearCls = `${gm}${gearWarn}`; $('bGear').classList.toggle('moving', gm); $('bGear').classList.toggle('warn', gearWarn); }
     set('flapv', P.flapsBlown ? 'too fast!' : P.flapCmd === 0 ? 'up' : P.flapCmd < 0.9 ? 'half' : 'full');
     if (this.last.flapWarn !== P.flapsBlown) { this.last.flapWarn = P.flapsBlown; $('bFlaps').classList.toggle('warn', P.flapsBlown); }
-    set('helpv', P.assist ? 'on' : 'off');
+    set('helpv', P.assist ? tr({ es: 'sí', en: 'on' }) : tr({ es: 'no', en: 'off' }));
     // Fuel, engine temperature, wing load and boost.
     const fuel = P.fuel ?? 1, temp = P.temp ?? 90, gl = P.wingG ?? P.gLoad ?? 1;
     const jet = P.kind === 'jet', out = jet && !P.lit && !P.starter;
@@ -241,7 +241,7 @@ export class Hud {
       $('mG').classList.toggle('warn', Math.abs(gl) > 6);
       $('bBoost').classList.toggle('on', !!P.boosting);
     }
-    set('keypitch', input.invert ? 'pull / push' : 'push / pull');
+    set('keypitch', tongue(input.invert ? 'pull / push' : 'push / pull'));
     this.nav(P, mission);
     const stall = P.stalled && mission.phase === 'air' && P.agl > 1 && P.rho > 0.2;   // not above ~760 m, where only the jet gets: with so little air, nose down would not help
     if (this.last.stall !== stall) { this.last.stall = stall; $('stall').hidden = !stall; }

@@ -1,4 +1,4 @@
-/* Paper Rocket HUD: clean rounded cards over the 3D view. */
+/* Cielito HUD: clean rounded cards over the 3D view. */
 /* The letters are part of the game (assets/fonts, SIL Open Font License): the Latin part of both typefaces, as Google Fonts serves it. Arrows, stars and the like come from the device. */
 @font-face { font-family: 'Fredoka'; font-weight: 500 700; font-stretch: 100%; font-display: swap; src: url(assets/fonts/fredoka.woff2) format('woff2'); }
 @font-face { font-family: 'Patrick Hand'; font-weight: 400; font-display: swap; src: url(assets/fonts/patrickhand.woff2) format('woff2'); }
@@ -174,7 +174,7 @@ button:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
 #cine[hidden] { display: none; }
 #ctitle { position: absolute; left: 50%; top: 18%; transform: translateX(-50%); text-align: center; opacity: 0; transition: opacity 1s; }
 #ctitle b { display: block; font: 700 clamp(44px, 10vw, 96px)/1 var(--round); color: var(--red); text-shadow: 0 3px 0 #f3e7cc, 0 8px 18px rgba(0,0,0,.4); letter-spacing: .01em; }
-#ctitle span { display: inline-block; margin-top: 10px; font: 26px var(--hand); color: #fff; opacity: 0; transition: opacity 1s; text-shadow: 0 2px 6px rgba(0,0,0,.6); }
+#ctitle span { display: inline-block; margin-top: 10px; font: 26px var(--hand); color: #fff; opacity: 0; transition: opacity 1s; text-shadow: 0 1px 3px rgba(6,16,48,.9), 0 2px 10px rgba(6,16,48,.75); }
 #ctitle.on { opacity: 1; } #ctitle.sub span { opacity: 1; }
 @media (min-aspect-ratio: 1/1) { #ctitle { top: 8%; } #ctitle b { font-size: clamp(40px, 13vh, 96px); } #ctitle span { margin-top: 1vh; font-size: min(26px, 5vh); } }   /* over the Earth, not on it */
 #caption { position: absolute; left: 50%; bottom: max(28px, env(safe-area-inset-bottom)); width: min(620px, calc(100vw - 40px)); padding: 14px 20px; transform: translateX(-50%);

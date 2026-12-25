@@ -154,7 +154,7 @@ const RULES = {
   flop: X => { const i = X.ids.indexOf('chutepack'); if (X.mission !== 'm12' || i < 0) return; return { part: i, soft: X.speed >= X.need && i < X.ids.lastIndexOf('decoupler'), title: 'Flop!', text: 'No air on the Moon. Parachutes just flop!', fix: 'Leave it on the tray. Up there it is only weight.' }; },
   blunt: X => {   // with a capsule on board, the capsule is the point: see hat
     const t = X.top; if (['nose', 'fairing', 'capsule'].includes(t.id) || (fragile(t.id) && !X.has('fairing')) || (X.mission === 'm11' && X.has('capsule'))) return; const i = X.ids.lastIndexOf('nose');
-    const soft = X.speed >= X.need * (X.need < ORBIT ? 1 : 1.25);   // speed counts what the air takes: some rockets are strong enough all the same. Into orbit it takes much more: the air goes on braking on the way to the top
+    const soft = X.speed >= X.need * (X.need < ORBIT ? 1.02 : 1.25);   // speed counts what the air takes: some rockets are strong enough all the same (2% to spare, or it hangs on the length of a picture). Into orbit it takes much more: the air goes on braking on the way to the top
     if (i >= 0) return { part: i, soft, title: 'Point in the wrong place', text: 'The nose cone should meet the air first.', fix: 'Move it to the very top.' };
     return { part: X.at(t), soft, where: 'top', title: 'Flat top', text: 'Air piles up on it like on a wall, and that eats your speed.', fix: 'Put a pointed nose on top.' };
   },

@@ -1,6 +1,6 @@
 // One rocket flight: the rocket, the legs of the mission one after the other, checkpoints, warp, fails and results.
 // Pure rules, no drawing, so tools/rocket.mjs can fly every mission in Node. A leg is an object of functions:
-//   enter(f) · tick(f, h) every 1/120 s · event(f, type, d) from the rocket · action(f) → what Space does now ·
+//   enter(f) · tick(f, h) about every 1/120 s · event(f, type, d) from the rocket · action(f) → what Space does now ·
 //   note(f) → the sticky note (a "!" in front: it cannot wait, whoever is speaking is cut short) · radio: whose face stands beside the notes, or a function of f · show(f) → which gauges are out · pace(f) → how fast time runs · auto(f, h) → test pilot
 import { Rocket, D2R } from '../sim/rocket.js';
 import { BUILDS, PARTS } from '../sim/parts.js';
@@ -24,7 +24,7 @@ export class Flight {
   // def: a mission of rocketMissions.js · ids: the stack built in the workshop, bottom first
   constructor(def, ids, { from = null, free = false, known = null } = {}) {
     this.def = def; this.id = def.id; this.ids = ids; this.free = free; this.known = known; this.fns = []; this.assist = true;
-    this.ctl = { tilt: 0, side: 0, push: 0 }; this.throttle = 1; this.acc = 0; this.real = 0; this.heard = new Set(); this.telling = null; this.hushT = 0; this.reset(from);
+    this.ctl = { tilt: 0, side: 0, push: 0 }; this.throttle = 1; this.real = 0; this.heard = new Set(); this.telling = null; this.hushT = 0; this.reset(from);
   }
   on(fn) { this.fns.push(fn); return this; }
   emit(type, d) { for (const f of this.fns) f(type, d); }
@@ -45,7 +45,7 @@ export class Flight {
   get leg() { return this.def.legs[this.m.leg]; }
   next() { this.m.leg++; this.goal = null; this.speedUp = 1; this.path = null; this.pathT = 0; if (!this.leg) return; this.leg.enter?.(this); this.save(); }
   save(quiet) { this.saved = JSON.stringify({ m: this.m, k: this.k.save(), thr: this.throttle, drift: this.drift }); if (!quiet) this.emit('checkpoint', this.leg.name); }
-  retry() { const s = JSON.parse(this.saved); this.m = s.m; this.k.load(s.k); this.k.ctl.throttle = 1; this.throttle = s.thr; this.drift = s.drift; this.over = false; this.fail = null; this.result = null; this.count = 0; this.goal = null; this.speedUp = 1; this.path = null; this.pathT = 0; this.finale = 0; this.acc = 0; this.leg.resume?.(this); this.emit('retry'); }
+  retry() { const s = JSON.parse(this.saved); this.m = s.m; this.k.load(s.k); this.k.ctl.throttle = 1; this.throttle = s.thr; this.drift = s.drift; this.over = false; this.fail = null; this.result = null; this.count = 0; this.goal = null; this.speedUp = 1; this.path = null; this.pathT = 0; this.finale = 0; this.leg.resume?.(this); this.emit('retry'); }
 
   // Go on from a state saved in an earlier flight (Mission 12 again, from the Moon). Anything wrong with it: stay where we are.
   jump(s) { const was = this.saved; try { this.saved = s; this.retry(); if (!this.leg) throw 0; this.known = null; } catch { this.saved = was; this.known = null; this.retry(); } }
@@ -58,7 +58,8 @@ export class Flight {
     if (this.goal) return this.skip(dt); if (this.speedUp > 1 && k.canWarp() && !this.drift) { const w = k.warp(Math.min(dt * this.speedUp, 40)); this.leg.tick?.(this, w); this.look(dt); return w; }
     return this.run(dt * (this.speedUp > 1 ? Math.min(this.speedUp, 4) : 1));
   }
-  run(dt) { let spent = 0; this.acc += dt * (this.leg.pace?.(this) ?? 1); while (this.acc >= H) { this.acc -= H; this.step(H); spent += H; if (this.over === 'fail' && !this.fail.after) break; } this.look(dt); return spent; }
+  // In steps of about H that end exactly at the moment of the picture. With steps of a fixed length the ship was drawn up to 8 ms behind its picture, each time by another bit, and the whole world trembled round it.
+  run(dt) { const all = dt * (this.leg.pace?.(this) ?? 1), n = all > 0 ? Math.max(1, Math.ceil(all / H - 0.05)) : 0, h = all / n; let spent = 0; for (let i = 0; i < n; i++) { this.step(h); spent += h; if (this.over === 'fail' && !this.fail.after) break; } this.look(dt); return spent; }
   step(h) {
     const k = this.k, s = k.s; k.ctl.tilt = this.ctl.tilt; k.ctl.side = 0; k.ctl.throttle = this.leg.lever ? this.leg.lever(this) : this.throttle; if (this.drift) { this.leg.fly(this, h); this.leg.tick?.(this, h); return; }
     k.step(h); this.m.top = Math.max(this.m.top, s.apex); this.leg.tick?.(this, h);

@@ -1,5 +1,5 @@
 {
-  "about": "Asset slots for Paper Rocket. The game uses each file if present and falls back to code-made art and sound if not. Music and sfx: local Stable Audio 3 (tools/gen_audio.py). Textures and model references: local Qwen-Image-2.1 (tools/gen_images.py). 3D models: Higgsfield image-to-3D, slimmed by tools/prep_models.py.",
+  "about": "Asset slots for Cielito. The game uses each file if present and falls back to code-made art and sound if not. Music and sfx: local Stable Audio 3 (tools/gen_audio.py). Textures and model references: local Qwen-Image-2.1 (tools/gen_images.py). 3D models: Higgsfield image-to-3D, slimmed by tools/prep_models.py.",
   "music": {
     "opening": {
       "file": "assets/music/opening.mp3",

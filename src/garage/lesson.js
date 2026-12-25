@@ -89,6 +89,8 @@ export class Lesson {
   untag(...ids) { for (const id of ids.length ? ids : [...this.tags.keys()]) { this.tags.get(id)?.e.remove(); this.tags.delete(id); } }
   // A round grip on the picture that shows where to pull. h as in onDrag; arrows: 'v', 'h' or 'o'
   grip(id, at, h, arrows = 'v') { const g = this.tag(id, '', at, { side: 'c', gap: 0 }); g.e.className = `gl-grip ${arrows}`; let last = null; W.drag(g.e, (e, k) => { if (k === 'down') { last = [e.clientX, e.clientY]; h.start?.(); g.e.classList.add('held'); } else if (k === 'move') { h.move?.(e.clientX - last[0], e.clientY - last[1], e); last = [e.clientX, e.clientY]; } else { h.end?.(); g.e.classList.remove('held'); } }); return g; }
+  // Which way to pull a grip just now: 'up', 'down' or nothing. Its arrow hops that way, and a sign beside it says so, with the key that does the same (no key on a touch screen).
+  urge(id, dir, key) { const g = this.tags.get(id); if (!g || (g.urge || '') === (dir || '')) return; g.urge = dir; g.e.classList.toggle('up', dir === 'up'); g.e.classList.toggle('down', dir === 'down'); g.e.querySelector('.gl-pull')?.remove(); if (dir) el(`<span class="gl-pull"><strong>${dir === 'up' ? tongue('Pull me up!') : tongue('Push me down!')}</strong>${key ? `<small>${tongue('or hold')} <kbd>${W.keyName(key)}</kbd></small>` : ''}</span>`, g.e); }
   pop(text, at, kind = '') { const e = el(`<div class="gl-pop ${kind}">${text}</div>`, this.tagBox), p = this.G.screen(at); e.style.left = `${p.x}px`; e.style.top = `${p.y}px`; setTimeout(() => e.remove(), 1100); }
 
   // ---------- The script: [{ id, say, view, enter, update(dt), until, ok, hint, after, leave }] ----------
@@ -142,7 +144,7 @@ export class Lesson {
     if ((this.tagT = (this.tagT || 0) - dt) <= 0) { this.tagT = 0.3; for (const g of this.tags.values()) if (!g.fit) g.bw = g.e.firstChild.offsetWidth; this.arrange(); }
     for (const g of this.tags.values()) if (!g.fit) this.nudge(g, innerWidth);
     if ((this.lay -= dt) < 0) { this.lay = 0.4; const H = innerHeight, Wd = innerWidth, low = this.root.querySelector('.gl-low').getBoundingClientRect(), side = [this.left, this.right].map(e => [...e.children].some(c => c.offsetParent) ? e.getBoundingClientRect() : null), tall = Wd < H, top = 58 / H, flat = !tall && H < 520, mid = flat && this.cap.parentElement.getBoundingClientRect(), over = r => r ? Math.min(0.2, r.width / Wd * (flat && r.height > H * 0.36 ? 0.75 : 0.4)) : 0;   /* flat: a phone on its side, where tall cards at the sides take the sides and not the whole bottom */
-      this.rig.inset(tall ? 0 : over(side[0]), tall ? 0 : over(side[1]), top, clamp((H - (flat ? mid.height ? mid.top : H : low.top)) / H * (tall ? 1 : 0.8), 0, 0.5)); this.moveScore(); }
+      this.rig.inset(tall ? 0 : over(side[0]), tall ? 0 : over(side[1]), top, clamp((H - (flat ? mid.height ? mid.top : H : low.top)) / H * (tall || this.rig.view?.whole ? 1 : 0.8), 0, 0.5)); this.moveScore(); }
   }
   // The score stands in the middle at the top. Where the title and the goals reach that far it moves over, and where it does not fit between them and the buttons at all it goes below them.
   moveScore() {
