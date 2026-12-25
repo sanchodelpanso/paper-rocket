@@ -6,18 +6,19 @@
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export class Melt {
-  constructor(canvas) { this.canvas = canvas; this.q = []; this.el = null; this.n = 0; this.wait = 0; this.last = -1e9; this.covers = []; }
+  constructor(canvas) { this.canvas = canvas; this.q = []; this.el = null; this.n = 0; this.wait = 0; this.last = -1e9; this.covers = []; this.busy = null; this.since = 0; }   // busy(): is the new place not fit to be seen yet (its ground, its shaders)? Then the old picture stays, 2.5 s at most
+  get held() { const on = (this.el && !this.el.off && this.wait <= 1 && !this.q.length && this.n && this.done === this.n || this.covers.some(c => c.wait <= 1)) && this.busy?.(); if (!on) this.since = 0; else this.since ||= performance.now(); return !!on && performance.now() - this.since < 2500; }
   get live() { return performance.now() - this.last < 600; }   // is anything being drawn just now? Not under the map, and not in a sleeping tab
   ask(fn, o = {}) { if (!this.live) { this.drop(); return Promise.resolve(fn()); } return new Promise(ok => this.q.push({ fn, o, ok })); }
   cover(el, gone) { const c = { el, gone, wait: 3 }; el.style.pointerEvents = 'none'; this.covers.push(c); c.timer = setTimeout(() => this.lift(c), 5000); }
 
   tick() {
-    this.last = performance.now(); for (const c of [...this.covers]) if (--c.wait <= 0) this.lift(c);
+    this.last = performance.now(); const held = this.held; for (const c of [...this.covers]) if ((c.wait > 1 || !held) && --c.wait <= 0) this.lift(c);
     if (this.q.length) {
       const q = this.q, n = ++this.n; this.q = []; this.take(q.at(-1).o); this.wait = 0; setTimeout(() => this.n === n && this.fade(), 7000);
-      Promise.all(q.map(async j => { let r; try { r = await j.fn(); } catch (e) { console.error(e); } j.ok(r); })).then(() => { if (this.n === n) this.wait = 3; }); return;
+      Promise.all(q.map(async j => { let r; try { r = await j.fn(); } catch (e) { console.error(e); } j.ok(r); })).then(() => { if (this.n === n) { this.wait = 3; this.done = n; } }); return;
     }
-    if (this.wait > 0 && --this.wait === 0) this.fade();
+    if (this.wait > 0 && (this.wait > 1 || !held) && --this.wait === 0) this.fade();
   }
   take({ at = [0.5, 0.46], grow = 0.07, sec = 0.65 } = {}) {
     const src = this.canvas, k = Math.min(1, 1920 / src.width), c = document.createElement('canvas'); c.width = Math.max(1, src.width * k | 0); c.height = Math.max(1, src.height * k | 0); c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);

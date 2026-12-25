@@ -5,10 +5,12 @@ import * as THREE from 'three';
 import { R, inlandDir } from '../sim/planet.js';
 import { meshHeightCache } from '../sim/tiles.js';
 import { frameAt } from '../sim/townplan.js';
-import { RoadLine, RoadNet, bridgeGeometry, onto } from './bridges.js';
+import { RoadLine, RoadNet, bridgeSteps, onto } from './bridges.js';
 import { mats } from './toy.js';
+import { yawFor } from './facing.js';
 
-const Y = new THREE.Vector3(0, 1, 0), _q = new THREE.Quaternion(), _v = new THREE.Vector3();
+export { yawFor };
+const Y = new THREE.Vector3(0, 1, 0);
 const V3 = a => new THREE.Vector3(a[0], a[1], a[2]);
 const inPoly = (x, y, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > y) !== (P[j][1] > y) && x < (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
 
@@ -24,19 +26,13 @@ export function catalogOf(kinds) {
   return out;
 }
 
-// The yaw (about the local up, as decor's put() uses it) that turns a model's front (+z) toward the world vector f.
-export function yawFor(d, f) {
-  _q.setFromUnitVectors(Y, d).invert();
-  _v.set(f[0], f[1], f[2]).applyQuaternion(_q);
-  return Math.atan2(_v.x, _v.z);
-}
 
 // Colours: one grey asphalt for every street (so where streets overlap at a crossing nothing flickers), a dashed
 // white line on the main roads, pale stone pavements round the blocks, warm stone squares.
 // Dirt is the farm tracks' colour (world3d.js). Asphalt lies above the dirt tracks (0.16 m) so a street wins where
 // they meet.
 const C = Object.fromEntries(Object.entries({
-  road: '#979ea5', dash: '#f7f3e7', walk: '#e4ddcf', plaza: '#eadcc0', dirt: '#dcc08e', dirtSide: '#c9ad72', bank: '#d3c19c',
+  road: '#979ea5', dash: '#f7f3e7', walk: '#e4ddcf', plaza: '#eadcc0', dirt: '#dcc08e', dirtSide: '#c9ad72', bank: '#d3c19c', red: '#c4683c', redSide: '#a9532e', ballast: '#a89a88', sleeper: '#6b5040', rail: '#c3c8cc',
 }).map(([k, v]) => [k, new THREE.Color(v)]));
 const LIFT = { road: 0.2, walk: 0.22, plaza: 0.21, dash: 0.24, dirt: 0.16 };
 
@@ -123,13 +119,13 @@ export class Towns {
     this.stats.towns++;
   }
 
-  // Highways and tracks between towns ({ pts: [dirs], w, kind: 'road' | 'dirt' }), cut into one piece per tile (each
+  // Highways and tracks between towns ({ pts: [dirs], w, kind: 'road' | 'dirt' | 'red' (a track of red earth) | 'rail' }), cut into one piece per tile (each
   // piece runs one point into its neighbours, so they join). `line` is the whole road, which knows its bridges (bridges.js).
   addHighways(list, tileOf) {
     this.tileOf = tileOf; const ground = meshHeightCache(), net = this.net = new RoadNet();
     for (const h of list) {
       if (h.pts.length < 2) continue;
-      const ids = h.pts.map(d => tileOf(V3(d))), line = net.add(new RoadLine(h.pts, h.w / 2, ground));
+      const ids = h.pts.map(d => tileOf(V3(d))), line = net.add(new RoadLine(h.pts, h.w / 2, ground, h.prof)); line.dirt = h.kind !== 'road'; line.bridge = h.bridge;
       let s = 0;
       for (let i = 1; i <= ids.length; i++) {
         if (i < ids.length && ids[i] === ids[s]) continue;
@@ -144,7 +140,7 @@ export class Towns {
   // What terrain.js adds to a tile's group when it gets near detail (null if there is nothing): the streets, and the
   // far-away houses as one mesh (farTowns.js), which takes them over from the tile's own instanced ones.
   *mesh(tileId) {   // step by step (sim/tiles.js, done)
-    const parts = [yield* this.streets(tileId), this.bridges(tileId)]; yield; parts.push(this.far?.mesh(tileId)); yield;
+    const parts = [yield* this.streets(tileId), yield* this.bridges(tileId)]; yield; if (this.far) parts.push(yield* this.far.mesh(tileId)); yield;
     for (let i = parts.length; i--;) if (!parts[i]) parts.splice(i, 1);
     if (!parts.length) return null;
     const g = new THREE.Group(); g.add(...parts);
@@ -153,13 +149,14 @@ export class Towns {
     return g;
   }
   // The bridges of one tile (those whose middle lies in it), or null.
-  bridges(tileId) {
+  *bridges(tileId) {
     const list = [], seen = new Set();
-    for (const { line, kind } of this.hwTile.get(tileId) || []) {
+    for (const { line } of this.hwTile.get(tileId) || []) {
       if (seen.has(line)) continue; seen.add(line);
-      for (const b of line.spans) if (this.tileOf(V3(line.middle(b))) === tileId) list.push([line, b, kind === 'dirt' ? 'timber' : 'stone']);
+      for (const b of line.spans) if (this.tileOf(V3(line.middle(b))) === tileId) list.push([line, b]);
+      for (const q of line.tunnels) for (const end of [0, 1]) if (this.tileOf(V3(line.dir(end ? q.s1 : q.s0))) === tileId) list.push([line, q, end]);
     }
-    const geo = bridgeGeometry(list); if (!geo) return null;
+    yield; const geo = yield* bridgeSteps(list); if (!geo) return null;
     const m = new THREE.Mesh(geo, mats.toy); m.castShadow = m.receiveShadow = true; m.dispose = () => geo.dispose();
     return m;
   }
@@ -173,7 +170,7 @@ export class Towns {
     for (const plan of plans) {
       const F = plan.F, hs = (x, y) => { const d = F.dir(x, y); return ground(d[0], d[1], d[2]); };
       const row = (a, b) => [a[0], a[1], hs(a[0], a[1]), b[0], b[1], hs(b[0], b[1])];
-      const reach = Math.max(0, ...plan.roads.flatMap(r => r.pts.map(p => Math.hypot(p[0], p[1])))), raised = this.net?.raised(F.c, reach + 45) || [];
+      const reach = Math.max(0, ...plan.roads.flatMap(r => r.pts.map(p => Math.hypot(p[0], p[1])))), raised = this.net?.raised(F.c, reach + 45) || []; yield;
       for (const r of plan.roads) {
         const P = r.pts, h = r.w / 2, side = sides(P), rows = P.map((p, i) => row([p[0] - side[i][0] * h, p[1] - side[i][1] * h], [p[0] + side[i][0] * h, p[1] + side[i][1] * h]));
         // Near a bridge the street climbs onto its ramp, on a bank of its own.
@@ -213,21 +210,30 @@ export class Towns {
     // onto its bridge.
     for (const hw of hws) {
       const F = frameAt(hw.pts[hw.pts.length >> 1]);
-      const P = resample2(hw.pts.map(d => F.local(d)), 3), h = hw.w / 2, side = sides(P), dirt = hw.kind === 'dirt';
-      const L = hw.line, up = [], levels = P.map((p, n) => {
+      const P = resample2(hw.pts.map(d => F.local(d)), 3), h = hw.w / 2, side = sides(P), dirt = hw.kind !== 'road';
+      const L = hw.line, up = [], under = [], levels = [], level = (p, n) => {
         const i = Math.min(hw.pts.length - 2, Math.floor(p[2])) + hw.from, d = F.dir(p[0], p[1]), g = ground(d[0], d[1], d[2]), s = L.cum[i] + (L.cum[i + 1] - L.cum[i]) * (p[2] + hw.from - i);
+        if (L.prof) {
+          const y = L.deck(s, g), e = [-h, h].map(o => { const q = F.dir(p[0] + side[n][0] * o, p[1] + side[n][1] * o); return ground(q[0], q[1], q[2]); }), low = Math.min(...e), hole = L.tunnels.find(t => s > t.s0 - 12 && s < t.s1 + 12);
+          under[n] = !!hole && s > hole.s0 + 3 && s < hole.s1 - 3; if (hole && y < Math.max(g, ...e)) return -1e6 - y;      // in the tunnel's mouth it lies under the ground
+          up[n] = !L.spans.some(b => s > b.s0 - 1 && s < b.s1 + 1) && Math.max(y, g, ...e) > low + 0.25; const top = Math.max(y, g, ...e); return Math.max(y, y > g + 0.6 ? y : g + (top - g) * Math.max(0, Math.min(1, (top - low - 0.3) / 0.6)));   // on a slope it lies on a shelf
+        }
         if (!L.spans.some(b => s > b.s0 - 60 && s < b.s1 + 60) && !L.joints.some(j => j.over && s > j.s0 && s < j.s1)) return -Infinity;   // far from any bridge it follows the ground
         // Near one it lies level across, or a steep bank would show through it; up: here it needs a bank of its own.
         const y = L.deck(s, g), e = [-h, h].map(o => { const q = F.dir(p[0] + side[n][0] * o, p[1] + side[n][1] * o); return ground(q[0], q[1], q[2]); });
         up[n] = L.own(s, g) <= g + 0.04 && (y > g + 0.02 || g - Math.min(...e) > 0.25); return y;
-      });
-      const at = (i, o) => { const x = P[i][0] + side[i][0] * o, y = P[i][1] + side[i][1] * o, d = F.dir(x, y); return [x, y, Math.max(levels[i], ground(d[0], d[1], d[2]))]; };
-      const ribbon = (o0, o1, lift, color) => { const rows = P.map((_, i) => [...at(i, o0), ...at(i, o1)]); S.strip(F, rows, lift, color); return rows; };
-      if (dirt) { ribbon(-h, -h * 0.55, LIFT.dirt, C.dirtSide); ribbon(-h * 0.55, h * 0.55, LIFT.dirt, C.dirt); ribbon(h * 0.55, h, LIFT.dirt, C.dirtSide); }
-      else { const rows = ribbon(-h, h, LIFT.road, C.road); S.dashes(F, P, side, rows); if (up.some(Boolean)) S.banks(F, side, rows, up, (x, y) => { const d = F.dir(x, y); return ground(d[0], d[1], d[2]); }); }
+      };
+      yield; for (let n = 0; n < P.length; n++) { levels.push(level(P[n], n)); if (n % 24 === 23) yield; }
+      const at = (i, o) => { const x = P[i][0] + side[i][0] * o, y = P[i][1] + side[i][1] * o, d = F.dir(x, y); return [x, y, levels[i] < -9e5 && levels[i] > -9e6 ? -1e6 - levels[i] : Math.max(levels[i], ground(d[0], d[1], d[2]))]; };
+      const ribbon = (o0, o1, lift, color) => { const rows = P.map((_, i) => [...at(i, o0), ...at(i, o1)]); let k = 0; for (let i = 0; i <= rows.length; i++) if (i === rows.length || under[i]) { if (i - k > 1) S.strip(F, rows.slice(k, i), lift, color); k = i + 1; } return rows; };
+      if (hw.kind === 'rail') {   // a railway: gravel, sleepers, two rails
+        const rows = ribbon(-h, h, 0.1, C.ballast); S.sleepers(F, P, side, rows, i => under[i], h * 0.6); for (const o of [-h * 0.325, h * 0.325]) ribbon(o - 0.12, o + 0.12, 0.34, C.rail);
+        if (up.some(Boolean)) S.banks(F, side, rows, up, (x, y) => { const d = F.dir(x, y); return ground(d[0], d[1], d[2]); });
+      } else if (dirt) { const [a, b] = hw.kind === 'red' ? [C.red, C.redSide] : [C.dirt, C.dirtSide]; ribbon(-h, -h * 0.55, LIFT.dirt, b); ribbon(-h * 0.55, h * 0.55, LIFT.dirt, a); ribbon(h * 0.55, h, LIFT.dirt, b); }
+      else { const rows = ribbon(-h, h, LIFT.road, C.road); S.dashes(F, P, side, rows, (_, i) => under[i] || L.joints.length > 0 && L.taken(L.cum[Math.min(L.cum.length - 1, Math.round(P[i][2]) + hw.from)], 0, 3)); if (up.some(Boolean)) S.banks(F, side, rows, up, (x, y) => { const d = F.dir(x, y); return ground(d[0], d[1], d[2]); }); }
       yield;
     }
-    const m = new THREE.Mesh(S.geometry(), this.mat);
+    yield; const m = new THREE.Mesh(S.geometry(), this.mat);
     m.receiveShadow = true;
     m.dispose = () => m.geometry.dispose();
     return m;
@@ -278,9 +284,16 @@ export class Strips {
     const w = 0.14, mid = i => (rows[i][2] + rows[i][5]) / 2 + LIFT.dash;
     for (let i = 0; i + 1 < P.length; i += 2) {
       const a = P[i], b = P[i + 1], sa = side[i], sb = side[i + 1];
-      if (skip && (skip(a) || skip(b))) continue;
+      if (skip && (skip(a, i) || skip(b, i + 1))) continue;
       this.quad(this.vert(F, a[0] - sa[0] * w, a[1] - sa[1] * w, mid(i), C.dash), this.vert(F, a[0] + sa[0] * w, a[1] + sa[1] * w, mid(i), C.dash),
         this.vert(F, b[0] + sb[0] * w, b[1] + sb[1] * w, mid(i + 1), C.dash), this.vert(F, b[0] - sb[0] * w, b[1] - sb[1] * w, mid(i + 1), C.dash));
+    }
+  }
+  // Sleepers across a railway's bed, two to every step of the line; w: half their length.
+  sleepers(F, P, side, rows, skip, w) {
+    for (let i = 0; i + 1 < P.length; i++) for (const t of [0.25, 0.75]) {
+      if (skip(i) || skip(i + 1)) continue; const a = P[i], b = P[i + 1], x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t, l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ex = (b[0] - a[0]) / l * 0.3, ey = (b[1] - a[1]) / l * 0.3, sx = side[i][0], sy = side[i][1];
+      const h = k => rows[i][k] + (rows[i + 1][k] - rows[i][k]) * t + 0.24; this.quad(this.vert(F, x - sx * w - ex, y - sy * w - ey, h(2), C.sleeper), this.vert(F, x + sx * w - ex, y + sy * w - ey, h(5), C.sleeper), this.vert(F, x + sx * w + ex, y + sy * w + ey, h(5), C.sleeper), this.vert(F, x - sx * w + ex, y - sy * w + ey, h(2), C.sleeper));
     }
   }
   geometry() {

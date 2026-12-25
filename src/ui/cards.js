@@ -3,6 +3,8 @@
 // the arrow keys move between the buttons. Styles: journey.css (.pr-*).
 import { CHAPTERS, nameOf } from '../game/steps.js';
 import { units } from './widgets.js';
+import { face } from '../story/people.js';
+import { LANG, t as tongue, tr } from '../story/lang.js';
 import { KINDS, ART, calm, el, ink, stamp, sticker, master, confetti, rng } from './stickers.js';
 
 const FALL = { stamp: [170, 60, 0.12, 'square', 0.3], paper: [700, 500, 0.05, 'triangle', 0.08], chapter: [392, 784, 0.4, 'triangle', 0.2], win: [520, 1040, 0.35, 'triangle', 0.25], pop: [500, 900, 0.07, 'sine', 0.2], checkpoint: [660, 990, 0.18, 'triangle', 0.2], tick: [1200, 1100, 0.03, 'square', 0.06], miss: [300, 200, 0.15, 'triangle', 0.15] };
@@ -45,23 +47,24 @@ function crumpled() {
 }
 
 export const CROSS = '<button class="pr-x" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/></svg></button>';
-const numbers = s => (Array.isArray(s) ? s.map(p => Array.isArray(p) ? p.join(' ') : String(p)) : String(s).split(' · ')).map(p => `<span>${p}</span>`).join('');
+const numbers = s => (Array.isArray(s) ? s.map(p => Array.isArray(p) ? p.map(x => tongue(String(x))).join(' ') : String(p)) : String(s).split(' · ')).map(p => `<span>${p}</span>`).join('');
+const speak = () => (es, en) => tr({ es, en }), inTongue = s => s?.es && LANG.now === 'es' ? { ...s, ...s.es, own: true } : s;
 export class Cards {
   constructor({ sound }) { this.sound = sound; this.root = null; this.timers = []; this.stops = []; this.key = e => this.onKey(e); }
   get isOpen() { return !!this.root; }
 
   // ---------- The result of a flight ----------
   result({ step, got = {}, had = {}, stats = '', line = '', again = 'Fly again', next = null, pics = [], onNext, onAgain, onMap, onWorkshop }) {
-    const fresh = KINDS.filter(k => got[k] && !had[k]), all = KINDS.every(k => got[k] || had[k]), last = step.id === 'm13' && !!got.done && !had.done, turn = next && next.ch !== step.ch && !had.done, ch = turn && CHAPTERS[next.ch - 1];
-    const word = last ? 'You did it all!' : KINDS.every(k => got[k]) ? 'Perfect!' : got.ace ? 'An ace!' : got.clean ? step.kind === 'lab' ? 'Clean work!' : 'Clean flight!' : 'You did it!';
+    const w = speak(step.es); step = inTongue(step); const fresh = KINDS.filter(k => got[k] && !had[k]), all = KINDS.every(k => got[k] || had[k]), last = step.id === 'm13' && !!got.done && !had.done, turn = next && next.ch !== step.ch && !had.done, ch = turn && CHAPTERS[next.ch - 1];
+    const word = last ? 'You did it all!' : KINDS.every(k => got[k]) ? w('¡Perfecto!', 'Perfect!') : got.ace ? w('¡Un as!', 'An ace!') : got.clean ? step.kind === 'lab' ? 'Clean work!' : w('¡Vuelo limpio!', 'Clean flight!') : w('¡Lo lograste!', 'You did it!');
     const tiny = r => Array.from({ length: 11 }, (_, i) => { const a = 2.6 + i / 11 * 4.2 + r() * 0.3, d = 54 + r() * r() * 26; return `<i style="--x:${(Math.cos(a) * d).toFixed(0)}%;--y:${(Math.sin(a) * d).toFixed(0)}%;--s:${(2 + r() * r() * 7).toFixed(1)}px"></i>`; }).join('');
     const body = `<header>${sticker(step)}<div><h1>${word}</h1><h2>${nameOf(step)} · ${step.title}</h2>${line ? `<p class="pr-nums line">${line}</p>` : stats?.length ? `<p class="pr-nums"><span class="in">${numbers(stats)}</span></p>` : ''}</div></header>
-      <div class="pr-stamps">${KINDS.map((k, i) => `<figure data-k="${k}" class="${had[k] ? 'had' : got[k] ? 'new' : 'miss'}"><div class="slot">${had[k] || got[k] ? stamp(k, step) + (got[k] && !had[k] ? `<b class="drops">${tiny(rng(i * 7 + 3))}</b>` : '') : `<span class="ghost">${k[0].toUpperCase() + k.slice(1)}</span>`}</div><figcaption>${units(step.goals[k])}</figcaption></figure>`).join('')}</div>
+      <div class="pr-stamps">${KINDS.map((k, i) => `<figure data-k="${k}" class="${had[k] ? 'had' : got[k] ? 'new' : 'miss'}"><div class="slot">${had[k] || got[k] ? stamp(k, step) + (got[k] && !had[k] ? `<b class="drops">${tiny(rng(i * 7 + 3))}</b>` : '') : `<span class="ghost">${tongue(k[0].toUpperCase() + k.slice(1))}</span>`}</div><figcaption>${units(step.goals[k])}</figcaption></figure>`).join('')}</div>
       <p class="pr-take">“${step.take}”</p>`;
-    const main = next ? { label: turn ? `Chapter ${ch.n}: ${ch.title}` : `Next: ${next.title}`, fn: turn ? onMap || onNext : onNext, arrow: 1 } : { label: 'See the whole journey', fn: onMap, arrow: 1 };
-    const card = this.show('pr-result', body, [main, onAgain && { label: again, fn: onAgain }, onWorkshop && { label: 'Build another', fn: onWorkshop }, { label: 'Map', fn: onMap }], onMap, `${word} ${step.title}`);
+    const main = next ? { label: turn ? w(`Capítulo ${ch.n}: ${ch.es}`, `Chapter ${ch.n}: ${ch.title}`) : w('Siguiente', `Next: ${next.title}`), fn: turn ? onMap || onNext : onNext, arrow: 1 } : { label: 'See the whole journey', fn: onMap, arrow: 1 };
+    const card = this.show('pr-result', body, [main, onAgain && { label: again === 'Fly again' ? w('Otra vez', again) : again, fn: onAgain }, onWorkshop && { label: 'Build another', fn: onWorkshop }, { label: w('Mapa', 'Map'), fn: onMap }], onMap, `${word} ${step.title}`);
     if (last) card.classList.add('last');   // room for the big sticker
-    this.prints(pics);
+    this.prints(pics, step.own);
     // The stamps come down one by one. Owned ones are there from the start.
     const quiet = calm(); let t = quiet ? 60 : 520;
     fresh.forEach((k, i) => { const f = card.querySelector(`figure[data-k=${k}]`); this.after(t, () => {
@@ -75,23 +78,24 @@ export class Cards {
 
   // ---------- The end of a free flight ----------
   // No stamps here: the numbers of this flight, and how they stand beside your records. stats: [{ label, text, best, beaten }]
-  free({ title, word = 'What a flight!', line = '', art = 'm8', stats = [], pics = [], onAgain, onWorkshop, onMap }) {
-    const body = `<header><img class="pr-ship" src="${ART}${art}.webp" alt="" draggable="false"><div><h1>${word}</h1><h2>Free flight · ${title}</h2>${line ? `<p class="pr-line">${line}</p>` : ''}</div></header>
-      <ul class="pr-log">${stats.map((s, i) => `<li class="${s.beaten ? 'new' : ''}" style="--i:${i};--a:${[-0.8, 0.6, -0.4, 0.9][i % 4]}deg"><span>${s.label}</span><b>${s.text}</b><small>${s.beaten ? `before: ${s.best}` : s.best ? `your record: ${s.best}` : '&nbsp;'}</small>${s.beaten ? '<em>Record!</em>' : ''}</li>`).join('')}</ul>`;
-    const card = this.show('pr-free', body, [{ label: 'Fly again', fn: onAgain }, onWorkshop && { label: 'Build another', fn: onWorkshop }, { label: 'Map', fn: onMap }], onMap, `${word} ${title}`); this.prints(pics);
+  free({ title, own = false, word = speak(own)('¡Qué vuelo!', 'What a flight!'), line = '', art = 'm8', stats = [], pics = [], onAgain, onWorkshop, onMap }) {
+    const w = speak(own);
+    const body = `<header><img class="pr-ship" src="${ART}${art}.webp" alt="" draggable="false"><div><h1>${word}</h1><h2>${w('Vuelo libre', 'Free flight')} · ${title}</h2>${line ? `<p class="pr-line">${line}</p>` : ''}</div></header>
+      <ul class="pr-log">${stats.map((s, i) => `<li class="${s.beaten ? 'new' : ''}" style="--i:${i};--a:${[-0.8, 0.6, -0.4, 0.9][i % 4]}deg"><span>${s.label}</span><b>${s.text}</b><small>${s.beaten ? `${w('antes', 'before')}: ${s.best}` : s.best ? `${w('tu récord', 'your record')}: ${s.best}` : '&nbsp;'}</small>${s.beaten ? `<em>${w('¡Récord!', 'Record!')}</em>` : ''}</li>`).join('')}</ul>`;
+    const card = this.show('pr-free', body, [{ label: w('Otra vez', 'Fly again'), fn: onAgain }, onWorkshop && { label: 'Build another', fn: onWorkshop }, { label: w('Mapa', 'Map'), fn: onMap }], onMap, `${word} ${title}`); this.prints(pics);
     const hit = stats.filter(s => s.beaten).length; if (hit) this.after(calm() ? 60 : 640, () => { card.classList.add('down'); ring(this.sound, 'stamp', 0.85, 1.06); this.stops.push(confetti(this.root, { n: 40 + hit * 20 })); }); return card;
   }
 
   // Photographs from the flight lie on both sides of the card, where there is room for them.
-  prints(pics) {
-    if (!pics.length) return; const box = el(`<div class="pr-pics ${pics.length === 1 ? 'one' : ''}" aria-hidden="true"></div>`); pics.slice(0, 4).forEach((p, i) => { const f = el(`<figure style="--i:${i >> 1};--a:${[-7, 5, 4, -5][i]}deg" class="${i % 2 || pics.length === 1 ? 'right' : 'left'}"><figcaption>${p.name}</figcaption></figure>`), c = document.createElement('canvas'); c.width = p.canvas.width; c.height = p.canvas.height; c.getContext('2d').drawImage(p.canvas, 0, 0); f.prepend(c); box.append(f); }); this.root.prepend(box);
+  prints(pics, own = false) {
+    if (!pics.length) return; const box = el(`<div class="pr-pics ${pics.length === 1 ? 'one' : ''}" aria-hidden="true"></div>`); pics.slice(0, 4).forEach((p, i) => { const f = el(`<figure style="--i:${i >> 1};--a:${[-7, 5, 4, -5][i]}deg" class="${i % 2 || pics.length === 1 ? 'right' : 'left'}"><figcaption>${LANG.now === 'es' && p.es || p.name}</figcaption></figure>`), c = document.createElement('canvas'); c.width = p.canvas.width; c.height = p.canvas.height; c.getContext('2d').drawImage(p.canvas, 0, 0); f.prepend(c); box.append(f); }); this.root.prepend(box);
   }
 
   // ---------- A flight that went wrong ----------
-  fail({ step, title, stamp: word = 'CRUMPLED', why = '', onRetry = null, onRestart, onMap, onWorkshop, label }) {
-    const n = word.length, body = `<p class="pr-kick">${step ? nameOf(step) + ' · ' : ''}${title || step?.title || ''}</p><div class="pr-bad"><b style="--n:${Math.max(7, n)};--r:${n > 11 ? -3.5 : -7}deg">${word}</b></div><p class="pr-why">${why}</p>`;
-    const main = onRetry ? { label: label || 'Back to the checkpoint', fn: onRetry } : { label: label || 'Try again', fn: onRestart };
-    const card = this.show('pr-fail', body, [main, onRetry && onRestart && { label: 'Start over', fn: onRestart }, onWorkshop && { label: 'Build another', fn: onWorkshop }, { label: 'Map', fn: onMap }], onMap, `${word}. ${why}`);
+  fail({ step, title, stamp: word = 'CRUMPLED', why = '', who = null, onRetry = null, onRestart, onMap, onWorkshop, label, own = false }) {
+    word = tongue(word); const w = speak(own), n = word.length, body = `<p class="pr-kick">${step ? nameOf(step) + ' · ' : ''}${title || step?.title || ''}</p><div class="pr-bad"><b style="--n:${Math.max(7, n)};--r:${n > 11 ? -3.5 : -7}deg">${word}</b></div><p class="pr-why ${who ? 'said' : ''}">${who ? face(who) : ''}<span>${why}</span></p>`;
+    const main = onRetry ? { label: label || w('Seguir desde ahí', 'Back to the checkpoint'), fn: onRetry } : { label: label || w('Otra vez', 'Try again'), fn: onRestart };
+    const card = this.show('pr-fail', body, [main, onRetry && onRestart && { label: w('Empezar de nuevo', 'Start over'), fn: onRestart }, onWorkshop && { label: 'Build another', fn: onWorkshop }, { label: w('Mapa', 'Map'), fn: onMap }], onMap, `${word}. ${why}`);
     card.style.setProperty('--crumple', crumpled());
     this.after(calm() ? 40 : 330, () => { card.classList.add('down'); ring(this.sound, 'stamp', 0.95, 0.78); if (!calm()) card.animate([{ translate: '0 0', rotate: '0deg' }, { translate: '4px 8px', rotate: '.7deg' }, { translate: '-2px -2px', rotate: '-.3deg' }, { translate: '0 0', rotate: '0deg' }], { duration: 260, delay: 80 }); });
     return card;
@@ -108,7 +112,7 @@ export class Cards {
   // buttons: [{ label, fn, arrow }], the first is the main one. soft: a cross in the corner, and a tap beside the card closes it too.
   show(cls, body, buttons, onEsc, label, soft = false) {
     this.close(); ink(); const list = buttons.filter(b => b && b.fn), root = this.root = el(`<section class="pr pr-over" role="dialog" aria-modal="true"><div class="pr-card ${cls}"><i class="pr-tape"></i>${soft ? CROSS : ''}${body}<nav>${list.map((b, i) => `<button class="${i ? 'pr-alt' : 'pr-go'}">${b.label}${b.arrow ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>' : ''}</button>`).join('')}</nav></div></section>`, document.body);
-    root.setAttribute('aria-label', label); this.t0 = performance.now(); this.esc = onEsc; this.buttons = [...root.querySelectorAll('nav button')];
+    root.setAttribute('aria-label', tongue(label)); this.t0 = performance.now(); this.esc = onEsc; this.buttons = [...root.querySelectorAll('nav button')];
     this.buttons.forEach((b, i) => { b.onclick = () => { if (this.root !== root) return; this.close(); list[i].fn(); }; });
     if (soft) { const out = () => { const f = this.esc; this.close(); f?.(); }, x = root.querySelector('.pr-x'); x.onclick = out; this.buttons.push(x); root.onclick = e => { if (e.target === root && performance.now() - this.t0 > 350) out(); }; }
     addEventListener('keydown', this.key, true); this.buttons[0]?.focus({ preventScroll: true }); ring(this.sound, 'paper', 0.5); return root.firstElementChild;

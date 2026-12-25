@@ -6,6 +6,7 @@ import { KINDS, ART, calm, el, ink, sticker, marks } from './stickers.js';
 import { plan, along, Poster, RULER, SIZE } from './poster.js';
 import { Cards, ring } from './cards.js';
 import { Passport, newsOf } from './passport.js';
+import { LANG, onLang, setLang, t as tongue } from '../story/lang.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = t => t * t * t * (t * (6 * t - 15) + 10), at = id => STEPS.findIndex(s => s.id === id);
 const svg = (d, w = 2.4) => `<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${d}</g></svg>`;
@@ -20,11 +21,12 @@ const FREE = [['racer', 'racer', 'Racer', 100], ['jet', 'jet', 'Jet', 100], ['ro
 const time = s => s >= 60 ? `${Math.floor(s / 60)} min ${Math.round(s % 60)} s` : `${Math.round(s * 10) / 10} s`, m = v => Math.round(v).toLocaleString('en-US') + ' m';
 const BEST = { paper: v => `${Math.round(v)}% of the paper on the pitch`, time: v => `fastest ${time(v)}`, height: v => `highest ${m(v)}`, top: v => `highest ${m(v)}`, land: v => `landed ${m(v)} from the pad`, dist: v => `landed ${m(v)} from the mark`, fuel: v => `${Math.round(v)}% fuel left`, xenon: v => `${Math.round(v)}% xenon left`, hull: v => `hull at ${Math.round(v)}%`, landing: v => `touchdown at ${(+v).toFixed(1)} m/s`, vs: v => `touchdown at ${(+v).toFixed(1)} m/s`, speed: v => `top speed ${Math.round(v)} km/h`, laps: v => `${Math.round(v * 10) / 10} laps` };
 
+const TOOLS = [['free', 'Free flight'], ['how', 'How to fly'], ['film', 'Opening film'], ['last', 'The last evening'], ['earth', 'Explore the Earth']];
 export class Journey {
   constructor({ progress, sound, onGo, onOpening, onExplore, onFree, howto }) {
     Object.assign(this, { progress, sound, onGo, onOpening, onExplore, onFree, howto }); this.isOpen = false; this.cards = new Cards({ sound }); this.cam = 0; this.to = 0; this.rate = 10; this.t = 0; this.ft = 16.7;
     this.passport = new Passport({ progress, sound, onChange: what => this.changed(what), onClose: () => this.root?.querySelector('.jy-pass').focus({ preventScroll: true }) });
-    this.onSize = () => this.isOpen && this.layout(); this.key = e => this.onKey(e); this.loop = now => this.frame(now);
+    onLang(() => this.root && this.reword()); this.onSize = () => this.isOpen && this.layout(); this.key = e => this.onKey(e); this.loop = now => this.frame(now);
   }
 
   // focus: the step to look at (the one just played) · chapter: show this chapter's card
@@ -47,10 +49,11 @@ export class Journey {
   // ---------- Building the page ----------
   make() {
     this.run = 0; const root = this.root = el(`<section class="pr jy" hidden aria-label="Journey map"><canvas class="jy-gl" aria-hidden="true"></canvas><div class="jy-world"></div>
-      <div class="jy-tools"><button data-t="free" hidden>${ICON.free}<span>Free flight</span></button><button data-t="how">${ICON.how}<span>How to fly</span></button><button data-t="film">${ICON.film}<span>Opening film</span></button><button data-t="earth">${ICON.earth}<span>Explore the Earth</span></button></div>
-      <button class="jy-pass">${BOOK}<span><b></b>stamps</span></button><button class="jy-next pr-go" hidden>${ICON.up}<span></span></button></section>`, document.body);
+      <div class="jy-tools"><button data-t="lang"></button><button data-t="free" hidden>${ICON.free}<span></span></button><button data-t="how">${ICON.how}<span></span></button><button data-t="film">${ICON.film}<span></span></button><button data-t="last" hidden>${ICON.film}<span></span></button><button data-t="earth">${ICON.earth}<span></span></button></div>
+      <button class="jy-pass">${BOOK}<span></span></button><button class="jy-next pr-go" hidden>${ICON.up}<span></span></button></section>`, document.body);
     this.world = root.querySelector('.jy-world'); this.poster = new Poster(root.querySelector('canvas')); const q = s => root.querySelector(s);
-    q('[data-t=how]').onclick = () => this.how(); q('[data-t=film]').onclick = () => this.onOpening?.(); q('[data-t=earth]').onclick = () => this.onExplore?.(); q('[data-t=free]').onclick = () => this.glide(this.L.shelf.y, 1.6);
+    q('[data-t=lang]').onclick = () => setLang(LANG.now === 'es' ? 'en' : 'es'); this.reword();
+    q('[data-t=how]').onclick = () => this.how(); q('[data-t=film]').onclick = () => this.onOpening?.(); q('[data-t=last]').onclick = () => this.onEvening?.(); q('[data-t=earth]').onclick = () => this.onExplore?.(); q('[data-t=free]').onclick = () => this.glide(this.L.shelf.y, 1.6);
     q('.jy-pass').onclick = () => this.passport.open(); q('.jy-next').onclick = () => { this.settle(); this.glide(this.L.at[this.now][1] + 20, 0.9, () => this.stop(this.now)?.focus({ preventScroll: true })); };
     root.addEventListener('scroll', () => { root.scrollTop = root.scrollLeft = 0; });
     root.addEventListener('wheel', e => { e.preventDefault(); const k = e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? innerHeight : 1; this.grab(); this.to = this.fit(this.to - clamp(e.deltaY * k, -420, 420) * 1.05 / this.L.u); this.rate = 11; }, { passive: false });
@@ -61,14 +64,19 @@ export class Journey {
     root.addEventListener('click', e => { if (performance.now() - (this.noClick || -1e9) < 60) { e.stopPropagation(); e.preventDefault(); } }, true);
     root.addEventListener('focusin', e => { const b = e.target.closest('.jy-world [data-y]'); if (b && b.matches(':focus-visible')) { const y = +b.dataset.y, v = this.L.H / this.L.u / 2 - 120; if (Math.abs(y - this.cam) > v) { this.grab(); this.rate = 7; this.to = this.fit(y); } } });
   }
+  // The words that stand on the page for good, in the language of now. The language button shows the one that can be changed to.
+  reword() {
+    const q = s => this.root.querySelector(s), k = LANG.now === 'es' ? 'en' : 'es', b = q('[data-t=lang]'); for (const [t, w] of TOOLS) q(`[data-t=${t}] span`).textContent = tongue(w); q('.jy-pass span').innerHTML = `<b></b>${tongue('stamps')}`; b.lang = k; b.title = LANG.all[k]; b.innerHTML = `<b>${k.toUpperCase()}</b><span>${LANG.all[k]}</span>`; this.root.setAttribute('aria-label', tongue('Journey map'));
+    if (this.isOpen) { this.cards.close(); this.passport.close(true); this.layout(); this.refresh(); }
+  }
   layout() {
     const W = innerWidth, H = innerHeight, L = this.L = plan(W, H), u = L.u; if (this.poster.ok) this.poster.build(L); const px = (x, y) => `left:${(W / 2 + x * u).toFixed(1)}px;top:${((L.TOP - y) * u).toFixed(1)}px`; this.px = px;
     this.root.style.setProperty('--u', u); this.root.style.setProperty('--d', SIZE * u + 'px'); this.world.style.height = L.TOP * u + 'px'; this.root.classList.toggle('narrow', !L.wide); this.root.classList.toggle('plainbg', !this.poster.ok);
-    this.world.innerHTML = `${this.ruler()}${L.marks.map(k => `<div class="jy-mark" style="left:${(RULER * u - 5).toFixed(1)}px;top:${((L.TOP - k.y) * u).toFixed(1)}px"><b>${k.b}</b><span>${k.t}</span></div>`).join('')}<div class="jy-dim" style="${px(L.dim.x, L.dim.y)}"><b>1,500 m</b><span>up</span></div>
+    this.world.innerHTML = tongue(`${this.ruler()}${L.marks.map(k => `<div class="jy-mark" style="left:${(RULER * u - 5).toFixed(1)}px;top:${((L.TOP - k.y) * u).toFixed(1)}px"><b>${k.b}</b><span>${k.t}</span></div>`).join('')}<div class="jy-dim" style="${px(L.dim.x, L.dim.y)}"><b>2,500 m</b><span>up</span></div>
       <div class="jy-title" style="${px(L.cx, L.titleY)}"><b>Paper Rocket</b><span>From a field near Buenos Aires to asteroid Pebble</span></div>
       ${L.tapes.map(t => { const c = CHAPTERS[t.n - 1]; return `<button class="jy-tape c${t.n}" data-ch="${t.n}" data-y="${t.y}" style="${px(t.x, t.y)};--r:${t.rot}deg"><b>Chapter ${t.n}: ${c.title}</b><span>${c.place}</span></button>`; }).join('')}
       ${[...STEPS, ...EXTRAS].map(s => `<button class="jy-stop ${s.kind === 'lab' ? 'lab-s' : s.extra ? 'extra' : ''}" data-id="${s.id}" data-y="${L.at[s.id][1]}" style="${px(...L.at[s.id])}"></button>`).join('')}
-      <div class="jy-shelf" style="${px(L.shelf.x, L.shelf.y)}"><h3></h3><div>${FREE.map(([k, , name]) => `<button data-free="${k}" data-y="${L.shelf.y}" aria-label="${name}"></button>`).join('')}</div></div><div class="jy-me"><img alt="" draggable="false">${'<svg viewBox="0 0 40 70" class="fire" aria-hidden="true"><path d="M8 0C2 24 12 44 20 68C28 44 38 24 32 0z" fill="#f08a2c"/><path d="M13 0C9 18 16 30 20 46C24 30 31 18 27 0z" fill="#ffd95a"/></svg>'}</div>`;
+      <div class="jy-shelf" style="${px(L.shelf.x, L.shelf.y)}"><h3></h3><div>${FREE.map(([k, , name]) => `<button data-free="${k}" data-y="${L.shelf.y}" aria-label="${name}"></button>`).join('')}</div></div><div class="jy-me"><img alt="" draggable="false">${'<svg viewBox="0 0 40 70" class="fire" aria-hidden="true"><path d="M8 0C2 24 12 44 20 68C28 44 38 24 32 0z" fill="#f08a2c"/><path d="M13 0C9 18 16 30 20 46C24 30 31 18 27 0z" fill="#ffd95a"/></svg>'}</div>`);
     this.me = this.world.querySelector('.jy-me'); this.world.querySelectorAll('.jy-stop').forEach(b => { b.onclick = () => { this.settle(); this.card(b.dataset.id); }; }); this.world.querySelectorAll('.jy-tape').forEach(b => { b.onclick = () => { if (!b.classList.contains('shut')) this.chapter(+b.dataset.ch, true); }; });
     this.world.querySelectorAll('[data-free]').forEach(b => { b.onclick = () => { if (this.canFree) this.onFree?.(b.dataset.free); else { ring(this.sound, 'miss', 0.35); this.shake(b); } }; });
     if (this.parked) { this.refresh(); this.moving ? this.settle() : this.park(this.parked); } this.cam = this.to = this.fit(this.cam);
@@ -77,10 +85,10 @@ export class Journey {
   ruler() {
     const { u, TOP, yD, heights: h, M } = this.L, w = RULER, out = [], num = (y, t, big) => `<text x="${w - 11}" y="${y}" class="${big ? 'big' : ''}">${t}</text>`;
     const piece = (y0, y1, cls, body) => { const H = y1 - y0; out.push(`<svg class="jy-ruler ${cls}" viewBox="0 0 ${w} ${H}" style="left:0;top:${((TOP - y1) * u).toFixed(1)}px;width:${w * u}px;height:${(H * u).toFixed(1)}px" aria-hidden="true"><rect class="wood" width="${w}" height="${H}"/><path class="edge" d="M${w - 1.5} 0V${H}"/>${body(y => (y1 - y).toFixed(1))}</svg>`); };
-    const metres = (y0, k, top) => f => { let p = '', t = ''; for (let q = 0; q <= top; q += 10) { const y = f(y0 + q * k), l = q % 100 === 0 ? 22 : q % 50 === 0 ? 15 : 8; p += `M${w} ${y}h-${l}`; if (q % 100 === 0) t += num(y - 5, q === 1000 ? '<tspan class="k">1,000</tspan>' : q, 1); } return `<path class="tick" d="${p}"/>${t}<text x="${w - 11}" y="${+f(y0) + 22}" class="unit">metres</text>`; };
-    piece(156, h.seamA - 6, 'day', metres(h.g0, h.kA, 800)); piece(h.sea - 62, h.air + 27, 'day', metres(h.sea, h.kB, 1000));
-    piece(h.air + 36, yD - 14, 'night', f => { let p = '', t = ''; for (const q of [1.5, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 30, 40, 50]) { const y = f(h.hC(q)), big = [2, 3, 5, 10, 20, 50].includes(q); p += `M${w} ${y}h-${big ? 22 : 12}`; if (big) t += num(y - 5, q, 1); } return `<path class="tick" d="${p}"/>${t}<text x="${w - 14}" y="${+f(h.hC(2)) + 22}" class="unit">km</text>`; });
-    piece(yD + 24, h.hD(14.4), 'sun', f => { let p = '', t = ''; for (let q = 1.5; q <= 14; q += 0.5) { const y = f(h.hD(q)), big = q % 2 === 0; p += `M${w} ${y}h-${big ? 22 : q % 1 === 0 ? 14 : 8}`; if (big) t += num(y - 5, q, 1); } return `<path class="tick" d="${p}"/>${t}<text x="${w - 14}" y="${+f(h.hD(2)) + 22}" class="unit">km</text>`; }); return out.join('');
+    const metres = (y0, k, top) => f => { let p = '', t = ''; for (let q = 0; q <= top; q += 20) { const y = f(y0 + q * k), l = q % 200 === 0 ? 22 : q % 100 === 0 ? 15 : 8; p += `M${w} ${y}h-${l}`; if (q % 200 === 0) t += num(y - 5, q > 999 ? `<tspan class="k">${tongue(q.toLocaleString('en-US'))}</tspan>` : q, 1); } return `<path class="tick" d="${p}"/>${t}<text x="${w - 11}" y="${+f(y0) + 22}" class="unit">${tongue('metres')}</text>`; };
+    piece(156, h.seamA - 6, 'day', metres(h.g0, h.kA, 1600)); piece(h.sea - 62, h.air + 27, 'day', metres(h.sea, h.kB, 2000));
+    piece(h.air + 36, yD - 14, 'night', f => { let p = '', t = ''; for (const q of [2.5, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 30, 40, 50]) { const y = f(h.hC(q)), big = [3, 5, 10, 20, 50].includes(q); p += `M${w} ${y}h-${big ? 22 : 12}`; if (big) t += num(y - 5, q, 1); } return `<path class="tick" d="${p}"/>${t}<text x="${w - 14}" y="${+f(h.hC(3)) + 22}" class="unit">km</text>`; });
+    piece(yD + 24, h.hD(18.8), 'sun', f => { let p = '', t = ''; for (let q = 1.5; q <= 18; q += 0.5) { const y = f(h.hD(q)), big = q % 2 === 0; p += `M${w} ${y}h-${big ? 22 : q % 1 === 0 ? 14 : 8}`; if (big) t += num(y - 5, q, 1); } return `<path class="tick" d="${p}"/>${t}<text x="${w - 14}" y="${+f(h.hD(2)) + 22}" class="unit">km</text>`; }); return out.join('');
   }
   stop(id) { return this.world.querySelector(`.jy-stop[data-id="${id}"]`); }
   // Put the right state on every sticker, tape and button.
@@ -88,14 +96,14 @@ export class Journey {
     const P = this.progress, L = this.L; this.root.classList.toggle('dark', false);
     for (const s of [...STEPS, ...EXTRAS]) {
       const b = this.stop(s.id), got = P.stamps(s.id), done = !!got.done, open = P.open(s.id) && s.id !== this.ghost, now = s.id === this.now && !this.ghost && !P.finished; b.classList.toggle('locked', !open); b.classList.toggle('done', done); b.classList.toggle('open', open && !done); b.classList.toggle('now', now); b.classList.toggle('star', L.at[s.id][1] > L.heights.air + 20);
-      b.innerHTML = `<span class="bob">${sticker(s, open ? '' : 'locked')}<b class="num">${s.kind === 'lab' ? 'Garage' : s.extra ? 'Bonus' : s.n}</b>${open ? '' : `<i class="shut">${ICON.lock}</i>`}${done ? marks(got) : ''}${now ? '<em class="play">Play</em>' : ''}</span><span class="tag">${s.title}</span>`;
-      b.setAttribute('aria-label', `${nameOf(s)}: ${s.title}. ${done ? 'Done, ' + KINDS.filter(k => got[k]).length + ' of 3 stamps' : open ? 'Open' : 'Locked. First: ' + this.before(s).title}`); const t = b.querySelector('.tag'), x = L.W / 2 + L.at[s.id][0] * L.u, w = t.offsetWidth / 2, lo = RULER * L.u + 6 + w, hi = L.W - 6 - w; t.style.setProperty('--dx', `${(clamp(x, lo, hi) - x).toFixed(1)}px`);
+      b.innerHTML = tongue(`<span class="bob">${sticker(s, open ? '' : 'locked')}<b class="num">${s.kind === 'lab' ? 'Garage' : s.extra ? 'Bonus' : s.n}</b>${open ? '' : `<i class="shut">${ICON.lock}</i>`}${done ? marks(got) : ''}${now ? '<em class="play">Play</em>' : ''}</span><span class="tag">${s.title}</span>`);
+      b.setAttribute('aria-label', tongue(`${nameOf(s)}: ${s.title}. ${done ? 'Done, ' + KINDS.filter(k => got[k]).length + ' of 3 stamps' : open ? 'Open' : 'Locked. First: ' + this.before(s).title}`)); const t = b.querySelector('.tag'), x = L.W / 2 + L.at[s.id][0] * L.u, w = t.offsetWidth / 2, lo = RULER * L.u + 6 + w, hi = L.W - 6 - w; t.style.setProperty('--dx', `${(clamp(x, lo, hi) - x).toFixed(1)}px`);
     }
-    this.done = P.finished; const top = P.next()?.ch || 6; this.world.querySelectorAll('.jy-tape').forEach(b => b.classList.toggle('shut', !(P.all || P.get('all')) && +b.dataset.ch > top)); this.canFree = P.finished || P.all || !!P.get('all'); this.root.querySelector('[data-t=free]').hidden = !this.canFree;
-    const shelf = this.world.querySelector('.jy-shelf'); shelf.classList.toggle('shut', !this.canFree); shelf.querySelector('h3').textContent = this.canFree ? 'Free flight: take anything out for a spin' : 'Free flight opens when you have met Pebble'; shelf.querySelectorAll('button').forEach((b, i) => { const [, img, name, w] = FREE[i]; b.innerHTML = this.canFree ? `<span><img src="${ART}${img}.webp" alt="" draggable="false" style="width:${w}%"></span>${name}` : `<span><i class="pen" style="width:${w}%;--m:url(${new URL(ART + img + '-p.webp', document.baseURI).href})"><img src="${ART}${img}-p.webp" alt="" draggable="false"></i></span>${name}`; });
-    this.root.querySelector('.jy-pass b').textContent = `${P.count} of ${STEPS.length * 3}`; const news = newsOf(P), pass = this.root.querySelector('.jy-pass'); pass.classList.toggle('new', !!news); pass.dataset.new = news === 'photo' ? 'New photo!' : 'New paint!'; this.root.querySelector('.jy-next span').textContent = `Next: ${stepOf(this.now).title}`;
+    this.done = P.finished; const top = P.next()?.ch || 6; this.world.querySelectorAll('.jy-tape').forEach(b => b.classList.toggle('shut', !(P.all || P.get('all')) && +b.dataset.ch > top)); this.canFree = P.finished || P.all || !!P.get('all'); this.root.querySelector('[data-t=last]').hidden = !(P.done('m13') || P.all || P.get('all')); this.root.querySelector('[data-t=free]').hidden = !this.canFree;
+    const shelf = this.world.querySelector('.jy-shelf'); shelf.classList.toggle('shut', !this.canFree); shelf.querySelector('h3').textContent = tongue(this.canFree ? 'Free flight: take anything out for a spin' : 'Free flight opens when you have met Pebble'); shelf.querySelectorAll('button').forEach((b, i) => { const [, img, name, w] = FREE[i]; b.innerHTML = this.canFree ? `<span><img src="${ART}${img}.webp" alt="" draggable="false" style="width:${w}%"></span>${tongue(name)}` : `<span><i class="pen" style="width:${w}%;--m:url(${new URL(ART + img + '-p.webp', document.baseURI).href})"><img src="${ART}${img}-p.webp" alt="" draggable="false"></i></span>${tongue(name)}`; });
+    this.root.querySelector('.jy-pass b').textContent = tongue(`${P.count} of ${STEPS.length * 3}`); const news = newsOf(P), pass = this.root.querySelector('.jy-pass'); pass.classList.toggle('new', !!news); pass.dataset.new = tongue(news === 'photo' ? 'New photo!' : 'New paint!'); this.root.querySelector('.jy-next span').textContent = tongue(`Next: ${stepOf(this.now).title}`);
   }
-  before(s) { for (let i = 0; i < at(s.id); i++) if (!this.progress.done(STEPS[i].id)) return STEPS[i]; return STEPS[Math.max(0, at(s.id) - 1)]; }
+  before(s) { if (s.after) return stepOf(s.after); for (let i = 0; i < at(s.id); i++) if (!this.progress.done(STEPS[i].id)) return STEPS[i]; return STEPS[Math.max(0, at(s.id) - 1)]; }
   changed(what) { if (!this.isOpen) return; if (what === 'reset') { this.run++; this.parked = null; this.close(); this.open({ focus: 'tunnel', chapter: 1 }); return; } this.refresh(); }
 
   // ---------- Scrolling ----------
@@ -144,8 +152,8 @@ export class Journey {
   chapter(n, again = false) { const c = CHAPTERS[n - 1], s = STEPS.find(x => x.ch === n && !this.progress.done(x.id)); this.progress.seen('ch' + n); this.cards.card({ tape: `Chapter ${n}`, title: c.title, place: c.place, text: c.text, button: again ? 'Back to the map' : 'Let’s go', onGo: () => { if (!again && s && this.progress.open(s.id)) this.glide(this.L.at[s.id][1] + 20, 0.5, () => this.card(s.id)); }, onEsc: () => {} }); }
   // main.js gives one line of text ("Q / E: rudder · G: gear. Let go..."): keys become key caps, the rest short tips.
   how() {
-    const keys = [], tips = []; for (const r of String(this.howto?.() || '').trim().split(/ · |(?<=[.!?])\s+/).filter(Boolean)) { const q = /^([^:.]{1,26}): (.+?)\.?$/.exec(r); if (q) keys.push(q); else tips.push(r); }
-    const caps = k => k.split(' or ').map(g => g.split(' / ').map(x => `<kbd>${x}</kbd>`).join('')).join('<em>or</em>'), what = t => t.replace(/^(.*?) ?\((.+)\)$/, '$1<small>$2</small>');
+    const keys = [], tips = []; for (const r of tongue(String(this.howto?.() || '').trim()).split(/ · |(?<=[.!?])\s+/).filter(Boolean)) { const q = /^([^:.]{1,26}): (.+?)\.?$/.exec(r); if (q) keys.push(q); else tips.push(r); }
+    const caps = k => k.split(/ (?:or|o) /).map(g => g.split(' / ').map(x => `<kbd>${x}</kbd>`).join('')).join(`<em>${tongue('or')}</em>`), what = t => t.replace(/^(.*?) ?\((.+)\)$/, '$1<small>$2</small>');
     this.cards.show('pr-how', `<h1>How to fly</h1>${keys.length ? `<dl class="pr-keys">${keys.map(([, k, t]) => `<div class="${t.length > 22 ? 'long' : ''}"><dt>${caps(k)}</dt><dd>${what(t)}</dd></div>`).join('')}</dl>` : ''}<ul>${tips.map(p => `<li>${p}</li>`).join('')}</ul>`, [{ label: 'Got it', fn: () => {} }], () => {}, 'How to fly', true);
   }
 

@@ -1,8 +1,8 @@
 // Can a tiny push move a ship? First how tiny it is: the ion ship stands on its head on the toy Earth, and its blue wind just carries one sheet of paper; two are
 // too heavy. Then the child puts a flag where the ship will get to, and up it goes: the child holds the button, and lap by lap the path winds outwards in a spiral of light. One lap gains next to nothing.
-// But when the child lets go nothing gets lost either, and so it adds up, until the ship flies on the ring of the tiny moon Pebble, 12 km up.
+// But when the child lets go nothing gets lost either, and so it adds up, until the ship flies on the ring of the tiny moon Pebble, 16 km up.
 // Frame: orbit (km, middle of the Earth). The path lies in the plane y = 0; the sums count in x (right) and y (away from the camera, −z of the page).
-// True: the Earth's pull, the lap times, a push of 0.024 m/s² (the thruster of mission 13) along the way the ship flies: 9 laps, 2.4 toy days of 24 minutes.
+// True: the Earth's pull, the lap times, a push of 0.024 m/s² (the thruster of mission 13) along the way the ship flies: 8 to 10 laps, 2.6 toy days of 24 minutes.
 // With half the push it takes twice as long and gets there just the same. Stretched: a real engine as weak as a sheet of paper needs months for such a way;
 // ship, paper and Pebble are drawn a few hundred times too big; time runs 60 to 200 times faster. Left out: the shade behind the Earth, where the engine
 // sleeps (the flight has it), the last bit of steering onto the ring, and the wait for Pebble: it comes along just when the ship gets there.
@@ -14,8 +14,10 @@ import { Trail, fall, pathOf } from '../lines.js';
 import { Light } from './_light.js';
 import { besideCard, flat, plain, touch } from './_space.js';
 import { G0, R, clamp, smooth } from '../../sim/planet.js';
+import { LOW_ORBIT } from '../../sim/orbit.js';
+import { RING as PEBBLE } from '../../game/legs/spiral.js';
 
-const PI = Math.PI, TAU = PI * 2, RAD = PI / 180, GM = G0 * R * R, RE = R / 1000, R0 = 7.3, RING = 18, BAND = [17.1, 19.3], PUSH = 0.0236, DAY = 1440, DESK = 0.5, STAND = 0.6, HOVER = 1.55, SCALE = [262, 294, 330, 392, 440, 523, 587, 659, 784, 880, 1047, 1175];
+const PI = Math.PI, TAU = PI * 2, RAD = PI / 180, GM = G0 * R * R, RE = R / 1000, R0 = RE + LOW_ORBIT / 1000, RING = PEBBLE / 1000, BAND = [RING - 0.9, RING + 1.3], PUSH = 0.0236, DAY = 1440, DESK = 0.5, STAND = 0.6, HOVER = 1.55, SCALE = [262, 294, 330, 392, 440, 523, 587, 659, 784, 880, 1047, 1175];
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), mix = (a, b, k) => a + (b - a) * k, wrap = a => a - Math.round(a / TAU) * TAU, rnd = Math.random, lapTime = r => TAU * Math.sqrt((r * 1000) ** 3 / GM), far = km => (km < 0.95 ? `${Math.round(km * 100) * 10} m` : `${km.toFixed(1)} km`), many = n => (n === 0.5 ? 'half a sheet' : n === 1 ? '1 sheet' : `${n} sheets`);
 // A sheet of paper with lines on it, and what somebody drew there.
 function writing() {
@@ -25,7 +27,7 @@ function writing() {
 
 export default {
   frame: 'orbit', hour: 13.6, title: 'Can a tiny push move a ship?', limit: [50, 20, 34], models: ['pebble'],
-  view: { at: [0.3, 7.2, 0], w: 5.6, h: 3.1, az: -14, el: 13, fov: 30 },
+  view: { at: [0.3, RE + 1.2, 0], w: 5.6, h: 3.1, az: -14, el: 13, fov: 30 },
   take: 'In space nothing takes a push away again, so even a whisper <b>adds up</b>. All it needs is <b>time</b>.',
   build(L) {
     const tall = () => innerWidth < innerHeight, S = { place: 'desk', o: null, phase: 'wait', n: 1, on: 0, pow: 0, rate: 0, ang: 0, lap: 0, t: 0, top: R0, dir: 1, turn: 0, open: 0.13, hop: 0, coast: 0, band: 0, glow: 0, peb: 0.5, pebTo: 0, laid: 0, told: 0, off: 9, flips: 0, idle: 0, px: 1 }, p1 = V(), p2 = V(), p3 = V(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), M4 = new THREE.Matrix4(), UP = V(0, 1, 0);
@@ -69,7 +71,7 @@ export default {
     }
 
     // ---------- The camera ----------
-    const desk = () => (tall() ? { at: [0.35, 7.4, 0], w: 3.9, h: 4.9, az: -14, el: 14, fov: 30 } : { at: [0.3, 7.2, 0], w: 5.6, h: 3.1, az: -14, el: 13, fov: 30 });
+    const desk = () => (tall() ? { at: [0.35, RE + 1.4, 0], w: 3.9, h: 4.9, az: -14, el: 14, fov: 30 } : { at: [0.3, RE + 1.2, 0], w: 5.6, h: 3.1, az: -14, el: 13, fov: 30 });
     const wide = r => (tall() ? { at: [0, 0, 0.03 * r], w: 2.2 * r + 1.2, h: 2.5 * r + 2, az: -10, el: 62, fov: 34 } : flat() ? { at: [0, 0, 0.05 * r], w: 2.3 * r + 3, h: 1.36 * r + 1.6, az: -10, el: 36, fov: 34 } : { at: [0, -0.02 * r, 0.085 * r], w: 2.3 * r + 3, h: 1.37 * r + 2, az: -10, el: 37, fov: 34 });
     const cam = { ...desk() }; cam.at = [...cam.at];
     const look = real => {
@@ -80,7 +82,7 @@ export default {
 
     L.script([
       { id: 'sheet', say: 'An ion ship, on its head. Its blue wind is only a <b>whisper</b>: lay a sheet of paper on it!', enter: () => { L.show(layB); }, update: () => { if (L.st > 24 + 14 * S.laid) lay(); }, until: () => S.sunk > 2.4, hint: `Press the yellow button${touch ? '' : ' or the space bar'}, or tap the paper.`, after: 8 },
-      { id: 'bet', enter: () => { L.show(layB, false); L.say(''); S.hop = 0.001; L.play('puff', 0.5, 0.8); L.wait(2.5).then(() => { if (L.stepId === 'bet') L.point('One sheet of paper: that is <b>all</b> it can push. How far out will it get? <b>Put your flag there!</b>', [{ id: 'no', label: 'It stays here', at: V(-R0, 0, 0) }, { id: 'bit', label: 'A little higher', at: V(-10.6 * Math.cos(0.5), 0, 10.6 * Math.sin(0.5)) }, { id: 'peb', label: 'All the way to Pebble', at: () => p3.copy(pebble.position).setY(1) }]).then(id => { S.bet = id; }); }); }, until: () => !!S.bet },
+      { id: 'bet', enter: () => { L.show(layB, false); L.say(''); S.hop = 0.001; L.play('puff', 0.5, 0.8); L.wait(2.5).then(() => { if (L.stepId === 'bet') L.point('One sheet of paper: that is <b>all</b> it can push. How far out will it get? <b>Put your flag there!</b>', [{ id: 'no', label: 'It stays here', at: V(-R0, 0, 0) }, { id: 'bit', label: 'A little higher', at: V(-(R0 + 4.2) * Math.cos(0.5), 0, (R0 + 4.2) * Math.sin(0.5)) }, { id: 'peb', label: 'All the way to Pebble', at: () => p3.copy(pebble.position).setY(1) }]).then(id => { S.bet = id; }); }); }, until: () => !!S.bet },
       { id: 'first', say: '<b>Hold</b> the blue button, and it whispers: one sheet of paper, no more.', enter: () => { S.can = true; L.show(pushB); }, until: () => S.gain > 0 && S.since > 2.6, hint: `Hold the blue button${touch ? '' : ' or the space bar'}, and don’t let go.`, after: 7 },
       { id: 'rest', say: 'Now <b>let go</b>. Do you sink back?', until: () => S.kept > 3.4, hint: 'Take your finger off the button.', after: 4 },
       { id: 'out', enter: () => { S.cut = false; }, say: 'So push on, lap after lap! <b>Let go in the green ring</b>, where Pebble flies.', until: () => S.phase === 'there', hint: `Hold the button until you reach the <b>green ring</b>.`, after: 12 },
@@ -105,18 +107,18 @@ export default {
         }
         // ----- The flight -----
         const may = S.can && flying && (S.phase === 'wait' || S.phase === 'fly' || (S.free && S.phase === 'there')); if (may && !pushB.down && (L.stepId === 'first' || L.stepId === 'out') && S.off > 3) S.idle += real; if (pushB.down) { S.idle = 0; S.auto = false; } else if (S.dir > 0) S.cut = false; if (S.idle > 15 && !S.auto && !S.free) { S.auto = true; say('Watch: the computer does it for you.'); } if (L.stepId === 'rest') { S.auto = false; if (L.st > 7) S.cut = true; }
-        const r0 = Math.hypot(o.x, o.y), want = may && (S.dir < 0 || (pushB.down && !S.cut) || (S.auto && r0 < 17.7)), turned = Math.abs(S.turn - (S.dir < 0 ? 1 : 0)) < 0.12, on = want && turned;
+        const r0 = Math.hypot(o.x, o.y), want = may && (S.dir < 0 || (pushB.down && !S.cut) || (S.auto && r0 < RING - 0.3)), turned = Math.abs(S.turn - (S.dir < 0 ? 1 : 0)) < 0.12, on = want && turned;
         if (want && S.phase !== 'fly') { if (S.phase === 'there') { const v = Math.sqrt(GM / (S.r * 1000)); Object.assign(o, { x: Math.cos(S.a) * S.r, y: Math.sin(S.a) * S.r, vx: -Math.sin(S.a) * v, vy: Math.cos(S.a) * v }); S.dir = 1; S.coast = 9; } S.phase = 'fly'; S.told = 0; S.th = Math.atan2(o.y, o.x); } if (on && !S.on) meet(); if (on) { S.off = 0; S.on = 1; } else { S.off += real; if (S.on) { S.on = 0; S.coast = 0; } }
-        const slow = 1 + 0.75 * smooth(15.4, 17, r0), LT = mix(S.lap < 1 && !S.free ? 3 : 2.2, 2.7, smooth(R0, RING, r0)) * slow * (S.free ? clamp(Math.sqrt(S.n), 0.72, 1.3) : 1), rate = S.phase === 'fly' ? lapTime(r0) / (on ? LT : LT * 1.35) : S.phase === 'there' ? lapTime(RING) / 24 : 0; S.rate += (rate - S.rate) * (1 - Math.exp(-real * 5));
+        const slow = 1 + 0.75 * smooth(RING - 2.6, RING - 1, r0), LT = mix(S.lap < 1 && !S.free ? 3 : 2.2, 2.7, smooth(R0, RING, r0)) * slow * (S.free ? clamp(Math.sqrt(S.n), 0.72, 1.3) : 1), rate = S.phase === 'fly' ? lapTime(r0) / (on ? LT : LT * 1.35) : S.phase === 'there' ? lapTime(RING) / 24 : 0; S.rate += (rate - S.rate) * (1 - Math.exp(-real * 5));
         if (S.phase === 'fly') { const T = dt * S.rate, n = Math.max(1, Math.ceil(T / 1.5)), h = T / n; for (let i = 0; i < n; i++) { const v = Math.hypot(o.vx, o.vy), a = on ? S.dir * PUSH * S.n / v : 0; fall(o, GM, h, a * o.vx, a * o.vy); const r = Math.hypot(o.x, o.y); if (!on) { const w = (o.x * o.vx + o.y * o.vy) / r, d = w * (1 - Math.exp(-h * 0.02)); o.vx -= o.x / r * d; o.vy -= o.y / r * d; } } S.t += T; }   /* engine off: the computer irons out the little oval that is left */
         if (S.phase === 'there') { S.told += real; const wp = TAU / lapTime(RING); S.a += wp * S.rate * dt; if (S.near) S.a += wrap(S.peb - 0.125 - S.a) * (1 - Math.exp(-real * 1.6)); S.r += (RING - S.r) * (1 - Math.exp(-real * 1.6)); const v = Math.sqrt(GM / (S.r * 1000)); Object.assign(o, { x: Math.cos(S.a) * S.r, y: Math.sin(S.a) * S.r, vx: -Math.sin(S.a) * v, vy: Math.cos(S.a) * v }); }
         const r = Math.hypot(o.x, o.y), th = Math.atan2(o.y, o.x), k = clamp((r - R0) / (RING - R0), 0, 1.1); if (S.phase === 'fly') { const d = wrap(th - S.th), l0 = Math.floor(S.lap); S.th = th; S.ang += d; S.lap = S.ang / TAU; if (!S.on) S.coast += d / TAU; if (Math.floor(S.lap) > l0) round(r); } if (S.since) S.since += real; S.top = Math.max(S.phase === 'wait' ? R0 : S.top, r);
         // Too far out: it turns round and pushes back
-        if (S.phase === 'fly' && r > BAND[1] && S.dir > 0) { S.dir = -1; S.flips++; L.play('servo', 0.4, 1.3); say('A bit too far! The ship turns round and whispers <b>back</b>.'); if (S.flips > 1) S.cut = true; } if (S.dir < 0 && r < 18.7) S.dir = 1; S.turn += clamp((S.dir < 0 ? 1 : 0) - S.turn, -real * 1.6, real * 1.6);
+        if (S.phase === 'fly' && r > BAND[1] && S.dir > 0) { S.dir = -1; S.flips++; L.play('servo', 0.4, 1.3); say('A bit too far! The ship turns round and whispers <b>back</b>.'); if (S.flips > 1) S.cut = true; } if (S.dir < 0 && r < RING + 0.7) S.dir = 1; S.turn += clamp((S.dir < 0 ? 1 : 0) - S.turn, -real * 1.6, real * 1.6);
         if (S.phase === 'fly' && S.off > 0.28 && r > BAND[0] && r < BAND[1] && (L.stepId === 'out' || S.free)) there();
         // Words on the way
         if (L.stepId === 'rest') { if (S.off > 0.25 && !S.kept) { S.kept = 0.01; L.hinted = true; L.say('No! Out here <b>nothing brakes you</b>. What you have, you keep.'); L.play('checkpoint', 0.35); } if (S.kept) S.kept += real; }
-        if (L.stepId === 'out' && S.phase === 'fly') { if (on) { L.hinted = true; S.pushed = true; } const w = r > 15 ? 3 : r > 9.7 ? 2 : 1; if (w > (S.word || 1) && S.flips === 0) { S.word = w; L.say(w === 2 ? 'Look, the laps <b>open up</b>! Far out the Earth pulls less.' : 'Nearly there… <b>let go</b> in the green ring!'); } if (S.pushed && S.off > 1.2 && S.off < 9 && !S.early && r < BAND[0]) { S.early = true; L.say('You stay where you are. Pebble flies <b>further out</b>!'); } if (on) S.early = false; }
+        if (L.stepId === 'out' && S.phase === 'fly') { if (on) { L.hinted = true; S.pushed = true; } const w = r > RING - 3.6 ? 3 : r > R0 + 3 ? 2 : 1; if (w > (S.word || 1) && S.flips === 0) { S.word = w; L.say(w === 2 ? 'Look, the laps <b>open up</b>! Far out the Earth pulls less.' : 'Nearly there… <b>let go</b> in the green ring!'); } if (S.pushed && S.off > 1.2 && S.off < 9 && !S.early && r < BAND[0]) { S.early = true; L.say('You stay where you are. Pebble flies <b>further out</b>!'); } if (on) S.early = false; }
 
         // ----- What one sees -----
         S.pow += ((S.place === 'desk' ? (S.wake && !S.hop ? 1 : 0) : on ? 1 : 0) - S.pow) * (1 - Math.exp(-real * 9)); ship.fire(S.pow < 0.02 ? 0 : S.pow, 0, t); for (const f of ship.items[0].flames) f.group.scale.y = S.place === 'desk' && sheets[0].k ? clamp((sheets[0].y - TOP) / 3.4, 0.02, 1) : 1; L.loop('ion', 0.55 * S.pow, S.place === 'desk' ? 1 : 0.9 + 0.35 * k, 0.12);

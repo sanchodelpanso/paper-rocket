@@ -21,6 +21,12 @@ const EAST = [   // the same for Asia, the first that fits wins
   [7, 0.7, 21.9, 31.8, 103.6, 121.6], [7, 0.75, 31, 41, 129.8, 141.6], [7, 0.7, 34.4, 38.2, 126, 128.4], [7, 0.85, 8.6, 21.7, 104, 108.8], [7, 0.8, 10.6, 18.4, 99.2, 105.6], [7, 0.75, 15.8, 22.8, 94, 97], [7, 0.75, 21.6, 27.8, 86, 95.8], [7, 0.35, 24.4, 27.4, 80, 86],   // rice
   [7, 0.6, 9.8, 17.6, 78.4, 82.4], [7, 0.8, -8.9, -5.8, 105.6, 115.9], [7, 0.8, 14.4, 18.6, 120, 122], [7, 0.75, 22.4, 25.1, 119.9, 121.2], [7, 0.6, 6.4, 9.2, 79.6, 81.8], [7, 0.6, 2.4, 4.6, 97.8, 99.8], [7, 0.3, 43, 47.6, 124, 133],
 ];
+const SOUTH = [   // and for Africa
+  [3, 0.65, -34.2, -32.7, 18.4, 20.2], [6, 0.5, -34.7, -33.8, 20.2, 21.6], [4, 0.65, 34, 37.2, 8.8, 11.3], [4, 0.45, 31.2, 34.6, -8.8, -4.4], [4, 0.4, 35.4, 36.9, 2.6, 6.4],                                    // vines and rapeseed at the Cape, olives in Tunisia, Morocco and Kabylia
+  [9, 0.72, -0.9, 0.4, 34.7, 35.9], [9, 0.6, -1.2, 0, 36.6, 37.7], [9, 0.72, -16.5, -15.6, 34.8, 36], [9, 0.36, -3, -1.3, 29, 30.7], [5, 0.34, -29, -25.8, 25, 29], [5, 0.3, -7.4, -4, 33.8, 36.6],            // tea in Kenya, Malawi and Rwanda, sunflowers on the Highveld and in Tanzania
+  [7, 0.6, -21.6, -17.6, 46, 48.4], [7, 0.45, 13.4, 16, -6, -3.4], [7, 0.4, 15.9, 16.8, -16.6, -14.4], [7, 0.32, 30.7, 31.6, 30, 32.2], [7, 0.4, 7.2, 10.4, -13.6, -10.6],                                       // rice: Madagascar, Mali, Senegal, the Nile's delta, Guinea
+  [8, 0.3, 17, 30.4, 30.2, 33.6], [8, 0.36, 4.4, 7.2, -8, 9.4], [8, 0.4, -4, -0.8, 39, 41], [5, 0.3, 11.2, 13.4, 36.6, 40],                                                                                       // date palms on the Nile, oil palms on the coast of Guinea, coconuts by Mombasa, yellow niger seed in Ethiopia
+];
 const f1 = v => (Number.isInteger(v) ? v + '.0' : String(v));
 const lin = hex => { const c = new THREE.Color(hex); return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`; };
 export const CROP_GLSL = /* glsl */`
@@ -28,9 +34,18 @@ export const CROP_GLSL = /* glsl */`
   const vec2 CROP_IS[${BOXES.length}] = vec2[${BOXES.length}](${BOXES.map(b => `vec2(${f1(b[0])}, ${f1(b[1])})`).join(', ')});
   const vec4 EAST_BOX[${EAST.length}] = vec4[${EAST.length}](${EAST.map(b => `vec4(${b.slice(2).map(f1).join(', ')})`).join(', ')});
   const vec2 EAST_IS[${EAST.length}] = vec2[${EAST.length}](${EAST.map(b => `vec2(${f1(b[0])}, ${f1(b[1])})`).join(', ')});
+  const vec4 SOUTH_BOX[${SOUTH.length}] = vec4[${SOUTH.length}](${SOUTH.map(b => `vec4(${b.slice(2).map(f1).join(', ')})`).join(', ')});
+  const vec2 SOUTH_IS[${SOUTH.length}] = vec2[${SOUTH.length}](${SOUTH.map(b => `vec2(${f1(b[0])}, ${f1(b[1])})`).join(', ')});
   float cropHash(float x) { return fract(sin(x * 127.1 + 11.7) * 43758.5453); }
   float fieldCrop(vec3 g, float r) {
     float la = asin(clamp(g.z, -1.0, 1.0)) * 57.29578, lo = atan(g.y, g.x) * 57.29578;
+    if (lo > -18.0 && la < 37.4 && (la < 12.0 ? lo < 52.0 : lo < 34.0 || (la < 16.0 && lo < 41.0)) && !(la > 36.0 && (lo < -1.0 || lo > 11.5))) {   // Africa
+      for (int i = 0; i < ${SOUTH.length}; i++) {
+        vec4 b = SOUTH_BOX[i]; if (la < b.x - 0.35 || la > b.y + 0.35) continue; vec2 q = smoothstep(vec2(-0.35), vec2(0.35), vec2(min(la - b.x, b.y - la), min(lo - b.z, b.w - lo)));
+        if (r < SOUTH_IS[i].y * q.x * q.y) return SOUTH_IS[i].x;
+      }
+      return 0.0;
+    }
     if (lo > 43.5 && la < 52.0 && (lo > 47.5 || la < 36.0)) {
       for (int i = 0; i < ${EAST.length}; i++) {
         vec4 b = EAST_BOX[i]; if (la < b.x - 0.35 || la > b.y + 0.35) continue; vec2 q = smoothstep(vec2(-0.35), vec2(0.35), vec2(min(la - b.x, b.y - la), min(lo - b.z, b.w - lo)));

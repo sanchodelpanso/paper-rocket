@@ -2,13 +2,14 @@
 // palms, painted ones under banyans in India, log houses in Siberia, mud houses with date palms in the dry lands), yurts on the steppe, white houses on the high plain of
 // Tibet, and landmarks close to where the real ones stand: temples, castles, the Taj Mahal, Angkor, the Potala, Petra, and the Great Wall over its hills.
 // Set with the same tools as the farms of the other continents (farmsteads.js). Scenery only.
-import * as THREE from 'three';
-import { R, WATER, geoOfDir, heightDir, inlandDir, rockAround } from '../sim/planet.js';
+import * as THREE from '../../vendor/three/three.core.js';
+import { R, WATER, dirOfGeo, geoOfDir, heightDir, inlandDir, rockAround } from '../sim/planet.js';
 import { tileOfDir } from '../sim/tiles.js';
 import { blockedAt } from '../sim/settlements.js';
+import { inPlace } from '../sim/places.js';
 import { FARMS_AS, highPlain, inJapan, plantsAsia, riceSteps } from '../sim/asia.js';
-import { YARD, addYard } from './farmsteads.js';
-import { rng } from './toy.js';
+import { YARD, addYard } from '../sim/yards.js';
+import { rng } from '../sim/dice.js';
 
 const DEG = 180 / Math.PI / R, CELL = 132;
 const farmKind = (la, lo) => (inJapan(la, lo) ? 'japan' : plantsAsia(la, lo) === 'taiga' || (la > 49 && lo < 100) ? 'north' : lo < 72.8 || (la > 36 && lo < 77) ? 'dry' : lo < 92.2 && la < 34 ? 'india' : la > 24.2 || (lo > 105.5 && la > 21.4) ? 'china' : 'south');
@@ -29,9 +30,9 @@ const TORII_SEA = [[34.25, 132.4], [35.0, 136.0], [38.3, 141.3], [33.3, 129.6]];
 // The Great Wall: over the hills from the Yellow Sea to the desert.
 const WALL = [[40.1, 119.5], [40.5, 118.3], [40.7, 117.2], [40.5, 116.2], [40.9, 115], [40.3, 113.4], [39.7, 112], [39.1, 110.6], [38, 109], [37.4, 107.2], [37.7, 105.6], [37.2, 104], [38.2, 102], [39.2, 100.2], [39.8, 98.6]];
 
-export function addAsia({ kinds, byTile, step, farmAt, free, fall, put, clears }) {
+export function addAsia({ kinds, lay, step, farmAt, free, fall, put, clears }) {
   const r = rng(8831), sites = [], cos = la => Math.cos(la * Math.PI / 180), h = d => heightDir(d.x, d.y, d.z), wet = d => inlandDir(d.x, d.y, d.z)?.d ?? 999, rock = (d, m, up) => rockAround([d.x, d.y, d.z], m, up);
-  const roomy = (la, lo, m) => free(la, lo, 1) && free(la, lo, m * 0.5) && free(la, lo, m);
+  const roomy = (la, lo, m) => !inPlace(dirOfGeo(la, lo), la, lo, m) && free(la, lo, 1) && free(la, lo, m * 0.5) && free(la, lo, m);   // nothing of this in a place built by hand
   const spread = (boxes, cell, share, tries, ok, then) => {   // as in farmsEurope.js: one try per cell
     const seen = new Set();
     for (const [a, b, c, e] of boxes) for (let i = Math.floor(a / DEG / cell); i < b / DEG / cell; i++) {
@@ -44,11 +45,11 @@ export function addAsia({ kinds, byTile, step, farmAt, free, fall, put, clears }
   };
   const line = (S, kind, n, x, z, dx, size, dz = 0) => { for (let k = 0; k < n; k++) put(S, kind, x + k * dx + r() * 1.5, z + k * dz + r() * 1.5, r() * 6.283, size * (0.85 + 0.3 * r()), 0.2); };
   // Something at an exact place, with nothing asked: gates in the sea, pieces of the wall.
-  const set = (kind, d, H, yaw, size) => { const id = tileOfDir(d.x, d.y, d.z).id; if (!byTile.has(id)) byTile.set(id, {}); const s = d.clone().set(size, size, size); (byTile.get(id)[kind] ||= []).push({ d, h: H, scale: s, yaw }); clears.add(d, 6 * size + 2); };
+  const set = (kind, d, H, yaw, size) => { lay(tileOfDir(d.x, d.y, d.z).id, kind, { d, h: H, scale: d.clone().set(size, size, size), yaw }); clears.add(d, 6 * size + 2); };
 
   // Landmarks first: the best spot near the real place wins.
   for (const [kind, a, b, size, reach, hill] of LANDMARKS) {
-    const K = kinds[kind]; if (!K) continue; K.geo.boundingBox || K.geo.computeBoundingBox();
+    const K = kinds[kind]; if (!K || inPlace(dirOfGeo(a, b), a, b)) continue; K.geo.boundingBox || K.geo.computeBoundingBox();
     const rad = Math.max(K.geo.boundingBox.max.x, K.geo.boundingBox.max.z) * size * (kind === 'petra' ? 0.62 : 1), drop = kind === 'potala' || kind === 'petra' ? 7.5 : 1.6 + rad * 0.09; let best = null;
     for (let k = 0; k < 340; k++) {
       const m = reach * Math.sqrt(k / 340), t = k * 2.39996, la = a + Math.sin(t) * m * DEG, lo = b + Math.cos(t) * m * DEG / cos(la), d = step(la, lo, 0, 0), H = h(d), v = hill * H - m / 14;
@@ -71,7 +72,7 @@ export function addAsia({ kinds, byTile, step, farmAt, free, fall, put, clears }
   }
 
   // A field of golden stupas: Bagan.
-  spread([[20.9, 21.5, 94.95, 95.75]], 22, 0.8, 5, (la, lo, d) => h(d) > WATER + 1.3 && wet(d) > 12 && roomy(la, lo, 8) && fall(la, lo, 6, h(d)) < 1.8 && !rock(d, 6), S => put(S, r() < 0.6 ? 'stupa_gold' : 'stupa_white', 0, 0, 0, 0.3 + 0.25 * r()));
+  spread([[20.9, 21.5, 94.95, 95.75]], 22, 0.8, 5, (la, lo, d) => h(d) > WATER + 1.3 && wet(d) > 12 && roomy(la, lo, 8) && fall(la, lo, 6, h(d), 1.8) < 1.8 && !rock(d, 6), S => put(S, r() < 0.6 ? 'stupa_gold' : 'stupa_white', 0, 0, 0, 0.3 + 0.25 * r()));
 
   // The red gates in the sea.
   if (kinds.torii) for (const [a, b] of TORII_SEA) for (let k = 0; k < 400; k++) {
@@ -96,7 +97,7 @@ export function addAsia({ kinds, byTile, step, farmAt, free, fall, put, clears }
     while (i < pts.length) {
       while (i < pts.length && from.distanceTo(pts[i]) < L) i++; if (i >= pts.length) break;
       const to = from.clone().add(pts[i].clone().sub(from).setLength(L)).normalize(), mid = from.clone().add(to).normalize(), [la, lo] = geoOfDir(mid.x, mid.y, mid.z), H = h(mid);
-      if (H > WATER + 0.8 && wet(mid) > 5 && free(la, lo, 1) && free(la, lo, 5)) {
+      if (H > WATER + 0.8 && wet(mid) > 5 && free(la, lo, 1) && free(la, lo, 5) && !inPlace(mid, la, lo, 4)) {
         const S = { la, lo, yaw: 0, d: mid }, [l0, o0] = geoOfDir(from.x, from.y, from.z), [l1, o1] = geoOfDir(to.x, to.y, to.z), a = Math.atan2(l1 - l0, (o1 - o0) * cos(la)), k = yawOf(step, S, a), hs = [h(from), H, h(to)], lo3 = Math.min(...hs), hi3 = Math.max(...hs);
         if (n % 9 === 4) set('tower_cn', mid, lo3 - 0.3, k, 1); else set('wall_cn', mid, Math.max(lo3 - 0.4, hi3 - 4.4), k, 1);
         if (n % 6 === 0) sites.push(S);
@@ -106,7 +107,7 @@ export function addAsia({ kinds, byTile, step, farmAt, free, fall, put, clears }
   }
 
   // Farms on the farm land.
-  spread(FARMS_AS, CELL, 0.8, 6, (la, lo, d) => { if (!roomy(la, lo, YARD * 0.8)) return false; const [f, H] = farmAt(d); return f > 0.5 && H < 60 && !blockedAt([d.x, d.y, d.z], 12, YARD) && wet(d) > YARD * 0.8 + 4 && fall(la, lo, YARD * 0.8, H) < 3.6; }, S => {
+  spread(FARMS_AS, CELL, 0.8, 6, (la, lo, d) => { if (!roomy(la, lo, YARD * 0.8)) return false; const [f, H] = farmAt(d); return f > 0.5 && H < 60 && !blockedAt([d.x, d.y, d.z], 12, YARD) && wet(d) > YARD * 0.8 + 4 && fall(la, lo, YARD * 0.8, H, 3.6) < 3.6; }, S => {
     const { la, lo } = S, kind = farmKind(la, lo), f = r() < 0.5 ? 1 : -1; addYard(S.d);
     if (kind === 'japan') {
       put(S, 'minka', -6 * f, 8, Math.PI, 0.95); put(S, 'minka', 9 * f, -7, -f * Math.PI / 2, 0.78); if (r() < 0.5) put(S, 'ea_home_b', -12 * f, -11, 0, 0.85);
@@ -133,32 +134,32 @@ export function addAsia({ kinds, byTile, step, farmAt, free, fall, put, clears }
   });
 
   // Villages on the rice steps: two or three houses on a level spot between the terraces.
-  spread([[-8.7, 28.3, 79, 121.5]], 88, 0.7, 14, (la, lo, d) => { if (riceSteps(la, lo) < 0.5) return false; const H = h(d); return H > WATER + 2 && H < 60 && wet(d) > 11 && roomy(la, lo, 9) && fall(la, lo, 7, H) < 2.6 && !rock(d, 6); }, S => {
+  spread([[-8.7, 28.3, 79, 121.5]], 88, 0.7, 14, (la, lo, d) => { if (riceSteps(la, lo) < 0.5) return false; const H = h(d); return H > WATER + 2 && H < 60 && wet(d) > 11 && roomy(la, lo, 9) && fall(la, lo, 7, H, 2.6) < 2.6 && !rock(d, 6); }, S => {
     const k = S.lo < 90 ? 'house_in' : S.la > 24 ? 'farm_cn' : 'stilt_house', s = k === 'farm_cn' ? 0.72 : 0.8; put(S, k, 0, 0, 0, s, 0.1); if (r() < 0.7) put(S, k, 14, 4 - 8 * r(), r() - 0.5, s * 0.95, 0.1); line(S, S.lo < 90 ? 'tree_pine' : S.la > 22 ? 'tree_bamboo' : 'tree_palm', 3, -10, -8, 7, 0.9);
   });
 
   // Yurts, two to four together, on the grass of Mongolia, Kazakhstan and the Kirghiz pastures.
-  if (kinds.yurt) spread([[43.4, 50.4, 90, 118.6], [44.6, 50, 57, 84], [41, 42.8, 73.6, 79.4], [36.4, 38.2, 98, 100.6]], 150, 0.62, 10, (la, lo, d) => { const H = h(d); return H > WATER + 1.3 && H < 62 && wet(d) > 12 && roomy(la, lo, 13) && fall(la, lo, 11, H) < 2.2 && !rock(d, 9); }, S => {
+  if (kinds.yurt) spread([[43.4, 50.4, 90, 118.6], [44.6, 50, 57, 84], [41, 42.8, 73.6, 79.4], [36.4, 38.2, 98, 100.6]], 150, 0.62, 10, (la, lo, d) => { const H = h(d); return H > WATER + 1.3 && H < 62 && wet(d) > 12 && roomy(la, lo, 13) && fall(la, lo, 11, H, 2.2) < 2.2 && !rock(d, 9); }, S => {
     put(S, 'yurt', 0, 0, 0, 1.05, 0.1); put(S, 'yurt', 11, 3, 0.4, 0.9, 0.1); if (r() < 0.6) put(S, 'yurt', -10, 4, -0.4, 0.95, 0.1); if (r() < 0.35) put(S, 'yurt', 3, -12, 0.1, 0.8, 0.1);
   });
 
   // White houses on the high plain and in its valleys, with a small stupa here and there.
-  spread([[28.2, 36.4, 78, 102.6]], 118, 0.72, 16, (la, lo, d) => { if (highPlain(la, lo) < 0.4) return false; const H = h(d); return H > WATER + 2 && H < 88 && wet(d) > 11 && roomy(la, lo, 11) && fall(la, lo, 9, H) < 3 && !rock(d, 8); }, S => {
+  spread([[28.2, 36.4, 78, 102.6]], 118, 0.72, 16, (la, lo, d) => { if (highPlain(la, lo) < 0.4) return false; const H = h(d); return H > WATER + 2 && H < 88 && wet(d) > 11 && roomy(la, lo, 11) && fall(la, lo, 9, H, 3) < 3 && !rock(d, 8); }, S => {
     put(S, 'house_ti', 0, 0, 0, 0.95, 0.1); if (r() < 0.7) put(S, 'house_ti', 14, 3, 0.3, 0.8, 0.1); if (r() < 0.4) put(S, 'house_ti', -13, -4, -0.3, 0.75, 0.1); if (r() < 0.35) put(S, 'stupa_white', 4, 15, 0, 0.36);
   });
 
   // Log houses by the rivers and shores of Siberia.
-  spread([[50, 67, 60, 142], [51, 59, 156, 163]], 175, 0.6, 14, (la, lo, d) => { const H = h(d), w = wet(d); return H > WATER + 1.3 && H < 40 && (w < 36 ? w > 8 : H < WATER + 4 && w > 90) && roomy(la, lo, 9) && fall(la, lo, 8, H) < 2.2 && !rock(d, 6); }, S => {
+  spread([[50, 67, 60, 142], [51, 59, 156, 163]], 175, 0.6, 14, (la, lo, d) => { const H = h(d), w = wet(d); return H > WATER + 1.3 && H < 40 && (w < 36 ? w > 8 : H < WATER + 4 && w > 90) && roomy(la, lo, 9) && fall(la, lo, 8, H, 2.2) < 2.2 && !rock(d, 6); }, S => {
     put(S, 'izba', 0, 0, 0, 0.95); if (r() < 0.65) put(S, 'izba', 13, 4, 0.5, 0.8); if (r() < 0.4) put(S, 'izba', -12, -3, -0.4, 0.75); line(S, 'tree_birch', 2, -8, -10, 15, 0.85);
   });
 
   // Houses on stilts by the water of the tropics.
-  if (kinds.stilt_house) spread([[-9.6, 22, 92.5, 109.4], [-10.6, 19, 109.4, 126.8], [-10, 0, 126.8, 152]], 128, 0.6, 14, (la, lo, d) => { const H = h(d), w = wet(d); return H > WATER + 1.1 && H < 24 && (w < 26 ? w > 7 : H < WATER + 3.4) && roomy(la, lo, 8) && fall(la, lo, 7, H) < 2.2 && !rock(d, 6); }, S => {
+  if (kinds.stilt_house) spread([[-9.6, 22, 92.5, 109.4], [-10.6, 19, 109.4, 126.8], [-10, 0, 126.8, 152]], 128, 0.6, 14, (la, lo, d) => { const H = h(d), w = wet(d); return H > WATER + 1.1 && H < 24 && (w < 26 ? w > 7 : H < WATER + 3.4) && roomy(la, lo, 8) && fall(la, lo, 7, H, 2.2) < 2.2 && !rock(d, 6); }, S => {
     put(S, 'stilt_house', 0, 0, 0, 0.9, 0); put(S, 'stilt_house', 11, 2, 0.25, 0.78, 0); if (r() < 0.5) put(S, 'stilt_house', -11, 3, -0.3, 0.74, 0); line(S, 'tree_palm', 3, -9, -9, 8, 0.95);
   });
 
   // Thatched farmhouses in Japan's mountain valleys.
-  spread([[34.4, 40.6, 136, 141.4], [32, 35, 130.4, 135.4]], 74, 0.6, 14, (la, lo, d) => { if (!inJapan(la, lo)) return false; const H = h(d); return H > WATER + 2 && H < 46 && wet(d) > 9 && roomy(la, lo, 10) && fall(la, lo, 8, H) < 2.8 && !rock(d, 7); }, S => {
+  spread([[34.4, 40.6, 136, 141.4], [32, 35, 130.4, 135.4]], 74, 0.6, 14, (la, lo, d) => { if (!inJapan(la, lo) || inPlace(d, la, lo, 10)) return false; const H = h(d); return H > WATER + 2 && H < 46 && wet(d) > 9 && roomy(la, lo, 10) && fall(la, lo, 8, H, 2.8) < 2.8 && !rock(d, 7); }, S => {
     put(S, 'minka', 0, 0, 0, 0.9); if (r() < 0.6) put(S, 'minka', 14, 5 - 9 * r(), 0.3, 0.78); line(S, r() < 0.6 ? 'tree_sakura' : 'tree_red_pine', 3, -9, -10, 7, 0.85);
   });
   return sites;

@@ -8,7 +8,8 @@
 //   tidy(ids)            the build in the order the flight expects (fins and boosters just before the part they hang on)
 //   turn(B, angle, …)    how air swings the rocket round its balance pin (the shake test)
 import { PARTS, BUILDS, makeStack, weigh, lowest, inShells, pointed } from './parts.js';
-import { G0, AIR_P, density } from './rocket.js';
+import { G0, AIR_P, density, SPACE } from './rocket.js';
+import { LOW_ORBIT } from './orbit.js';
 import { R as RE } from './planet.js';
 
 export const MAX_H = 26;          // the tallest stack that fits under the pad's tower (m)
@@ -61,7 +62,7 @@ export function stagesOf(parts) {
 }
 
 // Straight up at full throttle, fuel, air and gravity as in Rocket.step(). top: how high it is when its last fire stops (m); the
-// air ends between 800 and 1000 m. weak: the stage that sinks while it still pushes (alone: once its boosters are empty), with
+// air ends a little under SPACE. weak: the stage that sinks while it still pushes (alone: once its boosters are empty), with
 // its push and weight (N) at that moment. Flown leaning over, as real trips are, such a stage falls back even sooner.
 // lost: speed (m/s) that weight and air eat until it is out of the air. A rocket that hangs in the air burns fuel for nothing.
 // apex: where it turns round (m).
@@ -76,12 +77,12 @@ export function climb(stages, cd = 0.2, dt = 0.04) {
       if (extra > 0) { const kb = boostFire(1 - extra / full), use = Math.min(extra, 2 * flow('booster') * kb * dt); F += 2 * Math.max(0, b.F * kb - p * b.ae); extra -= use; m -= use; if (extra <= 0) m -= weigh([{ ...s.boost, prop: 0 }]).m; }
       else start ||= { push: F, weight: m * g };
       if (fuel > s.fuel * 0.97 && (!slowest || slowest.stage !== stages.indexOf(s)) && (!slowest || F / (m * g) < slowest.push / slowest.weight)) slowest = { stage: stages.indexOf(s), push: F, weight: m * g };
-      const drag = cd * Math.PI * density(h) * v * Math.abs(v) / 2 / m; if (h < 1000) lost += (h <= 0 && F / m < g ? F / m : g + drag) * dt; v += (F / m - drag - g) * dt; if (h <= 0 && v < 0) v = 0; h += v * dt;
+      const drag = cd * Math.PI * density(h) * v * Math.abs(v) / 2 / m; if (h < SPACE) lost += (h <= 0 && F / m < g ? F / m : g + drag) * dt; v += (F / m - drag - g) * dt; if (h <= 0 && v < 0) v = 0; h += v * dt;
       if (v < 0 && h > 0) return { top: h, apex: h, lost, slowest, weak: { stage: stages.indexOf(s), alone: !!s.boost, ...start } };
     }
   }
   const top = h;   // no fire any more: it coasts on, and only the air still takes speed
-  while (v > 0 && h < 1000) { const drag = cd * Math.PI * density(h) * v * v / 2 / weigh(stages[stages.length - 1].parts.map(p => ({ ...p, prop: 0 }))).m; lost += drag * dt; v -= (drag + G0) * dt; h += v * dt; }
+  while (v > 0 && h < SPACE) { const drag = cd * Math.PI * density(h) * v * v / 2 / weigh(stages[stages.length - 1].parts.map(p => ({ ...p, prop: 0 }))).m; lost += drag * dt; v -= (drag + G0) * dt; h += v * dt; }
   const far = RE + h, apex = v > 0 ? 1 / (1 / far - v * v / (2 * G0 * RE * RE)) - RE : h;
   return { top, apex, lost, slowest, weak: null };
 }
@@ -140,7 +141,7 @@ const RULES = {
   finstop: X => { if (X.bal.lead > 0) return; let k = -1; X.ids.forEach((id, i) => { if (id === 'fins' && X.parts[i].y > 0.01 && X.parts[i].y + AIR.finsY > X.bal.cm - 0.6) k = i; }); if (k < 0) return; return { part: k, title: 'Fins too high', text: 'Air drags fins to the back. Up here they turn the whole rocket round!', fix: 'Fins go to the bottom, like the feathers of an arrow.' }; },
   tail: X => { if (X.bal.lead > 0 || !X.has('fins')) return; return { pin: true, soft: X.steers, title: 'Heavy tail', text: X.steers ? 'The weight sits behind the fins. Only the swivelling engine holds it straight.' : 'The weight sits behind the fins. Such an arrow turns round.', fix: 'Put more on top, or take weight off the bottom.' }; },
   nocargo: X => {
-    const c = CARGO[X.mission]; if (!c || X.has(c)) return; const [title, text, fix] = { glasssat: ['Nothing on board', 'The glass satellite is still on the tray.', 'Put it on the fairing ring, under the shells.'], capsule: ['Nobody on board', 'The capsule is still on the tray.', 'It goes to the very top.'], lander: ['No lander', 'And what is going to land on the Moon?', 'Put the lander on the fairing ring, under the shells.'] }[c]; return { miss: c, where: 'top', title, text, fix };
+    const c = CARGO[X.mission]; if (!c || X.has(c)) return; const [title, text, fix] = { glasssat: ['Nothing on board', 'Maya’s glass lantern is still on the tray.', 'Put it on the fairing ring, under the shells.'], capsule: ['Nobody on board', 'The capsule is still on the tray.', 'It goes to the very top.'], lander: ['No lander', 'And what is going to land on the Moon?', 'Put the lander on the fairing ring, under the shells.'] }[c]; return { miss: c, where: 'top', title, text, fix };
   },
   bare: X => {
     for (let i = 0; i < X.ids.length; i++) {
@@ -153,7 +154,7 @@ const RULES = {
   flop: X => { const i = X.ids.indexOf('chutepack'); if (X.mission !== 'm12' || i < 0) return; return { part: i, soft: X.speed >= X.need && i < X.ids.lastIndexOf('decoupler'), title: 'Flop!', text: 'No air on the Moon. Parachutes just flop!', fix: 'Leave it on the tray. Up there it is only weight.' }; },
   blunt: X => {   // with a capsule on board, the capsule is the point: see hat
     const t = X.top; if (['nose', 'fairing', 'capsule'].includes(t.id) || (fragile(t.id) && !X.has('fairing')) || (X.mission === 'm11' && X.has('capsule'))) return; const i = X.ids.lastIndexOf('nose');
-    const soft = X.speed >= X.need;   // speed counts what the air takes: some rockets are strong enough all the same
+    const soft = X.speed >= X.need * (X.need < ORBIT ? 1 : 1.25);   // speed counts what the air takes: some rockets are strong enough all the same. Into orbit it takes much more: the air goes on braking on the way to the top
     if (i >= 0) return { part: i, soft, title: 'Point in the wrong place', text: 'The nose cone should meet the air first.', fix: 'Move it to the very top.' };
     return { part: X.at(t), soft, where: 'top', title: 'Flat top', text: 'Air piles up on it like on a wall, and that eats your speed.', fix: 'Put a pointed nose on top.' };
   },
@@ -177,11 +178,11 @@ const RULES = {
   // Into orbit it takes two pushes, and the first stage burns until it is empty, in one go.
   single: X => { if (X.need < ORBIT || X.speed < X.need || X.stages.filter(s => s.lit).length > 1) return; return { miss: 'decoupler', where: 'top', title: 'Only one push', text: 'Orbit takes two: up, then sideways at the top. One stage burns it all on the way up.', fix: 'Add a decoupler and a second stage.' }; },
   // A weak engine that has to close the ring round the Earth: the ship sinks while it speeds up. secs: how long that takes. In
-  // the test flights everything up to 25 s came through, or nearly; nothing over 30 s ever did.
+  // the test flights (tools/builds.mjs) up to 24 s came through, but only with speed to spare: sinking costs some.
   lazy: X => {
-    if (X.need < ORBIT) return; let v = 0; const i = X.stages.findIndex((s, k) => { if (k && s.lit && v < ORBIT && s.push(2000) < 0.6 * s.m * G0) return true; v += s.dv; return false; }); if (i < 0) return;
-    const s = X.stages[i], e = PARTS[s.main.id].engine, secs = s.m / flow(s.main.id) * (1 - Math.exp((v - ORBIT) / e.ve)), hard = secs > 28, tank = s.parts.find(p => kindOf(p.id) === 'tank'), own = !X.has('engine_v') && (trayOf(X.mission).engine_v || 0) > 0;
-    return { part: X.at(tank || s.main), soft: !hard, title: hard ? `Stage ${i + 1} is too weak` : 'A gentle push', text: hard ? `At the top it needs ${Math.round(secs)} seconds to get fast enough. It sinks all that time, and half its push only holds it up.` : `Stage ${i + 1} pushes with only ${(s.push(2000) / s.m / G0).toFixed(1)} times its weight. While it speeds up, it sinks.`, fix: own ? 'Give this tank its own stage, with the vacuum engine.' : tank ? 'Move this tank down, to a stronger engine.' : 'Make it lighter.' };
+    if (X.need < ORBIT) return; let v = 0; const i = X.stages.findIndex((s, k) => { if (k && s.lit && v < ORBIT && s.push(LOW_ORBIT) < 0.6 * s.m * G0) return true; v += s.dv; return false; }); if (i < 0) return;
+    const s = X.stages[i], e = PARTS[s.main.id].engine, secs = s.m / flow(s.main.id) * (1 - Math.exp((v - ORBIT) / e.ve)), hard = secs > 24.5 || X.speed < X.need * 1.03, tank = s.parts.find(p => kindOf(p.id) === 'tank'), own = !X.has('engine_v') && (trayOf(X.mission).engine_v || 0) > 0;
+    return { part: X.at(tank || s.main), soft: !hard, title: hard ? `Stage ${i + 1} is too weak` : 'A gentle push', text: hard ? secs > 24.5 ? `At the top it needs ${Math.round(secs)} seconds to get fast enough. It sinks all that time, and half its push only holds it up.` : `While it speeds up at the top, it sinks, and that costs speed. ${Math.floor(X.speed)} m/s are too few for such a gentle push.` : `Stage ${i + 1} pushes with only ${(s.push(LOW_ORBIT) / s.m / G0).toFixed(1)} times its weight. While it speeds up, it sinks.`, fix: own ? 'Give this tank its own stage, with the vacuum engine.' : tank ? 'Move this tank down, to a stronger engine.' : 'Make it lighter.' };
   },
   // Worth knowing, but it flies.
   hat: X => {
@@ -214,10 +215,10 @@ export function inspect(ids, mission = null) {
     has: id => ids.includes(id), at: p => parts.indexOf(p), top: main.reduce((a, p) => !a || p.y + PARTS[p.id].h > a.y + PARTS[a.id].h + 0.01 ? p : a, null),
     covered: i => inShells(parts, i),
   };
-  X.twr = X.weight ? X.push / X.weight : 0; X.lifts = X.push > X.weight * 1.02; X.climb = climb(stages, pointed(parts) ? 0.2 : 0.75); X.steers = !!stages[0]?.main && PARTS[stages[0].main.id].engine.gimbal > 0 && (!!stages[1]?.lit || X.climb.top > 800);   // a swivelling engine all the way out of the air
+  X.twr = X.weight ? X.push / X.weight : 0; X.lifts = X.push > X.weight * 1.02; X.climb = climb(stages, pointed(parts) ? 0.2 : 0.75); X.steers = !!stages[0]?.main && PARTS[stages[0].main.id].engine.gimbal > 0 && (!!stages[1]?.lit || X.climb.top > 0.6 * SPACE) && mission !== 'm5';   // a swivelling engine all the way out of the air (in Mission 5 it is switched off half way)
   // What weight and air eat, more than on the plan's own trip, is missing at the end: it comes off the stage that wastes it. On a
   // trip straight up, how high it gets tells that best (height grows with the square of the speed).
-  const P = usual(b ? mission : 'm8'); X.toll = Math.max(0, X.need && X.need < ORBIT ? X.speed - P.speed * Math.sqrt(X.climb.apex / P.climb.apex) : X.climb.lost - P.climb.lost); const waster = X.toll > 0.5 && (stages[X.climb.slowest?.stage] || stages.find(s => s.lit)); if (waster) { X.toll = Math.min(X.toll, waster.dv); waster.dv -= X.toll; X.speed -= X.toll; }
+  const P = usual(b ? mission : 'm8'); X.toll = Math.max(0, X.need && X.need < ORBIT ? X.speed - P.speed * Math.sqrt(X.climb.apex / P.climb.apex) : X.climb.lost - P.climb.lost); const waster = X.toll > 0.5 && (stages[X.climb.slowest?.stage] || stages.find(s => s.lit)); if (waster) { let left = X.toll; for (const s of [waster, ...stages]) { const k = Math.min(left, s.dv); s.dv -= k; left -= k; } X.toll -= left; X.speed -= X.toll; }   // more than that stage has: the others pay the rest
   X.chuteOnTop = stages.length > 0 && stages[stages.length - 1].parts.some(p => PARTS[p.id].chute); X.notes = [];
   if (!main.length) X.notes.push({ id: 'empty', title: 'An empty pad', text: 'There is nothing here to fly.', fix: 'Drag a part onto the mat.', hold: 'A lovely, empty launch pad. Put something on the mat first!', miss: null, where: 'bottom' });
   else for (const id of NOTES) { if (X.notes.some(n => !n.soft && HUSH[n.id]?.includes(id))) continue; const n = RULES[id](X); if (n) X.notes.push({ id: id === 'vacuum2' ? 'vacuum' : id, ...n }); }
@@ -261,7 +262,7 @@ export function spotFor(id, ids) {
 
 // ---------- When a flight went wrong ----------
 // Which part to circle for a joke stamp, looking at the build itself first. Gives a note like those above, or null.
-const STAMPS = { TOASTED: ['hat'], 'HOT SEAT': ['roast'], 'TORN FOIL': ['bare'], 'LAWN DART': ['nochute', 'behind'], 'EMPTY HANDED': ['nocargo', 'behind'], CARTWHEEL: ['nofins', 'finstop', 'tail'], 'STILL HERE': ['noengine', 'nofuel', 'vacuum', 'heavy'], SHATTERED: ['bare'], SPLAT: ['nochute', 'behind', 'splat'], CRUMPLED: ['blunt'], 'DEAD WEIGHT': ['dead', 'loose'], 'RAN OUT OF PUSH': ['slow', 'vacuum', 'dead', 'blunt'], 'WHAT GOES UP': ['weak', 'slow', 'single', 'lazy', 'strapped', 'dead', 'crawl'], 'SKIMMED THE SKY': ['lazy', 'slow'], SLINGSHOT: ['lazy'], DRIFTING: ['slow', 'strapped', 'lazy'], 'NEW CRATER': ['flop', 'lazy'], ALMOST: ['weak', 'slow', 'dead', 'crawl', 'blunt', 'vacuum'] };
+const STAMPS = { TOASTED: ['hat'], 'HOT SEAT': ['roast'], 'TORN FOIL': ['bare'], 'LAWN DART': ['nochute', 'behind'], 'EMPTY HANDED': ['nocargo', 'behind'], CARTWHEEL: ['nofins', 'finstop', 'tail'], WEATHERVANE: ['nofins', 'finstop', 'tail'], 'STILL HERE': ['noengine', 'nofuel', 'vacuum', 'heavy'], SHATTERED: ['bare'], SPLAT: ['nochute', 'behind', 'splat'], CRUMPLED: ['blunt'], 'DEAD WEIGHT': ['dead', 'loose'], 'RAN OUT OF PUSH': ['slow', 'vacuum', 'dead', 'blunt'], 'WHAT GOES UP': ['weak', 'slow', 'single', 'lazy', 'strapped', 'dead', 'crawl'], 'SKIMMED THE SKY': ['lazy', 'slow'], SLINGSHOT: ['lazy'], DRIFTING: ['slow', 'strapped', 'lazy'], 'NEW CRATER': ['flop', 'lazy'], ALMOST: ['weak', 'slow', 'dead', 'crawl', 'blunt', 'vacuum'] };
 const POINTS = { 'TORN FOIL': 'fairing', 'LAWN DART': 'chutepack', SHREDDED: 'chutepack', SPLAT: 'chutepack', SHATTERED: 'fairing', CRUMPLED: 'nose', LITTERBUG: 'decoupler', 'DEAD WEIGHT': 'decoupler', CARTWHEEL: 'fins', TOASTED: 'capsule', 'BELLY FLOP': 'lander', 'TIPPED OVER': 'lander' };
 export function culprit(stamp, X) {
   const s = String(stamp || '').toUpperCase().replace(/[^A-Z ]/g, '').trim(), want = STAMPS[s] || [], hard = X.notes.filter(n => !n.soft);

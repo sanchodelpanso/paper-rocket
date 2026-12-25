@@ -39,7 +39,7 @@ export function fieldsGround(sh) {
       {
         float farm = vLand.x * uFields, forest = vLand.y * uCanopy;
         if (farm < 0.5 && diffuseColor.r > diffuseColor.b * 1.6) {   // dunes
-          vec2 at = degAt(normalize(uGeoF * vGW)); if (at.y > 37.0 && at.y < 107.0) { float du = duneSea(at); if (du > 0.01) diffuseColor.rgb = dunePaint(diffuseColor.rgb, du, vGW, vMapUv * 9.0, 0.0, 0.7 * length(fwidth(vGW))); }
+          vec2 at = degAt(normalize(uGeoF * vGW)); if (at.y > -17.5 && at.y < 107.0) { float du = sandSea(at); if (du > 0.01) diffuseColor.rgb = dunePaint(diffuseColor.rgb, du, vGW, vMapUv * 9.0, 0.0, 0.7 * length(fwidth(vGW)), leeOf(normalize(uGeoF * vGW), normalize(uGeoF * (vec4(normalize(vNormal), 0.0) * viewMatrix).xyz))); }
         }
         if (farm > 0.01 || forest > 0.01) {
           vec3 g = normalize(uGeoF * vGW);

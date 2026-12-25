@@ -9,6 +9,7 @@ import { Cotton } from '../../view/cotton.js';
 import { toyRocket } from '../props.js';
 import { Chute, Hay, Rope, STANDS, Straw, beside, clearSky, near, stand, still } from './_lawn.js';
 import { G0, clamp, smooth } from '../../sim/planet.js';
+import { AIR } from '../../sim/size.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), PI = Math.PI, KMH = 3.6, NOSE = 1.92, HAY = 6.3, SUNK = 2.95;   // HAY: where the haystack stands, SUNK: how high the rocket's middle is when it sticks in it
 const BURN = 39.4, T1 = 110, T2 = 440, T3 = 990, K = 0.115;   // how fast it speeds up while the fire burns (m/s²) · the balloons (m) · metres of arrow for 1 m/s
@@ -68,7 +69,7 @@ export default {
       ladder: () => { const h = S.f.top * 1.16 + 14; return { at: [3, S.f.top * 0.11, 0], w: tall() ? h * 0.42 : h * 0.8, h, az: -16, el: 8, fov: 40 }; },
       two: () => tall() ? { at: [-2.7, 6.3, 0], w: 8.4, h: 16.6, az: -14, el: 6, fov: 40 } : { at: [-0.6, 5.7, 0], w: 15, h: 13.4, az: -14, el: 6, fov: 40 },
     };
-    const ease = (v, k) => { for (const n of ['w', 'h', 'az', 'el', 'fov']) view[n] += (v[n] - view[n]) * k; for (let i = 0; i < 3; i++) view.at[i] += (v.at[i] - view.at[i]) * k; }, lift = h => { S.H = Math.max(0, h); G.lift(S.H); G.heaven(smooth(520, 1000, S.H)); land.position.y = -S.H; for (const m of high) m.position.y = -S.H; rope.sink(S.H); };
+    const ease = (v, k) => { for (const n of ['w', 'h', 'az', 'el', 'fov']) view[n] += (v[n] - view[n]) * k; for (let i = 0; i < 3; i++) view.at[i] += (v.at[i] - view.at[i]) * k; }, lift = h => { S.H = Math.max(0, h); G.lift(S.H); G.heaven(smooth(520 * AIR, 1000 * AIR, S.H)); land.position.y = -S.H; for (const m of high) m.position.y = -S.H; rope.sink(S.H); };
     // The camera (and the stage) goes to height h and view v; a newer ride takes over from an older one.
     function ride(h, sec, v, then = 'still') { const my = S.go = {}, a = S.H, from = { ...view, at: [...view.at] }; S.cam = 'ride'; return L.tween(sec, k => { if (S.go !== my) return; const e = k * k * k * (k * (k * 6 - 15) + 10); lift(a + (h - a) * e); for (const n of ['w', 'h', 'az', 'el', 'fov']) view[n] = from[n] + (v[n] - from[n]) * e; for (let i = 0; i < 3; i++) view.at[i] = from.at[i] + (v.at[i] - from.at[i]) * e; }).then(() => { if (S.go !== my) return false; S.go = null; S.cam = then; if (S.next && then === 'lawn') { S.next = false; launch(); } return true; }); }
     const home = (sec = clamp(S.H / 130, 0.6, 1.5)) => ride(0, sec, look.lawn(), 'lawn');

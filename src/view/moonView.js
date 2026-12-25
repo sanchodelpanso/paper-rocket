@@ -11,12 +11,13 @@ import * as THREE from 'three';
 import { R, clamp, smooth } from '../sim/planet.js';
 import { moonPos, space, sunDir } from '../sim/celestial.js';
 import { RM, moonHeight, moonInWorld, moonTone } from '../sim/moon.js';
+import { MAP_H, MAP_W, moonDots } from './moonMap.js';
 
 const N = 32, SPLIT = 1.8, DEEP = 5;              // quads along a tile's side; finest level: ~2.5 m quads
 const NEAR = 24000, FAR = 30000;                  // fades in between these distances from the Moon's centre
-const ROCKS = 9, MAP_W = 1024, MAP_H = 512;
+const ROCKS = 9;
 
-// ---------- The map: height and brightness of the whole Moon, made in small slices after the start ----------
+// ---------- The map: height and brightness of the whole Moon, made by the workers at the end of the start (crew.js), or in small slices after it ----------
 class MoonMap {
   constructor() {
     this.data = new Uint16Array(MAP_W * MAP_H * 2); this.at = 0; this.on = 0;
@@ -24,13 +25,12 @@ class MoonMap {
     t.wrapS = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false;
   }
   get done() { return this.at >= MAP_W * MAP_H; }
+  // From the workers: a promise of its parts in order, or of nothing (then the game makes it itself).
+  wait(parts) { this.waits = true; parts.then(P => { this.waits = false; if (!P || this.done) return; let o = 0; for (const p of P) { this.data.set(p, o); o += p.length; } this.at = MAP_W * MAP_H; this.tex.needsUpdate = true; }); }
   step(ms) {
-    if (this.done) return; const end = performance.now() + ms, H = THREE.DataUtils.toHalfFloat;
+    if (this.done || this.waits) return; const end = performance.now() + ms;
     while (!this.done) {
-      for (let k = 0; k < 64; k++, this.at++) {
-        const i = this.at % MAP_W, j = (this.at / MAP_W) | 0, p = ((i + 0.5) / MAP_W - 0.5) * 2 * Math.PI, q = ((j + 0.5) / MAP_H - 0.5) * Math.PI, c = Math.cos(q), d = [Math.cos(p) * c, Math.sin(q), Math.sin(p) * c];
-        this.data[this.at * 2] = H(moonHeight(d, 1)); this.data[this.at * 2 + 1] = H(moonTone(d, 14));
-      }
+      moonDots(this.at, this.at + 64, this.data.subarray(this.at * 2)); this.at += 64;
       if (performance.now() > end) break;
     }
     if (this.done) this.tex.needsUpdate = true;

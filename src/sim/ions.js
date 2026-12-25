@@ -6,6 +6,7 @@
 // Frame: the model's (metres). x: along the beam, 0 at the inner grid; the chamber is cut open at z = 0, only its back half (z < 0) is used.
 // True to life: the shape of an electron's way in the field, the speed behind the grids, the push = ions a second × speed. Not true: how fast it
 // all goes. 30 km a second is TOP here, so one second is about a 20 000th of a real one, and the atoms are hurried up a bit (else they would stand still).
+import { R } from './size.js';
 export const TOP = 6.4;                                                                  // m/s on the stage at the full pull (4)
 export const kmps = pull => 15 * Math.sqrt(Math.max(0, pull));                           // the real speed for a pull of 1 … 4 (153 … 612 volts)
 const RAD = 0.016, LAZY = 0.2, FAST = 5.2, WIDE = 0.6, HIT = 0.036, PI = Math.PI, clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -119,7 +120,7 @@ export function rows(pitch = 0.075, r = 0.566, hole = 0.0275) { const H = []; fo
 // All angles in the plane of the flight, in degrees: 0 forward, 90 away from the Earth, 180 back. Flying on, the sun sinks behind you, the Earth hides it, and it
 // comes up in front (that is what every satellite sees). sun: where it is, never jumping back (360 more means the same place again).
 export const LANE = { high: 1100, push: 0.8, bang: 1.4, rival: 13.4, time: 54, xenon: 33, from: 132, pace: [4.0, 11.4, 4.6], turn: 200, loose: 40, grace: 1.1 };
-const RADE = 6000, near = d => d - Math.round(d / 360) * 360;
+const RADE = R, near = d => d - Math.round(d / 360) * 360;
 export class RaceSim {
   constructor(o = {}) { this.k = { ...LANE, ...o }; this.dip = Math.acos(RADE / (RADE + this.k.high)) * 180 / PI; this.dusk = 180 + this.dip; this.dawn = 360 - this.dip; this.reset(); }
   // ease: how much slower the other one is (after a lost race it takes it easy)

@@ -1,6 +1,7 @@
 // What Missions 2 and 3 put into the world, shown only while they are flown (game/planeMissions.js):
 //   AroundStage: five weather kites on their strings, the floating lamp strip on the night side with its lantern keeper's
-//     hut and light tower, the weather balloon over the Andes, a ship in the Pacific, and lanterns on the home strip.
+//     hut and light tower, the weather balloon over the Andes, a ship in the Pacific, lanterns on the home strip, and
+//     the jet stream as blue ribbons that travel with the plane.
 //   LeapStage: four big paper gates (the sheet tears when the jet flies through) and the ribbons of the jet streams.
 // It only reads the rules (mission.rings, mission.stops) and draws them.
 import * as THREE from 'three';
@@ -9,6 +10,7 @@ import { meshHeightDir } from '../sim/tiles.js';
 import { space, sunElevation } from '../sim/celestial.js';
 import { mats, paint, prep, merge, slab, INK, rng } from './toy.js';
 import { frameAt } from './world3d.js';
+import { onLang, t as tongue } from '../story/lang.js';
 import { Ribbons, PUSH } from './ribbons.js';
 import { STOPS, KITES, LAMPS, DECK_TOP, SHIP, POP, at, ahead, cross, unit, toward } from '../game/mission2.js';
 import { GATES, GATE_R, STREAMS, on } from '../game/mission3.js';
@@ -142,18 +144,37 @@ class Dimmer {
 }
 
 // ---------- Mission 2 ----------
+// The jet stream to be seen: blue ribbons that run past the plane with the tail wind (mission.breeze, mission.blow). They
+// travel along: whoever is left behind is laid out again far ahead, where a ribbon is still too thin to be seen.
+class TailWind {
+  constructor(parent, n = 84) {
+    const r = this.r = rng(520); this.list = Array.from({ length: n }, () => ({ p: [0, 0, 0], way: [1, 0, 0], phase: r(), pace: 0.75 + r() * 0.5, length: 22 + r() * 22, half: 1.0 + r() * 0.9 }));
+    this.set = new Ribbons(this.list, PUSH.good, { uT }); this.set.mesh.visible = false; parent.add(this.set.mesh); this.flow = 0;
+  }
+  lay(i, u, way, alt, d) {   // ribbon i, d metres ahead of the plane
+    const r = this.r, o = this.list[i], on = unit(ahead(u, way, d)), to = toward(on, unit(ahead(u, way, d + 300))), w = (r() * 2 - 1) * 115, side = Math.abs(w) < 15 ? Math.sign(w || 1) * (15 + r() * 22) : w, dir = unit(ahead(on, cross(to, on), side));
+    o.p = at(dir, Math.max(alt + (r() - 0.5) * 80, Math.max(WATER, heightDir(...dir)) + 16)); o.way = to; this.set.move(i, o.p, to);
+  }
+  step(m, dt, plane) {
+    const k = m.breeze || 0, S = this.set; S.mesh.visible = k > 1; if (k <= 1) { this.laid = false; return; }
+    const u = [plane.up.x, plane.up.y, plane.up.z], me = at(u, plane.alt), way = m.blow; if (this.me && Math.hypot(me[0] - this.me[0], me[1] - this.me[1], me[2] - this.me[2]) > 250) this.laid = false; this.me = me; this.flow += k * dt;   // a jump (a new try): all of them afresh
+    S.flow = this.flow; S.wide = clamp(k / 16, 0, 1);
+    for (let i = 0; i < this.list.length; i++) { const p = this.list[i].p, d = (p[0] - me[0]) * way[0] + (p[1] - me[1]) * way[1] + (p[2] - me[2]) * way[2]; if (!this.laid) this.lay(i, u, way, plane.alt, -200 + 1300 * (i + this.r()) / this.list.length); else if (d < -240 || d > 1500) this.lay(i, u, way, plane.alt, 1020 + this.r() * 80); }
+    this.laid = true; const [lat, lon] = geoOfDir(...u); S.day = 1 - 0.6 * nightAt(lat, lon);
+  }
+}
 const BIG = 3.5;   // the kites, larger than life
 const FLAGS = [INK.red, INK.cream, INK.gold, '#3d8fd6'];
 
 export class AroundStage extends Stage {
   // whole: with the kites and the balloon; without them it is only the places to land at night, for free flight.
   make(G) {
-    if (this.whole !== false) { for (const s of KITES) this.items.push(this.kite(G, s)); this.items.push(this.balloon(G, STOPS[6])); }
+    if (this.whole !== false) { for (const s of KITES) this.items.push(this.kite(G, s)); this.items.push(this.balloon(G, STOPS[6])); this.wind = new TailWind(G); }
     this.items.push(this.strip(G), this.ship(G), this.homeLamps(G));
   }
   hide() { super.hide(); this.dimmer?.set(1); }
   animate(m, tAll, dt, plane, camera) {
-    super.animate(m, tAll, dt, plane, camera); if (!plane.up) return;
+    super.animate(m, tAll, dt, plane, camera); if (!plane.up) return; this.wind?.step(m, dt, plane);
     const [lat, lon] = geoOfDir(plane.up.x, plane.up.y, plane.up.z); (this.dimmer ||= new Dimmer(this.scene)).set(1 - 0.88 * nightAt(lat, lon));
   }
 
@@ -298,8 +319,8 @@ export class AroundStage extends Stage {
 // The word on the planks, to be read while flying in low.
 function signTexture() {
   const c = document.createElement('canvas'), t = new THREE.CanvasTexture(c); c.width = 1024; c.height = 640; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-  const draw = () => { const g = c.getContext('2d'); g.clearRect(0, 0, 1024, 640); g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.save(); g.scale(1, 2.1); g.font = '700 205px Fredoka, sans-serif'; g.fillText('HALFWAY', 512, 170, 1000); g.restore(); g.font = '700 118px Fredoka, sans-serif'; g.fillText('HOME: 12 KM DOWN', 512, 560, 1000); t.needsUpdate = true; };
-  draw(); document.fonts?.load('700 100px Fredoka').then(draw).catch(() => {}); return t;
+  const draw = () => { const g = c.getContext('2d'); g.clearRect(0, 0, 1024, 640); g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.save(); g.scale(1, 2.1); g.font = '700 205px Fredoka, sans-serif'; g.fillText(tongue('HALFWAY'), 512, 170, 1000); g.restore(); g.font = '700 118px Fredoka, sans-serif'; g.fillText(tongue(`HOME: ${Math.round(2 * R / 1000)} KM DOWN`), 512, 560, 1000); t.needsUpdate = true; };
+  draw(); document.fonts?.load('700 100px Fredoka').then(draw).catch(() => {}); onLang(draw); return t;
 }
 // A striped windsock on its pole, blowing along +x.
 function sock() {
@@ -416,4 +437,4 @@ function gateTexture(S) {
   draw(); document.fonts?.load('700 100px Fredoka').then(draw).catch(() => {}); return t;
 }
 
-export { Stage, Dimmer, cord, glows, pennant, joinFlags, flutterMat, nightAt, fix, mesh, box };   // also for view/matchStage.js
+export { Stage, Dimmer, cord, glows, sweep, pennant, joinFlags, flutterMat, nightAt, fix, mesh, box, lanterns, sock, frame };   // also for view/matchStage.js and view/airfield.js

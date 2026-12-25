@@ -3,6 +3,7 @@
 // camera), the rings come toward it and the real Earth turns underneath. All numbers come from RaceSim in sim/ions.js.
 import * as THREE from 'three';
 import { el, drag } from '../ui/widgets.js';
+import { t as tongue } from '../story/lang.js';
 import { RaceSim, LANE } from '../sim/ions.js';
 import { space, sunDir } from '../sim/celestial.js';
 import { R as EARTH, dirOfGeo } from '../sim/planet.js';
@@ -144,8 +145,8 @@ export class Race {
   }
   ui() {
     const { R, L, dial } = this; dial.gaze.setAttribute('transform', `rotate(${(-R.panel).toFixed(1)})`); dial.sun.setAttribute('transform', `translate(${(Math.cos(R.sun * D) * 49).toFixed(1)} ${(-Math.sin(R.sun * D) * 49).toFixed(1)})`); dial.sun.style.opacity = 0.25 + 0.75 * R.light; dial.cone.style.fill = R.light < 0.5 ? '#8fa3c8' : R.off < 15 ? '#7fe07a' : R.off < 40 ? '#ffd35c' : '#ff7d5c'; this.tank.set(R.xe * 100); this.tank.warn(R.xe < 0.25); this.engine.el.classList.toggle('dry', R.xe <= 0);
-    const w = this.wayEl, g = Math.round(R.gap); if (w && this.run) { w.me.style.left = `${clamp(R.x / R.len, 0, 1) * 100}%`; w.it.style.left = `${clamp(R.xr / R.len, 0, 1) * 100}%`; const t = `${-g} m ahead!`; w.gap.hidden = g >= 0; if (g < 0 && w.gap.innerHTML !== t) w.gap.innerHTML = t; }
-    const q = L.tags.get('gap'); if (q) { const t = `${g} m ahead`, b = q.e.firstChild; if (b.innerHTML !== t) b.innerHTML = t; q.e.style.opacity = g > 5 && g < 235 ? 1 : 0; }
+    const w = this.wayEl, g = Math.round(R.gap); if (w && this.run) { w.me.style.left = `${clamp(R.x / R.len, 0, 1) * 100}%`; w.it.style.left = `${clamp(R.xr / R.len, 0, 1) * 100}%`; const t = tongue(`${-g} m ahead!`); w.gap.hidden = g >= 0; if (g < 0 && w.gap.innerHTML !== t) w.gap.innerHTML = t; }
+    const q = L.tags.get('gap'); if (q) { const t = tongue(`${g} m ahead`), b = q.e.firstChild; if (b.innerHTML !== t) b.innerHTML = t; q.e.style.opacity = g > 5 && g < 235 ? 1 : 0; }
   }
   result() { const R = this.R, x = Math.round(R.xe * 100); return this.done ? `Past the rocket after ${Math.round(R.passed)} seconds, with ${x >= 25 ? 'more than a quarter of the xenon' : x > 1 ? 'a little xenon' : 'an empty flask'}${x > 1 ? ' left' : ''}.` : ''; }
   dispose() { this.leave(); this.shut?.remove(); this.fx?.dispose(); for (const l of this.rings || []) l.bulbs.dispose(); }

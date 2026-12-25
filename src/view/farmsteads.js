@@ -2,44 +2,37 @@
 // windbreak of trees and, where corn or vines grow, a field of rows beside them. One every few hundred metres wherever landUse (planet.js) says
 // the land is farmed. decor.js sets those round the home field by hand; these join its lists (byTile, clears, the turning wheels) before the
 // terrain and the night lights read them. Scenery only, like the rest of the decor.
-import * as THREE from 'three';
+// The ground workers do this too, each a share (tileWorker.js, lot.js): only three's core by its path here, and in the files of the continents.
+import * as THREE from '../../vendor/three/three.core.js';
 import { R, WATER, dirOfGeo, geoOfDir, heightDir, inlandDir, landUse, smooth } from '../sim/planet.js';
 import { meshHeightCache, tileOfDir } from '../sim/tiles.js';
 import { blockedAt } from '../sim/settlements.js';
 import { FARMS } from '../sim/north.js';
 import { addEurope } from './farmsEurope.js';
 import { addAsia } from './farmsAsia.js';
-import { rng } from './toy.js';
+import { addAfrica } from './farmsAfrica.js';
+import { YARD, addYard, fieldLeft } from '../sim/yards.js';
+import { rng } from '../sim/dice.js';
+import { unload } from './lot.js';
 
-export const YARD = 27;
-const CELL = 205, SHARE = 0.85;   // one try per cell (m), how many cells get a farm, the yard's radius (m)
+export { YARD, addYard, fieldLeft };   // sim/yards.js
+const CELL = 205, SHARE = 0.85;   // one try per cell (m), how many cells get a farm
 const DEG = 180 / Math.PI / R, Y = new THREE.Vector3(0, 1, 0);
-const yards = new Map(), at = v => Math.floor(v * R / 64) + 128, keyOf = (i, j, k) => (i * 256 + j) * 256 + k;
-
-// How much of the painted fields stays at a place (1 = all, 0 = a farm's yard, which is grass).
-export function fieldLeft(x, y, z) {
-  const l = yards.get(keyOf(at(x), at(y), at(z))); if (!l) return 1;
-  let m = 1; for (const d of l) m = Math.min(m, smooth(YARD, YARD + 16, Math.hypot(x - d.x, y - d.y, z - d.z) * R));
-  return m;
-}
-export function addYard(d) {
-  const e = (YARD + 16) / R;
-  for (let i = at(d.x - e); i <= at(d.x + e); i++) for (let j = at(d.y - e); j <= at(d.y + e); j++) for (let k = at(d.z - e); k <= at(d.z + e); k++) { const q = keyOf(i, j, k), l = yards.get(q); if (l) l.push(d); else yards.set(q, [d]); }
-}
 
 // What it takes to set a yard on the land. Places are [lat, lon]; a site S is { la, lo, yaw, d }.
-export function yardTools(scene, decor, models) {
-  const { kinds, byTile, clears, life } = decor, ground = meshHeightCache(), lu = [0, 0];
+// to: { kinds, models, clears, lay(tile, kind, thing), turn(thing, wheel, at, rate, fit): a turning wheel on a windpump, or the sails of a mill }.
+export function yardTools({ kinds, clears, lay, turn }) {
+  const ground = meshHeightCache(), lu = [0, 0];
   const V = a => new THREE.Vector3(a[0], a[1], a[2]);
   const step = (la, lo, e, n) => V(dirOfGeo(la + n * DEG, lo + e * DEG / Math.cos(la * Math.PI / 180)));
   const farmAt = d => { const [la, lo] = geoOfDir(d.x, d.y, d.z), h = heightDir(d.x, d.y, d.z); return h < WATER + 1.5 ? [0, h] : [landUse(d.x, d.y, d.z, la, lo, h, 0, lu)[0], h]; };
 
   // Nothing of the towns or roads within m metres of a place.
   const free = (la, lo, m) => { for (let q = 0, n = Math.ceil(m); q < n; q++) { const t = q / n * 6.283, p = dirOfGeo(la + Math.sin(t) * m * DEG, lo + Math.cos(t) * m * DEG / Math.cos(la * Math.PI / 180)); if (clears.has(p)) return false; } return true; };
-  // How far the ground falls over a yard with radius m (Infinity in the wet).
-  const fall = (la, lo, m, h = null) => {
+  // How far the ground falls over a yard with radius m (Infinity in the wet). It stops looking once that is more than `most`.
+  const fall = (la, lo, m, h = null, most = Infinity) => {
     let a = h ?? Infinity, b = h ?? -Infinity;
-    for (let q = 0; q < 12; q++) { const t = q * 0.5236, k = q % 2 ? m : m * 0.55, p = step(la, lo, Math.cos(t) * k, Math.sin(t) * k), g = heightDir(p.x, p.y, p.z); if (g < WATER + 0.7) return Infinity; a = Math.min(a, g); b = Math.max(b, g); }
+    for (let q = 0; q < 12; q++) { const t = q * 0.5236, k = q % 2 ? m : m * 0.55, p = step(la, lo, Math.cos(t) * k, Math.sin(t) * k), g = heightDir(p.x, p.y, p.z); if (g < WATER + 0.7) return Infinity; a = Math.min(a, g); b = Math.max(b, g); if (b - a > most) break; }
     return b - a;
   };
 
@@ -52,24 +45,31 @@ export function yardTools(scene, decor, models) {
     const B = k.geo.boundingBox, rad = Math.max(B.max.x, B.max.z) * scale, o = ahead.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(Y, d).invert()), yaw = Math.atan2(-o.z, o.x) + turn;
     // on the lowest of the corners, so nothing hangs in the air on a slope
     let h = ground(d.x, d.y, d.z); if (rad > 3) for (let q = 0; q < 4; q++) { const t = q * 1.571 + 0.785, p = step(S.la, S.lo, x * c + z * s + Math.cos(t) * rad * 0.8, x * s - z * c + Math.sin(t) * rad * 0.8); h = Math.min(h, ground(p.x, p.y, p.z)); }
-    const id = tileOfDir(d.x, d.y, d.z).id; if (!byTile.has(id)) byTile.set(id, {});
     const thing = { d, h: h - sink, scale: new THREE.Vector3(scale, scale, scale), yaw };
-    (byTile.get(id)[kind] ||= []).push(thing); clears.add(d, rad + 2.5);
+    lay(tileOfDir(d.x, d.y, d.z).id, kind, thing); clears.add(d, rad + 2.5);
     return thing;
   };
-  // A turning wheel on a windpump, or the sails of a mill.
-  const turn = (p, kind, at, rate, fit = 1) => {
-    const m = models[kind]; if (!p || !m) return;
-    const holder = new THREE.Group(), wheel = new THREE.Mesh(m.geo, m.mat);
-    holder.position.copy(p.d).multiplyScalar(R + p.h); holder.quaternion.setFromUnitVectors(Y, p.d).multiply(new THREE.Quaternion().setFromAxisAngle(Y, p.yaw)); holder.scale.setScalar(fit); holder.visible = false;
-    wheel.position.set(...at); wheel.castShadow = true; holder.add(wheel); scene.add(holder); life.rotors.push({ holder, rotor: wheel, rate });
-  };
-  return { kinds, byTile, step, farmAt, free, fall, put, turn, clears };
+  return { kinds, step, farmAt, free, fall, put, lay, turn, clears };
 }
+const wheelsOn = (scene, decor, models) => (p, kind, at, rate, fit = 1) => {
+  const m = models[kind]; if (!p || !m) return;
+  const holder = new THREE.Group(), wheel = new THREE.Mesh(m.geo, m.mat);
+  holder.position.copy(p.d).multiplyScalar(R + p.h); holder.quaternion.setFromUnitVectors(Y, p.d).multiply(new THREE.Quaternion().setFromAxisAngle(Y, p.yaw)); holder.scale.setScalar(fit); holder.visible = false;
+  wheel.position.set(...at); wheel.castShadow = true; holder.add(wheel); scene.add(holder); decor.life.rotors.push({ holder, rotor: wheel, rate });
+};
 
-export function addFarmsteads(scene, decor, models) {
-  if (!decor.kinds.barn || !decor.kinds.farmhouse) return 0;
-  const tools = yardTools(scene, decor, models), { kinds, step, farmAt, free, put, turn, clears } = tools, r = rng(2741), seen = new Set(), sites = [];
+// The farms of the whole Earth, a continent after the other; or those the workers have worked out (made: [{ lot, yards, sites }], in the same order).
+export function addFarmsteads(scene, decor, models, made = null) {
+  const to = { kinds: decor.kinds, models, clears: decor.clears, lay: decor.lay, turn: wheelsOn(scene, decor, models) };
+  if (!made) return FARMING.flatMap(f => f.add({ ...yardTools(to), models })).map(S => [S.la, S.lo]);
+  for (const m of made) { unload(m.lot, to); for (let i = 0; i < m.yards.length; i += 3) addYard({ x: m.yards[i], y: m.yards[i + 1], z: m.yards[i + 2] }); } return made.flatMap(m => m.sites);
+}
+// ms: about how long each takes, so the workers can share them evenly.
+export const FARMING = [{ add: addAmerica, ms: 60 }, { add: addEurope, ms: 350 }, { add: addAsia, ms: 450 }, { add: addAfrica, ms: 110 }];
+
+function addAmerica({ kinds, models, step, farmAt, free, put, turn, clears }) {
+  if (!kinds.barn || !kinds.farmhouse) return [];
+  const r = rng(2741), seen = new Set(), sites = [];
   for (const [a, b, c, e] of FARMS) for (let i = Math.floor(a / DEG / CELL); i < b / DEG / CELL; i++) {
     const la0 = (i + 0.5) * CELL * DEG, w = CELL * DEG / Math.cos(la0 * Math.PI / 180);
     for (let j = Math.floor(c / w); j < e / w; j++) {
@@ -104,5 +104,5 @@ export function addFarmsteads(scene, decor, models) {
       if (!clears.has([p.x, p.y, p.z]) && farmAt(p)[0] > 0.3 && !(inlandDir(p.x, p.y, p.z)?.d < 9)) put(S, crop, x, z, 0, 1, 0.12);
     }
   }
-  return sites.concat(addEurope(tools), addAsia(tools)).map(S => [S.la, S.lo]);
+  return sites;
 }

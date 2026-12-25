@@ -1,27 +1,28 @@
 // Everything the yard says. A caption is at most two short sentences: the player does something, the picture shows it, then the words name it.
-export const TITLE = { m4: 'Your first rocket', m5: 'To the edge of space', m6: 'Two rockets in one', m7: 'The glass satellite', m8: 'Into orbit', m11: 'Round the Moon', m12: 'Down to the Moon', own: 'Your own rocket' };
-export const TASK = { m4: 'Climb 800 m, float back down', m5: 'Touch the edge of space', m6: 'Climb to 2,000 m', m7: 'Carry glass up to 1,200 m', m8: 'Fast enough for orbit', m11: 'Fly there and come back', m12: 'Land on it', own: 'Stack whatever you like' };
-export const NAME = { nose: 'Nose cone', chutepack: 'Parachute', tank_s: 'Small tank', tank_l: 'Large tank', engine_l: 'Liquid engine', engine_3: 'Triple engine', engine_v: 'Wide engine', solid: 'Solid motor', booster: 'Boosters', decoupler: 'Decoupler', fins: 'Fins', fairing_base: 'Shell ring', fairing: 'Shells', glasssat: 'Satellite', capsule: 'Capsule', service: 'Service module', lander: 'Moon lander', probe: 'Ion probe' };
+import { BUILDS } from '../sim/parts.js';
+export const TITLE = { m4: 'Your first rocket', m5: 'To the edge of space', m6: 'Two rockets in one', m7: 'The glass lantern', m8: 'The real Lantern', m11: 'Round the Moon', m12: 'Down to the Moon', own: 'Your own rocket' };
+export const TASK = { m4: 'Ingrid’s camera, up to 1,600 m', m5: 'Through the golden hoop', m6: 'Fly higher than Ingrid', m7: 'Carry glass up to 2,400 m', m8: 'It has to stay up there', m11: 'Four pictures for June', m12: 'Land where nothing blows', own: 'Stack whatever you like' };
+export const NAME = { nose: 'Nose cone', chutepack: 'Parachute', tank_s: 'Small tank', tank_l: 'Large tank', engine_l: 'Liquid engine', engine_3: 'Triple engine', engine_v: 'Wide engine', solid: 'Solid motor', booster: 'Boosters', decoupler: 'Decoupler', fins: 'Fins', fairing_base: 'Shell ring', fairing: 'Shells', glasssat: 'Lantern', capsule: 'Capsule', service: 'Service module', lander: 'Moon lander', probe: 'Ion probe' };
 export const HELLO = {
-  m4: 'Your first rocket! Tap the <b>solid motor</b> on the train: something has to push.',
-  m5: 'A new engine, and this one has a throttle. Tap the <b>liquid engine</b>.',
-  m6: 'Two rockets in one! The lower one carries the upper one. Start with an <b>engine</b>.',
-  m7: 'Today it carries a satellite made of <b>glass</b>. So be gentle! Start with an <b>engine</b>.',
-  m8: 'Orbit takes twice as much speed, so this one gets big. Start with the <b>triple engine</b>.',
-  m11: 'The biggest rocket so far, with a <b>capsule</b> on top. Start with the triple engine.',
-  m12: 'The heaviest load of all: a <b>Moon lander</b>. Start with the triple engine, it will be needed.',
+  m4: 'Your first rocket, with <b>Ingrid’s camera</b> in the nose! Tap the <b>solid motor</b> on the train.',
+  m5: 'This time with a <b>throttle</b>, so you can stop where you want. Tap the <b>liquid engine</b>.',
+  m6: 'Ingrid never throws anything away. <b>You will!</b> Two rockets in one: start with an <b>engine</b>.',
+  m7: 'Maya’s practice lantern is made of <b>window glass</b>. So be gentle! Start with an <b>engine</b>.',
+  m8: 'The <b>real Lantern!</b> It must never fall down again, so this one gets big. Start with the <b>triple engine</b>.',
+  m11: 'The biggest rocket I ever built. <b>You</b> sit on top, with June’s camera. Start with the triple engine.',
+  m12: 'Your mum will be watching the Moon tonight. Start with the triple engine: the <b>lander</b> is heavy!',
   own: 'No plan today. Tap whatever you like, then let the wind machine have a go at it.',
 };
 export const DID = {
-  nose: 'A point parts the air.', chutepack: 'What goes up must come down gently.', tank_s: 'Orange is fuel, blue is oxygen.', tank_l: 'A lot to drink, and a lot to lift.', engine_l: 'An engine with a throttle!', engine_3: 'Three bells for a heavy rocket.', engine_v: 'A wide bell, made for empty space.', solid: 'Big push, no off-switch.', booster: 'Two helpers for the heavy start.', decoupler: 'This ring lets go when the stage below is empty.', fins: 'Feathers for an arrow: the nose stays in front.', fairing_base: 'The shells will stand on this ring.', fairing: 'Now no wind gets in there.', glasssat: 'Careful, that is glass!', capsule: 'Its blunt end is a shield against fire.', service: 'Engine, fuel and sun panels for the trip.', lander: 'Gold foil and four folded legs.', probe: 'A whisper of an engine, and very patient.',
+  nose: 'A point parts the air.', chutepack: 'Ingrid wants her camera back in one piece!', tank_s: 'Orange is fuel, blue is oxygen.', tank_l: 'A lot to drink, and a lot to lift.', engine_l: 'An engine with a throttle!', engine_3: 'Three bells for a heavy rocket.', engine_v: 'A wide bell, made for empty space.', solid: 'Big push, no off-switch.', booster: 'Two helpers for the heavy start.', decoupler: 'This ring lets go when the stage below is empty.', fins: 'Feathers for an arrow: the nose stays in front.', fairing_base: 'The shells will stand on this ring.', fairing: 'Now no wind gets in there.', glasssat: 'Careful, that is window glass!', capsule: 'Its blunt end is a shield against fire.', service: 'Engine, fuel and sun panels for the trip.', lander: 'Gold foil and four folded legs.', probe: 'A whisper of an engine, and very patient.',
 };
 export const NEXT = {
-  nose: 'Now a pointed <b>nose</b> on top.', chutepack: 'Now the <b>parachute</b>, for the way down.', tank_s: 'Now a <b>small tank</b> for the engine to drink from.', tank_l: 'Now the <b>large tank</b>: it will be thirsty.', engine_l: 'Now an <b>engine</b>: something has to push.', engine_3: 'Now the <b>triple engine</b>: this one gets heavy.', engine_v: 'Now the engine with the <b>wide bell</b>.', solid: 'Now the <b>solid motor</b>: something has to push.', booster: 'Now hang the two <b>boosters</b> beside it.', decoupler: 'Now the <b>decoupler</b>, so the empty stage can fall away.', fins: 'Now the <b>fins</b>, right at the bottom.', fairing_base: 'Now the <b>shell ring</b>.', fairing: 'Now close the <b>shells</b> over it.', glasssat: 'Now the <b>glass satellite</b>.', capsule: 'Now the <b>capsule</b>, at the very top.', service: 'Now the <b>service module</b>.', lander: 'Now the <b>Moon lander</b>.',
+  nose: 'Now a pointed <b>nose</b> on top.', chutepack: 'Now the <b>parachute</b>, for the way down.', tank_s: 'Now a <b>small tank</b> for the engine to drink from.', tank_l: 'Now the <b>large tank</b>: it will be thirsty.', engine_l: 'Now an <b>engine</b>: something has to push.', engine_3: 'Now the <b>triple engine</b>: this one gets heavy.', engine_v: 'Now the engine with the <b>wide bell</b>.', solid: 'Now the <b>solid motor</b>: something has to push.', booster: 'Now hang the two <b>boosters</b> beside it.', decoupler: 'Now the <b>decoupler</b>, so the empty stage can fall away.', fins: 'Now the <b>fins</b>, right at the bottom.', fairing_base: 'Now the <b>shell ring</b>.', fairing: 'Now close the <b>shells</b> over it.', glasssat: 'Now the <b>glass lantern</b>.', capsule: 'Now the <b>capsule</b>, at the very top.', service: 'Now the <b>service module</b>.', lander: 'Now the <b>Moon lander</b>.',
 };
 export const AGAIN = { engine_l: 'Now a second <b>engine</b>, for the stage on top.', tank_s: 'Now one more <b>small tank</b>.', decoupler: 'Now the second <b>decoupler</b>.' };
 // The surprise of a mission, one of the Moments. As long as it has not been tried, the words must not give it away.
 export const HUSH = { stage: { did: { decoupler: 'A strong ring, full of springs. You will soon see why!' }, next: { decoupler: 'Now the <b>decoupler</b>: it holds the two rockets together.' } }, bell: { did: { engine_v: 'What a <b>huge</b> bell!' } } }, TRY = { m6: 'stage', m8: 'bell', m12: 'flop' };
-export const TRIPS = [[210, '800 m'], [400, 'orbit'], [610, 'Moon']], GOAL = { m4: '800 m', m5: 'space', m6: '2,000 m', m7: '1,200 m', m8: 'orbit', m11: 'Moon', m12: 'Moon' };   // speeds, and what the trip's own mark is called
+export const TRIPS = [[BUILDS.m4.need, '1,600 m'], [BUILDS.m8.need, 'orbit'], [BUILDS.m12.need, 'Moon']], GOAL = { m4: '1,600 m', m5: 'space', m6: '4,000 m', m7: '2,400 m', m8: 'orbit', m11: 'Moon', m12: 'Moon' };   // speeds, and what the trip's own mark is called
 export const STAGE = ['#ff7a5c', '#ffc93c', '#6fcf6a', '#a99bff', '#62b8ff', '#ff9ad0'];
 
 // The signs on the rocket, when they are tapped.
@@ -47,8 +48,8 @@ export const INSIDE = {
   decoupler: ['This ring holds two rockets together. Until somebody presses the <b>button</b>!', 'Click! The bolts let go, and <b>springs</b> push the two halves apart.'],
   fins: ['Inside a fin? <b>More fin!</b> Its work is outside, where it catches the air.', 'They can turn a little. Right at the tail, that swings the <b>whole rocket</b> round.'],
   nose: ['The air slides past a point. Hold the button and take the <b>point</b> off!', 'On a flat top the air piles up, like snow on a shovel. That is nearly <b>four times</b> the drag!'],
-  fairing: ['Two shells keep the wind away from the satellite. <b>Open them!</b>', 'They only open where there is no wind. Then they fall away: empty shells are just <b>weight</b>.'],
-  fairing_base: ['The shells stand on this ring, and so does the satellite. <b>Open them!</b>', 'Like a flower! But only where there is <b>no wind</b>, or it would tear them off.'],
+  fairing: ['Two shells keep the wind away from the lantern. <b>Open them!</b>', 'They only open where there is no wind. Then they fall away: empty shells are just <b>weight</b>.'],
+  fairing_base: ['The shells stand on this ring, and so does the lantern. <b>Open them!</b>', 'Like a flower! But only where there is <b>no wind</b>, or it would tear them off.'],
   moon: ['The Moon: many stars, and <b>no air</b>. You are falling, so pull the cord!', 'Flop! Nothing fills it, and you fall <b>faster and faster</b>. Now try it at home.', 'Here the <b>air</b> fills it like a sail. On the Moon only an <b>engine</b> can slow you down.'],
   chutepack: ['A whole parachute, pressed as flat as a pancake. <b>Pull the cord!</b>', 'It opens small first, then wide. All at once, the <b>jerk</b> would tear it to pieces.'],
   glasssat: ['Two sun panels, folded up like a letter. <b>Unfold them!</b>', 'Sunlight on the panels makes electricity. And yes, the rest is really <b>glass</b>!'],

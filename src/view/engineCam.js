@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { plainMaterial } from './chunks.js';
 import { Overlay } from '../garage/air.js';
+import { t as tongue } from '../story/lang.js';
 
 const $ = id => document.getElementById(id), D = Math.PI / 180, clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const LAMP = new THREE.Vector3(-0.42, 0.66, 0.62).normalize();   // where the light comes from in the window: over your left shoulder
@@ -35,7 +36,7 @@ export class EngineCam {
 
   // What the plane's engine does, dt seconds on.
   frame(P, dt) {
-    if (!this.on) return; const kind = P.kind === 'jet' ? 'jet' : 'racer'; if (this.kind !== kind) { this.kind = kind; this.now = null; this.card.dataset.kind = kind; this.card.querySelector('h3').textContent = kind === 'jet' ? 'The jet engine' : 'One of the seven pots'; this.words.innerHTML = (kind === 'jet' ? ['Squeeze', 'Burn', 'Turn', 'Push'] : STROKES).map(w => `<b>${w}</b>`).join(''); this.rig(kind).then(r => { if (this.kind !== kind) return; this.now = r; for (const k in this.rigs) this.rigs[k].then(q => { if (q) q.set.visible = q === r; }); }); }
+    if (!this.on) return; const kind = P.kind === 'jet' ? 'jet' : 'racer'; if (this.kind !== kind) { this.kind = kind; this.now = null; this.card.dataset.kind = kind; this.card.querySelector('h3').textContent = tongue(kind === 'jet' ? 'The jet engine' : 'One of the seven pots'); this.words.innerHTML = (kind === 'jet' ? ['Squeeze', 'Burn', 'Turn', 'Push'] : STROKES).map(w => `<b>${tongue(w)}</b>`).join(''); this.rig(kind).then(r => { if (this.kind !== kind) return; this.now = r; for (const k in this.rigs) this.rigs[k].then(q => { if (q) q.set.visible = q === r; }); }); }
     const r = this.now; if (!r) return; const air = P.rho / 1.225; if (dt > 0) kind === 'jet' ? this.runJet(r, P, dt, air) : this.runPots(r, P, dt, air);
   }
   runPots(r, P, dt, air) {
@@ -50,7 +51,7 @@ export class EngineCam {
     const J = r.jet, e = J.e; e.n = P.n; e.lit = P.lit; e.air = P.n * air; e.gas = e.temp = P.egt || 15; e.thrust = P.push || 0; J.fuel = P.lit; J.update(dt, { density: air }); const s = P.lit ? 4 : P.n > 0.05 ? 1 : 0; if (s !== this.stroke) { this.stroke = s;[...this.words.children].forEach((w, i) => w.classList.toggle('on', i < s)); }
     this.say(P.lit ? `Shaft ${Math.round(P.n * 100)}% · gas ${Math.round((P.egt || 15) / 10) * 10}°C · air\u00a0${Math.round(air * 100)}%` : `The fire is out · air\u00a0${Math.round(air * 100)}%`);
   }
-  say(t) { if (t !== this.said) { this.said = t; this.text.textContent = t; } }
+  say(t) { if (t !== this.said) { this.said = t; this.text.textContent = tongue(t); } }
 
   // Into the hole of its card. sun: where the world's light comes from; the window turns with it, so its lamp never moves.
   draw(sun) {

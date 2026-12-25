@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { GEO_BASIS } from '../sim/planet.js';
 import { EDGE_GLSL } from '../sim/ice.js';
 import { SHORE_GLSL } from './shoreGround.js';
+import { placeGlsl, placeUniforms } from './placeGround.js';
 
 export const seaTime = { value: 0 };
 // Other modules can patch the sea shader too (inlandWater.js blends river mouths into it): each is called with the
@@ -61,15 +62,15 @@ export function seaMaterial() {
   };
   m.userData.uniforms = U;
   m.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, U);
+    Object.assign(sh.uniforms, U, placeUniforms);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float depth;\nvarying float vDepth;\nvarying vec3 vW;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDepth = depth;\nvW = (modelMatrix * vec4(position, 1.0)).xyz;');
+      .replace('#include <common>', '#include <common>\nattribute float depth, bed;\nvarying float vDepth, vBed;\nvarying vec3 vW;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDepth = depth; vBed = bed;\nvW = (modelMatrix * vec4(position, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform float uT, uShelf, uSurf, uSurfReach, uSurfFreq, uSurfWidth, uSurfSlope, uBand, uCaps, uGlint, uLace, uEdge, uMirror; uniform mat3 uGeo; uniform vec3 uSkyC, uDeep, uMid, uShallow, uShore, uFoam, uIce, uIce2, uWind, uWetSand;
-        varying float vDepth; varying vec3 vW;
-        ${NOISE}${EDGE_GLSL}${SHORE_GLSL}${BEND_GLSL}`)
+        varying float vDepth, vBed; varying vec3 vW;
+        ${NOISE}${EDGE_GLSL}${SHORE_GLSL}${BEND_GLSL}${placeGlsl('sHash13', 'sNoise')}`)
       .replace('#include <lights_pars_begin>', `#include <lights_pars_begin>\n${LOWSKY_GLSL}`)
       .replace('#include <color_fragment>', `
         vec3 up = normalize(vW);
@@ -85,23 +86,28 @@ export function seaMaterial() {
 
         { float plata = plataAt(normalize(uGeo * vW), sand * 0.6 + sNoise(vW * 0.0052 + 3.0) * 0.4); if (plata > 0.0) water = plataWater(water, plata, 1.6); }   // the brown river at Buenos Aires
 
-        // Pack ice around Antarctica and in the Arctic: polygon floes with dark cracks of open water.
+        placeAt(normalize(uGeo * vW)); water = placeSea(water, vW, d, fw);   // reefs, sandbanks and the deep hole of a place built by hand
+
+        // Pack ice around Antarctica and in the Arctic: organic warped drift floes with open leads and ice shelves.
         vec3 g = normalize(uGeo * vW);
         float iceZone = smoothstep(-0.866, -0.905, g.z) + smoothstep(0.93, 0.965, g.z);
         float floe = 0.0;
         if (abs(g.z) > 0.838) {   // 57 degrees
-          float cover = iceCover(g, d, sNoise(vW * 0.006));
+          float cover = iceCover(g, d, sNoise(vW * 0.006)) * (1.0 - gPcalm);
           if (cover > 0.001) {
-            vec3 q = vW / 23.0, ip = floor(q), fp = fract(q);
+            vec3 bend = (vec3(sNoise(vW * 0.024), sNoise(vW * 0.024 + 17.0), sNoise(vW * 0.024 + 37.0)) - 0.5) * 13.0
+                      + (vec3(sNoise(vW * 0.095), sNoise(vW * 0.095 + 7.0), sNoise(vW * 0.095 + 19.0)) - 0.5) * 2.4;
+            vec3 q = (vW + bend) / 29.0, ip = floor(q), fp = fract(q);
             float F1 = 9.0, F2 = 9.0; vec3 id1 = vec3(0.0);
             for (int k = -1; k <= 1; k++) for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
-              vec3 o = vec3(float(i), float(j), float(k)), r = o + 0.15 + 0.7 * sHash33(ip + o) - fp;
+              vec3 o = vec3(float(i), float(j), float(k)), r = o + 0.12 + 0.76 * sHash33(ip + o) - fp;
               float dd = dot(r, r);
               if (dd < F1) { F2 = F1; F1 = dd; id1 = ip + o; } else if (dd < F2) F2 = dd;
             }
-            float edge = sqrt(F2) - sqrt(F1), rnd = sHash13(id1 * 1.7 + 3.1);
-            float present = step(rnd, cover) * smoothstep(0.03, 0.08, edge);
-            vec3 ice = mix(uIce, uIce2, sHash13(id1 + 7.7) * 0.55) * mix(0.84, 1.0, smoothstep(0.07, 0.2, edge)) * 1.24;   // as bright as the ice on land
+            float edge = sqrt(F2) - sqrt(F1) + (sNoise(vW * 0.085) - 0.5) * 0.045, rnd = sHash13(id1 * 1.7 + 3.1);
+            float clus = clamp(cover + (sand - 0.5) * 0.28, 0.0, 1.0), gap = mix(0.10, 0.028, clus) + 0.03 * sHash13(id1 + 13.3);
+            float present = step(rnd, clus) * smoothstep(gap, gap + 0.038, edge);
+            vec3 ice = mix(uIce, uIce2, sHash13(id1 + 7.7) * 0.52) * mix(0.84, 1.0, smoothstep(gap + 0.03, gap + 0.14, edge)) * 1.24;   // as bright as the ice on land
             float far = 1.0 - detail;                          // too small to see from orbit: a soft white wash
             floe = mix(present, cover * 0.8, far);
             water = mix(water, mix(ice, uIce * 1.18, far), floe);
@@ -128,9 +134,10 @@ export function seaMaterial() {
         float cw = uSurfWidth * (0.45 + 0.9 * sNoise(vW * 0.05 + 9.0));
         float crest = smoothstep(0.0, 0.04, c) * (1.0 - smoothstep(0.04, 0.04 + cw, c)) * (0.5 + 0.5 * lace + 0.25 * smoothstep(0.6, 0.9, l1));
         crest = max(crest, (1.0 - smoothstep(0.05, 0.45, c)) * lace * 0.7);
-        float bed = fwidth(d) / max(fw * 0.7, 1e-4);           // how fast the depth grows here (m per m)
+        float bed = vBed * 1.2;                                // smooth vertex-averaged seabed slope (m per m)
         crest *= smoothstep(uSurfSlope * 0.4, uSurfSlope, bed) * (1.0 - smoothstep(0.28, 0.5, bed));   // no surf rings on flat shallow bays, nor along a fjord's steep walls
         crest *= (1.0 - smoothstep(uSurfReach * 0.37, uSurfReach, d)) * smoothstep(0.08, 0.2, dd) * smoothstep(0.42, 0.62, sNoise(vW * 0.04 + vec3(uT * 0.04)));
+        crest *= 1.0 - gPcalm * smoothstep(0.25, 0.6, dd);
         // White foam at the waterline (thicker and thinner along the shore), then lace in the shallows behind it.
         float band = max(uBand * (0.55 + 0.9 * sNoise(vW * 0.16 + 1.0)), fw * 0.045);   // keep about a pixel of foam rim even from space
         float shore = (1.0 - smoothstep(band * 0.45, band, dd + wob * 0.1)) * (0.8 + 0.2 * sNoise(vW * 0.3));

@@ -1,6 +1,6 @@
 // The Moon's ground: plains, highlands and craters, as one height field in the Moon's own axes (x toward the Earth,
 // y north, z = x × y). Physics and drawing both read moonHeight, like heightDir for the Earth.
-import { MOON, moonFrame, moonPos, moonSpace } from './celestial.js';
+import { MOON, SUN, eclipseAt, moonFrame, moonPos, moonSpace, sunDir } from './celestial.js';
 import { cross, dot, len, mul, sub, unit } from './vec.js';
 
 export const RM = MOON.radius, D2R = Math.PI / 180;
@@ -68,6 +68,36 @@ export function moonGround(q) { const d = unit(q); return { d, h: moonHeight(d),
 // ---------- For drawing and exploring ----------
 // The Moon in the game world (which turns with the Earth) at time t: its centre and its axes.
 export function moonInWorld(t) { const f = moonFrame(t); return { p: moonPos(t), x: f.toEarth, y: f.north, z: f.side.map(v => -v) }; }
+
+// Fraction of the Sun's disc hidden behind the Moon from world point p: close to the Moon it traces the real terrain
+// horizon (highlands and crater rims, not only the 1600 m sphere), blending into eclipseAt() farther out.
+export function moonSunHidden(p, t) {
+  const W = moonInWorld(t), dx = p[0] - W.p[0], dy = p[1] - W.p[1], dz = p[2] - W.p[2], r = Math.hypot(dx, dy, dz);
+  if (r > RM + 5000) return eclipseAt(p, t);
+  const sW = sunDir(t), rs = SUN.angularRadius;
+  const up = [(dx * W.x[0] + dy * W.x[1] + dz * W.x[2]) / r, (dx * W.y[0] + dy * W.y[1] + dz * W.y[2]) / r, (dx * W.z[0] + dy * W.z[1] + dz * W.z[2]) / r];
+  const s = [dot(sW, W.x), dot(sW, W.y), dot(sW, W.z)], su = dot(up, s), elev = Math.asin(Math.max(-1, Math.min(1, su)));
+  let hid;
+  if (elev > 0.6) hid = 0;
+  else if (r > RM + 28 && elev < -Math.acos((RM - 22) / r) - rs) hid = 1;
+  else {
+    const fx = s[0] - up[0] * su, fy = s[1] - up[1] * su, fz = s[2] - up[2] * su, fl = Math.hypot(fx, fy, fz);
+    if (fl < 1e-6) hid = su < 0 ? 1 : 0;
+    else {
+      const fwd = [fx / fl, fy / fl, fz / fl], a0 = 2 / RM, aMax = Math.min(Math.PI * 0.55, Math.acos(Math.min(1, (RM - 22) / Math.max(r, RM - 22))) + 0.22);
+      const at = a => { const ca = Math.cos(a), sa = Math.sin(a), h = RM + moonHeight([up[0] * ca + fwd[0] * sa, up[1] * ca + fwd[1] * sa, up[2] * ca + fwd[2] * sa], a > 0.35 ? 1 : 0); return Math.atan2(h * ca - r, h * sa); };
+      let hor = -Math.PI / 2, bestA = a0; const k = Math.pow(aMax / a0, 1 / 36);
+      for (let i = 0, a = a0; i <= 36; i++, a *= k) { const ang = at(a); if (ang > hor) { hor = ang; bestA = a; } }
+      let lo = Math.max(a0, bestA / k), hi = Math.min(aMax, bestA * k);
+      for (let i = 0; i < 4; i++) { const m1 = lo + (hi - lo) * 0.382, m2 = lo + (hi - lo) * 0.618, v1 = at(m1), v2 = at(m2); if (v1 > hor) hor = v1; if (v2 > hor) hor = v2; if (v1 > v2) hi = m2; else lo = m1; }
+      if (elev >= hor + rs) hid = 0;
+      else if (elev <= hor - rs) hid = 1;
+      else { const u = (hor + rs - elev) / (2 * rs); hid = u * u * (3 - 2 * u); }
+    }
+  }
+  const far = smooth(RM + 3000, RM + 5000, r);
+  return far > 0 ? hid + (eclipseAt(p, t) - hid) * far : hid;
+}
 
 // What people call the dark plains, in the order of MARIA.
 const SEAS = ['the Sea of Rains', 'the Sea of Serenity', 'the Sea of Tranquility', 'the Sea of Crises', 'the Sea of Fertility', 'the Sea of Nectar', 'the Sea of Clouds', 'the Sea of Moisture', 'the Ocean of Storms', 'the Ocean of Storms', 'the Sea of Islands', 'the Sea of Cold', 'the Sea of Vapours', 'the Moscow Sea'];

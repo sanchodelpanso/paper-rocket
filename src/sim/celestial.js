@@ -1,7 +1,7 @@
 // The Sun, the Earth and the Moon: one clock, real orbital mechanics, scaled to the toy planet.
 //
-// Scale (decided Dec 2026): the Earth is 6 km in radius and spins once every 24 minutes (1 real minute = 1 game
-// hour). The Moon is 1.6 km in radius, 50 km away, with 1/6 of the Earth's surface gravity, and goes round in ~62 min.
+// Scale (decided Dec 2026): the Earth is 12 km in radius and spins once every 24 minutes (1 real minute = 1 game
+// hour). The Moon is 1.6 km in radius, 50 km away, with 1/6 of the Earth's surface gravity, and goes round in ~31 min.
 // A year is 365.25 days (146 real hours), with the real 23.44° tilt, so the seasons are set by the date.
 //
 // Frames. The game world is fixed to the Earth (home field at +Y, see planet.js), so it turns with the planet:
@@ -20,7 +20,7 @@ export const YEAR = 365.25 * DAY;                  // s
 export const SIDEREAL_DAY = 1 / (1 / DAY + 1 / YEAR);
 export const OMEGA = 2 * Math.PI / SIDEREAL_DAY;   // Earth's spin, rad/s (4.375e-3)
 export const TILT = 23.44 * D2R;
-export const GM_EARTH = G0 * R * R;                // 3.53e8 m³/s²
+export const GM_EARTH = G0 * R * R;                // 1.41e9 m³/s²
 
 export const MOON = {
   radius: 1600,
@@ -29,10 +29,12 @@ export const MOON = {
   i: 5.145 * D2R,                   // to the ecliptic
   node: 125 * D2R,                  // ascending node (fixed: the real 18.6-year regression is far too slow to see)
   peri: 318 * D2R,                  // argument of perigee
-  gm: 1.62 * 1600 * 1600,           // surface gravity 1.62 m/s² → 4.15e6 m³/s² (Earth/85)
+  gm: 1.62 * 1600 * 1600,           // surface gravity 1.62 m/s² → 4.15e6 m³/s² (Earth/192)
 };
 MOON.n = Math.sqrt((GM_EARTH + MOON.gm) / MOON.a ** 3);   // mean motion, rad/s
-MOON.period = 2 * Math.PI / MOON.n;                       // ~3716 s
+MOON.period = 2 * Math.PI / MOON.n;                       // ~1870 s
+
+MOON.hill = MOON.a * Math.cbrt(MOON.gm / (3 * GM_EARTH));  // ~4960 m: farther from its middle than this the Earth pulls a ship away. How near counts as "at the Moon" hangs on it
 
 export const SUN = { angularRadius: 1.7 * D2R };          // drawn size; a little smaller than the Moon's 1.75–1.95°
 const N_SUN = 2 * Math.PI / YEAR;                         // the Earth's orbital rate (sets the Sun's tide)

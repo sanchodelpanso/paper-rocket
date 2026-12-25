@@ -7,8 +7,9 @@
 // brakes and a parking hold, and a few gentle helpers for young pilots (all off in pro mode).
 import RAPIER from '@dimforge/rapier3d-compat';
 import { R, G0, WATER, clamp, smooth, heightDir, sOfDir, wOfDir, dirOf } from './planet.js';
-import { tiles, tileGrid, gridIndex, tileAngle, tileDetail, isBaked, tileMesh } from './tiles.js';
+import { tiles, tileAngle, tileOfDir, tileGrid, tileMesh, nearGrid, isBaked, gridIndex, tileDetail } from './tiles.js';
 import { frameAccel } from './celestial.js';
+import { AIR } from './size.js';
 
 export const STEP = 1 / 120;
 const D2R = Math.PI / 180;
@@ -49,14 +50,15 @@ export const REST_ANGLE = Math.atan2(0.62, 4.1);
 let ready;
 export const loadPhysics = () => (ready ??= RAPIER.init());
 
-// The air. Thinner with height (scale height 420 m), gone by 1000 m where space begins.
-export const SCALE_H = 420;
-export const airDensity = alt => 1.225 * Math.exp(-Math.max(alt, 0) / SCALE_H) * (1 - smooth(800, 1000, alt));
+// The air. Thinner with height (scale height 840 m), gone by 2000 m where space begins.
+export const SCALE_H = 420 * AIR, SPACE = 1000 * AIR;
+export const airDensity = alt => 1.225 * Math.exp(-Math.max(alt, 0) / SCALE_H) * (1 - smooth(800 * AIR, SPACE, alt));
 // A piston engine breathes the air around it: less air, less fuel burnt, less power. Full power up to about 70 m,
 // then it fades: ~70% at 250 m, ~35% at 420 m, nothing left near 880 m (12% of sea-level air).
 // Above about 250 m it begins to starve and misfire.
-export function pistonFactor(rho) { const t = clamp((rho / 1.225 - 0.12) / 0.73, 0, 1); return (t * t * (3 - 2 * t)) ** 0.8; }
-export const STARVE = 0.55;   // below this share of sea-level air the engine coughs
+// (Thin air hits it twice: the engine burns less, and the propeller finds less to push. Hence the power AIR: the old racer stays low, though the air reaches twice as high as before.)
+export function pistonFactor(rho) { const t = clamp(((rho / 1.225) ** AIR - 0.12) / 0.73, 0, 1); return (t * t * (3 - 2 * t)) ** 0.8; }
+export const STARVE = 0.55 ** (1 / AIR);   // below this share of sea-level air the engine coughs
 
 // Lift of a cambered wing section (zero lift at −2.5°), with a rounded stall past ~15° and flat-plate lift beyond.
 // a: angle of attack in degrees; slope: lift per degree before the stall.
@@ -114,22 +116,22 @@ export const JET = {
   jet: true, mass: 2000, inertia: { x: 3400, y: 13000, z: 9500 },
   propArea: 1, gearH: 1.55, span: 9.6, f: 0.42, elevator: 17, aileron: 8.5, rudder: 13, alphaMax: 13, gMax: 5,
   gearF: 0.42, gearTime: 2.6, flap: 8, flapCd: 0.075, flapMax: 88,
-  fuelKg: 320, burn: 0.0021,                             // full tank: about 8 minutes at full power low down
+  fuelKg: 320, burn: 0.0020,                             // full tank: about 8 minutes at full power low down
   flex: 0.012, flexMass: 0.15, flexHz: 5, flexDamp: 0.35,
   inc: 1.5, chord: 1.8, side: 3.6, idleDrag: 0, damp: [16, 80, 110, 900, 130, 900],
   slot: 0.8,                                             // share of the flaps' lift that comes on top of the wing's own
   upV: 45, downV: 80, downAgl: 60, lowAgl: 10, lowV: 90,
   steer: 9500, swerve: [10500, 420], rock: 6500, hold: [260000, 52000, 39000], brakes: [0.55, 0.42],
   // Engine. Tstatic: push at full power standing still (N); it falls a little with speed (ram) and with the air to the
-  // power `lapse` (cold thin air helps a jet: at 580 m it still has 38% of its push where the piston engine has 14%).
+  // power `lapse` (cold thin air helps a jet: at 1160 m it still has 38% of its push where the piston engine has 14%).
   // idle: fan speed with the lever shut. spin: how fast the heavy fan picks up speed, [at idle, more near full] per second.
-  Tstatic: 10000, ram: 0.0013, lapse: 0.7, idle: 0.45, curve: 3.5, spin: [0.09, 0.23], slow: 0.3,
+  Tstatic: 14500, ram: 0.0013, lapse: 0.7, idle: 0.45, curve: 3.5, spin: [0.09, 0.23], slow: 0.3,
   // The fire goes out above `outAlt` and lights again only below `catchAlt`, with the wind turning the fan (`millV`, m/s).
-  outAlt: 650, catchAlt: 520, millV: 60, deadDrag: 0.05,
+  outAlt: 650 * AIR, catchAlt: 520 * AIR, millV: 60, deadDrag: 0.05,
   airbrake: 0.75,                                        // two plates on the rear fuselage: extra drag area when they are open (m²)
   chute: 5,                                              // the brake parachute that pops out after landing (drag area, m²)
   // Near the speed of sound (scaled to this small planet) the air can't get out of the way in time: drag shoots up.
-  soundV: 146, soundW: 13,
+  soundV: 185, soundW: 13,
   // Stick feel: above qFeel (Pa) the controls answer less, so a stick movement is the same pull at any speed.
   qFeel: 2600, rollV: 78,
 };
@@ -149,13 +151,31 @@ const KINDS = {
   jet: { cfg: JET, surf: JET_SURFACES, area: JET_SURFACES.filter(s => s.wing).reduce((a, s) => a + s.area, 0), rest: 0 },
 };
 
+// The near ground of a tile (tiles.js) in 4 × 4 parts: middle, radius, and its triangles with corners of their own.
+const NOW = 130, CUT = 4;   // ground closer than NOW (m) is made at once
+function cut(g) {
+  const K = CUT * CUT, lists = Array.from({ length: K }, () => []);
+  if (g.mesh) { const { idx, mesh } = g, uv = mesh.uv; for (let q = 0; q < idx.length; q += 3) { const a = 2 * idx[q], b = 2 * idx[q + 1], c = 2 * idx[q + 2], u = (uv[a] + uv[b] + uv[c]) / 196608, v = (uv[a + 1] + uv[b + 1] + uv[c + 1]) / 196608; lists[Math.min(CUT - 1, Math.floor(v * CUT)) * CUT + Math.min(CUT - 1, Math.floor(u * CUT))].push(idx[q], idx[q + 1], idx[q + 2]); } }
+  else { const I = gridOf(g.N), N = g.N, m = N / CUT; for (let j = 0, q = 0; j < N; j++) for (let i = 0; i < N; i++, q += 6) { const l = lists[Math.floor(j / m) * CUT + Math.floor(i / m)]; for (let k = 0; k < 6; k++) l.push(I[q + k]); } }
+  const P = g.pos;
+  return lists.filter(l => l.length).map(l => {
+    const a = [1e9, 1e9, 1e9], b = [-1e9, -1e9, -1e9]; for (const v of l) for (let k = 0; k < 3; k++) { const x = P[3 * v + k]; if (x < a[k]) a[k] = x; if (x > b[k]) b[k] = x; }
+    return { c: a.map((x, k) => (x + b[k]) / 2), r: Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / 2, shape() {
+      const at = new Map(), idx = new Uint32Array(l.length), pos = []; for (let i = 0; i < l.length; i++) { let v = at.get(l[i]); if (v === undefined) { at.set(l[i], v = at.size); pos.push(P[3 * l[i]], P[3 * l[i] + 1], P[3 * l[i] + 2]); } idx[i] = v; }
+      return { pos: Float32Array.from(pos), idx };
+    } };
+  });
+}
+const GRID = {}, gridOf = N => (GRID[N] ||= gridIndex(N));   // triangle lists per grid size (rough tiles are finer)
+
 export class Physics {
   constructor() {
     this.world = new RAPIER.World({ x: 0, y: 0, z: 0 });
     this.world.timestep = STEP;
     this.groundBody = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
-    this.ground = new Map();   // tile id → collider, streamed in around the plane
-    this.idx = {};   // triangle lists per grid size (rough tiles are finer)
+    this.ground = new Map();   // number of the piece → collider, streamed in around the plane
+    this.pieces = new Map();   // tile id → its ground cut into 16 parts, those within reach with a collider
+    this.patient = false;
     this.decks = [];   // floating strips (addDeck)
   }
   // A long flat deck on floats, bent to follow the curve of the sea, that wheels can roll on. at: the unit direction of its
@@ -179,21 +199,30 @@ export class Physics {
     const i = this.decks.indexOf(deck); if (i < 0) return; this.decks.splice(i, 1);
     for (const [k, c] of [...this.ground]) if (deck.cols.includes(c)) { this.ground.delete(k); this.world.removeCollider(c, false); }
   }
-  // Keep colliders for tiles within reach of a point; drop the rest.
-  // The ground below is there at once; of the tiles farther off, one is made per call (each takes 2 to 6 ms, and several at a time were a stutter in the flight).
-  stream(x, y, z, reach = 900) {
-    const r = Math.hypot(x, y, z), ux = x / r, uy = y / r, uz = z / r; let made = 0;
+  // Keep the ground within reach (m) of a point as something to hit, and give the rest back. A whole mountain tile took 20 to 200 ms (its heights, then the collision library's tree of
+  // triangles), and the flight stood still for that long; now it comes in 16 pieces of ~290 m. What lies right below is made at once, of the others `most` per call, the nearest first.
+  // patient: the ground workers will bring a tile's heights (putGrid in tiles.js); what is not urgent waits for them.
+  stream(x, y, z, reach = 700, most = 4) {
+    const r = Math.hypot(x, y, z), ux = x / r, uy = y / r, uz = z / r, want = [];
     for (const t of tiles) {
-      const off = tileAngle(t, ux, uy, uz) - t.half * 1.42, near = off < reach / R;
-      const have = this.ground.get(t.id);
-      if (near && !have) {
-        if (off > 450 / R && made++) continue;
-        const N = tileDetail(t).near, baked = isBaked(t), g = baked ? tileMesh(t) : tileGrid(t, N);   // mountain tiles have their own mesh
-        const c = this.world.createCollider(RAPIER.ColliderDesc.trimesh(g.pos, baked ? Uint32Array.from(g.idx) : this.idx[N] ||= gridIndex(N), RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES).setFriction(0.8), this.groundBody);
-        this.ground.set(t.id, c);
-      } else if (!near && have) { this.world.removeCollider(have, false); this.ground.delete(t.id); }
+      const dot = t.c[0] * ux + t.c[1] * uy + t.c[2] * uz; if (dot < 0.98) { if (this.pieces.has(t.id)) this.drop(t.id); continue; }   // over 2.4 km away
+      const off = (tileAngle(t, ux, uy, uz) - t.half * 1.02) * R, have = this.pieces.get(t.id); if (off > reach + 60) { if (have) this.drop(t.id); continue; }
+      if (off > reach && !have) continue;
+      const g = have?.g || nearGrid(t) || (off < NOW && (this.patient ? this.over(t, ux, uy, uz) : true) || !this.patient ? (isBaked(t) ? tileMesh(t) : tileGrid(t, tileDetail(t).near)) : null); if (!g) continue;
+      const P = have || { g, parts: cut(g), cols: [] }; if (!have) this.pieces.set(t.id, P);
+      P.parts.forEach((q, i) => {
+        const d = Math.hypot(q.c[0] - x, q.c[1] - y, q.c[2] - z) - q.r; if (P.cols[i]) { if (d > reach + 60) { this.world.removeCollider(P.cols[i], false); this.ground.delete(t.id * 16 + i); P.cols[i] = null; } }
+        else if (d < reach) want.push([d, t.id * 16 + i, P, i]);
+      });
+    }
+    want.sort((a, b) => a[0] - b[0]); let made = 0;
+    for (const [d, key, P, i] of want) {
+      if (d > NOW && made >= most) break; made++; const { pos, idx } = P.parts[i].shape();
+      this.ground.set(key, P.cols[i] = this.world.createCollider(RAPIER.ColliderDesc.trimesh(pos, idx, RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES).setFriction(0.8), this.groundBody));
     }
   }
+  over(t, x, y, z) { return tileAngle(t, x, y, z) < t.half * 1.42 && tileOfDir(x, y, z) === t; }   // the tile right below
+  drop(id) { const P = this.pieces.get(id); P.cols.forEach((c, i) => { if (c) { this.world.removeCollider(c, false); this.ground.delete(id * 16 + i); } }); this.pieces.delete(id); }
   step() { this.world.step(); }
 }
 
@@ -229,6 +258,7 @@ export class PlaneSim {
     // handles the gear until the pilot touches it. brake: the brake key. park: where a stopped plane is held.
     this.gear = 1; this.gearCmd = 1; this.autoGear = true; this.flaps = 0; this.flapCmd = 0; this.flapsBlown = false;
     this.brake = false; this.park = null; this.torque = 0;
+    this.ride ??= 0; this.cargo ??= 0; this.thin ??= 1;   // set by a mission (setKind clears them)
     // Engine and fuel. boost: the pilot's boost switch; boosting: whether it is actually on. temp: cylinder heads (°C).
     // wear: 0 fine … 1 seized. negG: time spent below zero g (the float carburettor runs dry).
     this.fuel = 1; this.mass = PLANE.mass; this.boost = false; this.boosting = false; this.temp = 90; this.wear = 0;
@@ -240,20 +270,24 @@ export class PlaneSim {
     this.chute = 0; this.chuteOut = false; this.landed = false;   // the jet's brake parachute: 0 packed … 1 full of air
     this.aDot = 0; this.elevBase = 0.6;   // the stall guard's memory: how fast the wing angle grows, the stick at the limit
     // Wing tip bend (m, + up) and its speed; the load the wing structure feels (g).
-    this.flex = 0; this.flexV = 0; this.wingG = 1; this.nz = 1; this.vPrev = null;
+    this.flex = 0; this.flexV = 0; this.wingG = 1; this.nz = 1; this.vPrev = null; this.sit = 1;
     this.update();
   }
 
   // Rest on the wheels at (s, w) facing along the route, or fly level at alt with speed.
   place(s, { w = 0, alt = 0, speed = 0, ground = false, throttle = 0 } = {}) {
-    const d = dirOf(s, w), up = { x: d[0], y: d[1], z: d[2] };
-    const th = s / R, east0 = { x: Math.cos(th), y: -Math.sin(th), z: 0 };
+    const d = dirOf(s, w), th = s / R; this.put(d, { x: Math.cos(th), y: -Math.sin(th), z: 0 }, ground ? heightDir(d[0], d[1], d[2]) : alt, { speed, ground, throttle });
+  }
+  // On its wheels at a place away from home: d and way are unit vectors (the place, the way it faces), top: how high the surface there lies (a deck, see addDeck).
+  stand(d, way, top) { this.put(d, { x: way[0], y: way[1], z: way[2] }, top, { ground: true }); }
+  put(d, east0, h, { speed = 0, ground = false, throttle = 0 } = {}) {
+    const up = { x: d[0], y: d[1], z: d[2] }, alt = h;
     const k = dot(east0, up), e = { x: east0.x - up.x * k, y: east0.y - up.y * k, z: east0.z - up.z * k }, el = Math.hypot(e.x, e.y, e.z);
     const east = { x: e.x / el, y: e.y / el, z: e.z / el }, right = crs(east, up);
     const a = ground ? this.rest : 0, ca = Math.cos(a), sa = Math.sin(a);
     const f = { x: east.x * ca + up.x * sa, y: east.y * ca + up.y * sa, z: east.z * ca + up.z * sa };
     const u = { x: up.x * ca - east.x * sa, y: up.y * ca - east.y * sa, z: up.z * ca - east.z * sa };
-    const r = ground ? R + heightDir(d[0], d[1], d[2]) + this.cfg.gearH + 0.02 : R + alt;
+    const r = ground ? R + h + this.cfg.gearH + 0.02 : R + h;
     const b = this.body;
     this.phys.stream(up.x * r, up.y * r, up.z * r);
     b.setTranslation({ x: up.x * r, y: up.y * r, z: up.z * r }, true);
@@ -263,7 +297,7 @@ export class PlaneSim {
     b.resetForces(true); b.resetTorques(true);
     this.throttle = throttle; this.spool = throttle; this.rpm = 450 + 2300 * throttle; this.misfire = 0;
     if (this.cfg.jet) this.setJet(throttle, ground);
-    this.touchdown = null; this.airTime = this.offWheels = ground ? 0 : 1; this.park = null;
+    this.touchdown = null; this.airTime = this.offWheels = ground ? 0 : 1; this.sit = ground ? 1 : 0; this.park = null;
     this.setGear(ground || alt < 40 ? 1 : 0, true); this.autoGear = true; this.flaps = this.flapCmd = 0; this.airbrake = this.chute = 0; this.chuteOut = this.landed = false;
     this.refuel(1);
     this.update(); this.postContacts(true);
@@ -277,7 +311,7 @@ export class PlaneSim {
     const b = this.body; this.phys.stream(pos.x, pos.y, pos.z);
     b.setTranslation(pos, true); b.setRotation(quatFromBasis(f, up, crs(f, up)), true);
     b.setLinvel({ x: f.x * speed, y: f.y * speed, z: f.z * speed }, true); b.setAngvel({ x: 0, y: 0, z: 0 }, true);
-    this.throttle = this.spool = throttle; this.rpm = 450 + 2300 * throttle; this.touchdown = null; this.airTime = this.offWheels = 1; this.misfire = 0;
+    this.throttle = this.spool = throttle; this.rpm = 450 + 2300 * throttle; this.touchdown = null; this.airTime = this.offWheels = 1; this.sit = 0; this.misfire = 0;
     if (this.cfg.jet) this.setJet(throttle, false);
     this.setGear(0, true); this.autoGear = true; this.flaps = this.flapCmd = 0; this.airbrake = this.chute = 0; this.chuteOut = this.landed = false; this.park = null;
     this.refuel(Math.max(this.fuel, 0.6));
@@ -291,7 +325,7 @@ export class PlaneSim {
   }
   // Mass follows the fuel left: `mass` is with half a tank.
   setMass() {
-    const m = this.cfg.mass + this.cfg.fuelKg * (this.fuel - 0.5), I = this.cfg.inertia;
+    const m = this.cfg.mass + this.cfg.fuelKg * (this.fuel - 0.5) + (this.cargo || 0), I = this.cfg.inertia;
     if (Math.abs(m - this.mass) < 0.5 && this._massSet) return;
     this.mass = m; this._massSet = true;
     this.body.setAdditionalMassProperties(m, { x: 0, y: 0, z: 0 }, { x: I.x, y: I.y, z: I.z }, { x: 0, y: 0, z: 0, w: 1 }, true);
@@ -339,7 +373,7 @@ export class PlaneSim {
   // setKind puts them back. Call it before place() or placeAt().
   setKind(kind = 'racer', tune = null) {
     if (!KINDS[kind]) kind = 'racer';
-    this.wind = null; this.tow = 0;
+    this.wind = null; this.tow = 0; this.cargo = 0; this.thin = 1; this.ride = 0;   // cargo: kilos on board · thin: how dense the air is beside the usual (hot air is thinner) · ride: how fast the air itself goes up here (m/s): the helper lets it take her along
     if (kind === this.kind && !tune && !this.tuned) return;
     const K = KINDS[kind], old = this.parts[this.kind];
     if (kind !== this.kind) {
@@ -397,7 +431,7 @@ export class PlaneSim {
     this.engine = air ** C.lapse;
     this.push = this.lit ? this.n ** C.curve * this.engine * (1 - C.ram * Math.min(V, 200)) : 0;
     this.power = this.push;
-    if (this.lit) this.fuel = Math.max(0, this.fuel - h * C.burn * (0.1 + 0.9 * this.push));
+    if (this.lit) this.fuel = Math.max(0, this.fuel - h * C.burn * ((C.sip ?? 0.1) + 0.9 * this.push));
     if ((this._massT = (this._massT || 0) + h) > 0.5) { this._massT = 0; this.setMass(); }
     // The gas gets hottest while the lever is ahead of the fan: plenty of fuel, not enough air yet.
     const hot = this.lit ? 450 + 380 * this.n + 260 * clamp(want - this.n, 0, 0.5) + 60 * (1 - air) : 15;
@@ -494,14 +528,20 @@ export class PlaneSim {
   preStep(h) {
     this.update();
     const C = this.cfg, va = this.wind ? this.throughAir() : this.v;   // the plane's speed through the air (jet streams move the air itself)
-    const m = this.mass, V = this.wind ? Math.hypot(va.x, va.y, va.z) : this.speed, f = this.fwd, u = this.bup, rt = this.right, up = this.up;
-    const rho = airDensity(this.alt), g = G0 * (R / this.r) ** 2;
+    const m = this.mass, V = this.airV = this.wind ? Math.hypot(va.x, va.y, va.z) : this.speed, f = this.fwd, u = this.bup, rt = this.right, up = this.up;
+    const rho = airDensity(this.alt) * (this.thin || 1), g = G0 * (R / this.r) ** 2;
     const F = { x: -up.x * g * m, y: -up.y * g * m, z: -up.z * g * m };
     // The world spins with the Earth: Coriolis and centrifugal forces, plus the Moon's pull and the Sun's tide.
     const fa = frameAccel(this.p, this.v, undefined, this._fa || (this._fa = [0, 0, 0]));
     F.x += fa[0] * m; F.y += fa[1] * m; F.z += fa[2] * m;
     this.forces.weight = [F.x, F.y, F.z];
     const onGround = this.contact.wheel, air = !onGround && !this.contact.tail;
+    // Leaving the ground is not a switch: `sit` (1 on the wheels … 0 flying) goes down over 0.45 s, and with it everything that only belongs on the ground hands over to what only works in the air.
+    // Switched from one step to the next, the ailerons, the helpers and the propeller's swing all jumped at the same moment, and she lurched as she took off.
+    this.sit = clamp(this.sit + (onGround ? h / 0.1 : -h / 0.45), 0, 1); const aloft = 1 - this.sit * this.sit * (3 - 2 * this.sit);
+    // Rapier's guard against flying through thin things stops a body where it first touches something. Rolling wheels touch the ground all the time, so it held the jet back by up to 0.3 m in single steps (15 m on one take-off run):
+    // she trembled along the runway. On the wheels, and just before they touch, it is off.
+    this.phys.world.integrationParameters.maxCcdSubsteps = onGround || this.contact.tail || (this.gear > 0.85 && this.agl < 2.5 && this.vRad > -7) ? 0 : 1;
 
     const T = C.jet ? this.turbine(h, rho, V) : this.piston(h, rho, V, onGround);
     add3(F, f, T);
@@ -538,19 +578,20 @@ export class PlaneSim {
     this.flaps += clamp(flapWant - this.flaps, -h / 2.5, h / 2.5);
 
     // ---- The pilot's stick, plus the helpers ----
-    let elev = this.pitch, ail = this.roll, rud = this.yaw;
+    let elev = this.pitch, ail = this.roll * aloft, rud = this.yaw;
     if (this.assist && air && V > 8) {
       const bankAll = this.roll360, steep = Math.abs(this.pitchDeg);
       // Let go of the stick and the wings come level again, even from upside down (not while you pull a loop).
       // It eases in over half a second, so small stick movements still bank the plane.
+      if (!C.jet) ail += Math.min(this.torque / (17.6 * Math.max(qbar, 1)), 0.25) * aloft;   // a little aileron against the engine's twist, more of it the slower she flies: or she leans over right after the take-off
       this.letGo = Math.abs(this.roll) < 0.015 ? Math.min(1, this.letGo + h * 2) : 0;
-      if (this.letGo > 0 && Math.abs(this.pitch) < 0.35 && steep < 70) {
+      if (this.letGo > 0 && (Math.abs(this.pitch) < 0.35 || this.agl < 40 && Math.abs(bankAll) < 90) && steep < 70) {   // low over the ground also with the stick pulled right back: that is a take-off, not a loop
         const upside = Math.abs(bankAll) > 90;   // upside down: roll back harder, and push a little to hold the nose up
         ail += (clamp(bankAll / 40, -1, 1) * (upside ? 0.9 : 0.55) * (1 - steep / 70) - ob.x * 0.25) * this.letGo;
       }
       // Let go of the stick and the climb or dive eases back to level flight instead of bobbing up and down.
       // While rolling, the path the roll started on is kept (and eased to level afterwards).
-      const gamma = Math.asin(clamp(this.vRad / V, -1, 1)) / D2R, rolling = Math.abs(this.roll) > 0.3;
+      const gamma = Math.asin(clamp((this.vRad - this.ride) / V, -1, 1)) / D2R, rolling = Math.abs(this.roll) > 0.3;
       if (C.jet) elev = this.byLoad(h, gamma, bankAll, steep, rolling, qbar, V, rho, g, ob);
       else {
       const ab = Math.abs(bankAll), cb = Math.cos(bankAll * D2R), hands = 1 - 0.7 * smooth(0.12, 0.5, Math.abs(this.pitch));
@@ -573,14 +614,16 @@ export class PlaneSim {
       }
       // Smooth out the bobbing, and keep the tail behind the nose (a turn coordinator: rudder against sideslip and the
       // aileron's adverse yaw; a yaw damper only when not rolling, or it would fight the roll).
-      if (!C.jet) elev -= ob.z * 0.18;
+      elev = this.pitch + (elev - this.pitch) * aloft; if (!C.jet) elev -= ob.z * 0.18;
       rud += clamp(this.beta / 6, -0.6, 0.6) + ob.y * (rolling ? 0.05 : 0.3) + ail * 0.12;
     }
     // On the ground left/right steers the tail wheel; the ailerons stay still so they can't tip a wing into the grass.
     if (onGround) ail = 0;
+    // The racer: with the stick pulled right back she would jump off nose high, stall at once and tip over. The helper takes the nose up to about 11° and holds it there until she flies, and not before she is fast enough to.
+    if (!C.jet && this.assist && this.sit > 0 && V > 12) elev += (Math.min(elev, clamp((5 + 6 * smooth(21, 26, V) - this.pitchDeg) * 0.16 - ob.z * 1.2, -1, 1)) - elev) * (1 - aloft);
     // The jet's tail pipe hangs low behind the wheels: on the runway the helper lifts the nose to about 9° and no further.
     // After landing it puts the nose wheel down as well and keeps it there, so the jet doesn't hop.
-    if (C.jet && this.assist && !air) { elev = Math.min(elev, clamp((9 - this.pitchDeg) * 0.14 - ob.z * 1.1, -1, 1)); if (this.landed && this.throttle < 0.35) elev = Math.min(elev, clamp(-this.pitchDeg * 0.2 - ob.z * 1.6, -1, 1)); }
+    if (C.jet && this.assist && this.sit > 0) { elev += (Math.min(elev, clamp((9 - this.pitchDeg) * 0.14 - ob.z * 1.1, -1, 1)) - elev) * (1 - aloft); if (!air && this.landed && this.throttle < 0.35) elev = Math.min(elev, clamp(-this.pitchDeg * 0.2 - ob.z * 1.6, -1, 1)); }
     // Close to the ground the helper lets the jet bank only a little, so that no wing tip digs in.
     if (C.jet && this.assist && air && this.gear > 0.85 && this.agl < 8) { const over = Math.abs(this.roll360) - 5 - 7 * Math.max(this.agl, 0); if (over > 0) ail = Math.sign(this.roll360) * Math.min(over * 0.09, 1) - ob.x * 0.3; }
     elev = clamp(elev, -1, 1); ail = clamp(ail, -1, 1); rud = clamp(rud, -1, 1);
@@ -593,7 +636,7 @@ export class PlaneSim {
     if (this.assist && air && V > 8 && !C.jet) {
       const aLim = Math.min(C.alphaMax, this.gLoad > 1.2 && wa > 0 ? (wa + 2.5) * C.gMax / this.gLoad - 2.5 : 99);
       const room = aLim - wa, ceil = this.elevBase + room / 8 - this.aDot * 0.025;
-      if (elev >= ceil) { elev = ceil; this.elevBase = clamp(this.elevBase + room * 0.08 * h, 0.15, 1.1); }
+      if (elev >= ceil) { elev += (ceil - elev) * aloft; this.elevBase = clamp(this.elevBase + room * 0.08 * h, 0.15, 1.1); }
       else this.elevBase += (0.6 - this.elevBase) * Math.min(1, h * 0.5);
     }
     // The surfaces move at a finite speed.
@@ -663,7 +706,7 @@ export class PlaneSim {
     // The spinning propeller is a gyroscope: pitching makes it yaw and yawing makes it pitch.
     if (!C.jet) {
     const swing = T * (0.028 + 0.0025 * clamp(this.alpha, 0, 15)) * (1 - clamp(V / 70, 0, 0.7));
-    M.x -= this.torque; M.y += this.assist && onGround ? 0 : swing;   // the helper keeps straight on the take-off run
+    M.x -= this.torque * (this.assist ? aloft : 1); M.y += this.assist ? swing * aloft : swing;   // the helper keeps straight on the take-off run, and the wheels carry the engine's twist: in the air both come back little by little
     const H = C.propI * Om;
     M.y -= H * ob.z; M.z += H * ob.y;
     }
@@ -719,12 +762,10 @@ export class PlaneSim {
   // Height over what is below, land, deck or water. (agl counts from the sea floor.)
   get over() { return this.agl - Math.max(0, WATER - this.ground); }
 
+  // Does a part of the plane touch the ground? Only the pieces the collision library has found close to it are looked at.
   touching(col) {
-    let t = false;
-    for (const g of this.phys.ground.values()) {
-      this.phys.world.contactPair(g, col, m => { for (let i = 0; i < m.numContacts(); i++) if (m.contactDist(i) < 0.05) { t = true; break; } });
-      if (t) break;
-    }
+    let t = false; const w = this.phys.world, mine = this.phys.groundBody.handle;
+    w.contactPairsWith(col, g => { if (!t && g.parent()?.handle === mine) w.contactPair(g, col, m => { for (let i = 0; i < m.numContacts(); i++) if (m.contactDist(i) < 0.05) { t = true; break; } }); });
     return t;
   }
 

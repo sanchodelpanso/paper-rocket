@@ -8,6 +8,7 @@ import { Flame } from './flame.js';
 import { Cotton } from './cotton.js';
 import { PARTS, finY, covered } from '../sim/parts.js';
 import { D2R, R, WATER, clamp, smooth } from '../sim/planet.js';
+import { AIR } from '../sim/size.js';
 
 let LIB = null;
 // Load the parts once: nodes by name, and two copies of every material (main: lit by the planet's light; over: plain).
@@ -122,7 +123,7 @@ export class RocketView {
   burst(p, up, n = 14, color = '#f3ece0', size = 1.6, speed = 6, life = 1.6, drift = null) { const c = this.high ? this.puffsHigh : this.puffsLow, o = this.high ? V.copy(p).sub(this.space.position) : V.copy(p); for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, z = Math.random() * 2 - 1, r = Math.sqrt(1 - z * z) * speed; c.spawn(o.x, o.y, o.z, Math.cos(a) * r, z * speed, Math.sin(a) * r, size * (0.5 + Math.random() * 0.8), life * (0.6 + Math.random() * 0.7), color, { grow: 2.4, drag: drift ? 5 : 2.2, up: drift && [drift.x, drift.y, drift.z] }); } }
   // The toy comes apart: every part flies off on its own.
   explode(k, fr) {
-    if (!this.group.visible) return; const down = V.copy(fr.up).multiplyScalar(-9.8 * (k.s.body === 'moon' ? 0.17 : k.alt > 900 ? 0.15 : 1)).clone(); this.group.updateMatrixWorld(true);
+    if (!this.group.visible) return; const down = V.copy(fr.up).multiplyScalar(-9.8 * (k.s.body === 'moon' ? 0.17 : k.alt > 900 * AIR ? 0.15 : 1)).clone(); this.group.updateMatrixWorld(true);
     for (const it of this.items) { const g = it.g; g.visible = true; for (const f of it.flames) f.set(0, 1, 0); const p = g.getWorldPosition(new THREE.Vector3()), q = g.getWorldQuaternion(new THREE.Quaternion()); this.group.remove(g); g.position.copy(p); g.quaternion.copy(q); this.actors.add(g); const v = new THREE.Vector3((Math.random() - 0.5) * 16, (Math.random() - 0.5) * 16, (Math.random() - 0.5) * 16).addScaledVector(fr.up, 6); this.pieces.push({ g, v, w: (Math.random() - 0.5) * 7, ax: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(), t: 0, life: 2.6 + Math.random(), down }); }
     this.items = []; this.sig = 'gone'; this.group.visible = false; for (const c of this.chutes) c.g.visible = false; const m = k.s.body === 'moon' ? 0.55 : 1; this.burst(fr.pos, fr.up, 26, '#fff1d8', 2.6 * m, 13 * m, 1.8); this.burst(fr.pos, fr.up, 12, '#6b6360', 2.2 * m, 8 * m, 2.4);
   }

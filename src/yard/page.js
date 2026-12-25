@@ -2,6 +2,7 @@
 // a magnifying glass beside the part in the middle of the train.
 import { el, tap } from '../ui/widgets.js';
 import { Lesson } from '../garage/lesson.js';
+import { t as tongue } from '../story/lang.js';
 import { TITLE, TASK, TRIPS, GOAL, STAGE, NAME } from './words.js';
 
 const LENS = '<svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.2" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M14.800 14.800L20.500 20.500" stroke="currentColor" stroke-width="3.400" stroke-linecap="round"/></svg>';
@@ -9,7 +10,7 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
 export class YardPage extends Lesson {
   constructor(yard, id) {
-    super(yard, 'yard', { title: TITLE[id] || TITLE.own }); this.yard = yard; const r = this.root; r.classList.add('yd', 'soon'); r.querySelector('[data-t=slow]').remove(); const h = r.querySelector('h2'); h.innerHTML = `${TITLE[id] || TITLE.own}<small>${TASK[id] || TASK.own}</small>`; this.lensOn = false; this.speed = el('<button class="yd-speed" aria-label="How fast it can get"><b>0</b><small>m/s</small><i class="yd-tube"><u></u></i></button>', r); tap(this.speed, () => yard.explain('speed'));
+    super(yard, 'yard', { title: TITLE[id] || TITLE.own }); this.yard = yard; const r = this.root; r.classList.add('yd', 'soon'); r.querySelector('[data-t=slow]').remove(); const h = r.querySelector('h2'); h.innerHTML = `${tongue(TITLE[id] || TITLE.own)}<small>${tongue(TASK[id] || TASK.own)}</small>`; this.lensOn = false; this.speed = el('<button class="yd-speed" aria-label="How fast it can get"><b>0</b><small>m/s</small><i class="yd-tube"><u></u></i></button>', r); tap(this.speed, () => yard.explain('speed'));
     this.lens = el(`<button class="yd-lens gone" title="What is inside?" aria-label="What is inside?">${LENS}<span>What is inside?</span></button>`, r); this.under(this.lens, () => yard.lookIn()); this.arrows = [-1, 1].map(k => { const b = el(`<button class="yd-roll ${k < 0 ? 'l' : 'r'}" aria-label="${k < 0 ? 'Roll the train left' : 'Roll the train right'}"><svg viewBox="0 0 24 24"><path d="${k < 0 ? 'M14.500 5l-7 7 7 7' : 'M9.500 5l7 7-7 7'}" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`, r); tap(b, () => yard.roll(k)); return b; });
     this.help = this.button('left', { label: 'Build it for me', kind: 'quiet', onClick: () => yard.buildAll() }); this.test = this.button('right', { label: 'Test it', key: 'KeyT', kind: 'blue', onClick: () => yard.test() }); this.go = this.button('right', { label: 'Launch', key: 'Space', kind: 'red', big: true, onClick: () => yard.launch() }); this.go.el.classList.add('big');
     this.strips = []; this.shown = null; this.marks();

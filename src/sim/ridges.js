@@ -188,6 +188,7 @@ export function splat(segs, out, { x0, y0, c, w, h }, low) {
 // The finished network, indexed so that one height is quick to ask for: each cell keeps only the wedges that can be the
 // highest somewhere in it. at(x, y): the highest wedge there, or -99 where none stands above `low`.
 const BLOCK = 8, NONE = new Uint16Array(0);
+const PACKED = ['cell', 'n', 'S', 'D', 'x0', 'y0', 'x1', 'y1', 'w', 'h', 'bw', 'first', 'list', 'grow', 'span', 'start2', 'list2'];
 export class Relief {
   constructor(segs, low, cell = 20, tris = []) {
     const n = segs.length, S = this.S = new Float64Array(n * 11); let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
@@ -209,13 +210,15 @@ export class Relief {
     this.x0 = x0; this.y0 = y0; this.x1 = x1; this.y1 = y1; const w = this.w = n ? Math.ceil((x1 - x0) / cell) + 1 : 0, h = this.h = n ? Math.ceil((y1 - y0) / cell) + 1 : 0;
     // Which wedges a cell needs is worked out when somebody first asks for a height in it (`sift`): most of the world's cells are never asked for, since the baked mesh has their
     // heights (tileMesh.js). Until then the wedges wait in coarse squares of BLOCK × BLOCK cells.
-    this.box = box; this.low = low; this.cells = new Array(w * h); const bw = this.bw = Math.ceil(w / BLOCK) || 0, bh = Math.ceil(h / BLOCK) || 0, blocks = this.blocks = new Array(bw * bh);
+    this.low = low; this.cells = new Array(w * h); const bw = this.bw = Math.ceil(w / BLOCK) || 0, bh = Math.ceil(h / BLOCK) || 0, first = this.first = new Uint32Array(bw * bh + 1);
     this.grow = Float64Array.from(segs, (s, k) => Math.hypot(Math.max(s[6], s[7], s[8] || 0), s[5] - s[2] ? (s[5] - s[2]) * S[11 * k + 7] : 0) * cell * Math.SQRT1_2);
     this.span = new Int32Array(n * 4);
     for (let k = 0; k < n; k++) {
       const i0 = Math.max(0, Math.floor((box[4 * k] - x0) / cell)), i1 = Math.min(w - 1, Math.floor((box[4 * k + 2] - x0) / cell)), j0 = Math.max(0, Math.floor((box[4 * k + 1] - y0) / cell)), j1 = Math.min(h - 1, Math.floor((box[4 * k + 3] - y0) / cell));
-      this.span.set([i0, i1, j0, j1], k * 4); for (let j = Math.floor(j0 / BLOCK); j <= j1 / BLOCK; j++) for (let i = Math.floor(i0 / BLOCK); i <= i1 / BLOCK; i++) (blocks[j * bw + i] ||= []).push(k);
+      this.span.set([i0, i1, j0, j1], k * 4); for (let j = Math.floor(j0 / BLOCK); j <= j1 / BLOCK; j++) for (let i = Math.floor(i0 / BLOCK); i <= i1 / BLOCK; i++) first[j * bw + i + 1]++;
     }
+    for (let b = 0; b < bw * bh; b++) first[b + 1] += first[b]; const next = first.slice(), list = this.list = new Uint16Array(first[bw * bh]), P = this.span;   // a square's wedges: list[first[b]] … list[first[b + 1] - 1]
+    for (let k = 0; k < n; k++) for (let j = Math.floor(P[4 * k + 2] / BLOCK); j <= P[4 * k + 3] / BLOCK; j++) for (let i = Math.floor(P[4 * k] / BLOCK); i <= P[4 * k + 1] / BLOCK; i++) list[next[j * bw + i]++] = k;
     const cnt = this.start2 = new Uint32Array(w * h + 1), over = (k, f) => { for (let j = Math.floor((tb[4 * k + 1] - y0) / cell); j <= (tb[4 * k + 3] - y0) / cell; j++) for (let i = Math.floor((tb[4 * k] - x0) / cell); i <= (tb[4 * k + 2] - x0) / cell; i++) f(j * w + i); };
     for (let k = 0; k < m; k++) over(k, c => cnt[c + 1]++); for (let c = 0; c < w * h; c++) cnt[c + 1] += cnt[c];
     const fill = cnt.slice(); this.list2 = new Uint16Array(cnt[w * h]); for (let k = 0; k < m; k++) over(k, c => { this.list2[fill[c]++] = k; });
@@ -223,14 +226,17 @@ export class Relief {
   // The wedges that can be the highest somewhere in a cell: each falls by at most its steepest slope over the half diagonal, so one that is lower at the middle than the best by more
   // than both can make up never shows there.
   sift(c, i, j) {
-    const B = this.blocks[Math.floor(j / BLOCK) * this.bw + Math.floor(i / BLOCK)]; if (!B) return (this.cells[c] = NONE);
+    const b = Math.floor(j / BLOCK) * this.bw + Math.floor(i / BLOCK), B = this.list, end = this.first[b + 1]; let q = this.first[b]; if (q === end) return (this.cells[c] = NONE);
     const x = this.x0 + (i + 0.5) * this.cell, y = this.y0 + (j + 0.5) * this.cell, P = this.span, l = []; let floor = NaN, best = -1e9;
-    for (const k of B) {
-      const o = 4 * k; if (i < P[o] || i > P[o + 1] || j < P[o + 2] || j > P[o + 3]) continue; const z = this.wedge(k, x, y), g = this.grow[k]; if (z + g < 0) continue;
+    for (; q < end; q++) {
+      const k = B[q], o = 4 * k; if (i < P[o] || i > P[o + 1] || j < P[o + 2] || j > P[o + 3]) continue; const z = this.wedge(k, x, y), g = this.grow[k]; if (z + g < 0) continue;
       if (floor !== floor) floor = this.low(x, y) - 1; if (z + g < floor) continue; l.push([k, z, g]); best = Math.max(best, z - g);
     }
     return (this.cells[c] = l.length ? Uint16Array.from(l.filter(e => e[1] + e[2] >= best).sort((a, b) => b[1] - a[1]), e => e[0]) : NONE);
   }
+  // All there is to know of it, as plain numbers for another thread; `Relief.from` makes it again there. (The cells are sifted anew: the same wedges come out.)
+  pack() { const o = {}; for (const k of PACKED) o[k] = this[k]; return o; }
+  static from(o, low) { const r = Object.assign(Object.create(Relief.prototype), o); r.low = low; r.cells = new Array(r.w * r.h); return r; }
   wedge(k, x, y) {
     const S = this.S, o = k * 11, dx = S[o + 3], dy = S[o + 4], px = x - S[o], py = y - S[o + 1], t = (px * dx + py * dy) * S[o + 6];
     const s = (dx * py - dy * px) * S[o + 7], m = s >= 0 ? S[o + 8] : S[o + 9];

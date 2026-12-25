@@ -1,6 +1,7 @@
 // Sliders, buttons, choices, bars and gauges for the lessons, the "Why?" pages, the rocket yard and the rocket HUD. Each returns { el, set(v), value } and works
 // with a mouse, a finger and the keyboard. Styles: widgets.css.
-export const el = (html, parent) => { const t = document.createElement('template'); t.innerHTML = html.trim(); const e = t.content.firstElementChild; parent?.append(e); return e; };
+import { t as tongue } from '../story/lang.js';
+export const el = (html, parent) => { const t = document.createElement('template'); t.innerHTML = tongue(html.trim()); const e = t.content.firstElementChild; parent?.append(e); return e; };
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 export const units = t => t.replace(/(\d) (?=(km\/h|m\/s|km|m|g|kg|s|°C)(?![\w]))/g, '$1\u00a0');   // a number and its unit stay on one line
 const NS = 'http://www.w3.org/2000/svg';
@@ -28,7 +29,7 @@ export function slider(parent, { label = '', min = 0, max = 1, value = min, step
   const pc = v => (v - min) / (max - min) * 100;
   const setBands = b => { groove.style.backgroundImage = b.length ? b.map(x => `linear-gradient(${x.col},${x.col})`).join(',') : ''; groove.style.backgroundRepeat = 'no-repeat'; groove.style.backgroundSize = b.map(x => vertical ? `100% ${pc(x.to) - pc(x.from)}%` : `${pc(x.to) - pc(x.from)}% 100%`).join(','); groove.style.backgroundPosition = b.map(x => { const span = pc(x.to) - pc(x.from), at = pc(x.from) / Math.max(1e-6, 100 - span) * 100; return vertical ? `0 ${100 - at}%` : `${at}% 0`; }).join(','); };
   const w = { el: box, value, held: false, enabled: true, bands: setBands,
-    set(v, fire = false) { v = clamp(step(v, st, min), min, max); const ch = v !== w.value; w.value = v; knob.style[vertical ? 'bottom' : 'left'] = `${pc(v)}%`; val.textContent = fmt(v) + unit; track.setAttribute('aria-valuenow', v); if (fire && ch) onChange?.(v); },
+    set(v, fire = false) { v = clamp(step(v, st, min), min, max); const ch = v !== w.value; w.value = v; knob.style[vertical ? 'bottom' : 'left'] = `${pc(v)}%`; val.textContent = tongue(fmt(v) + unit); track.setAttribute('aria-valuenow', v); if (fire && ch) onChange?.(v); },
     enable(on) { w.enabled = on; box.classList.toggle('off', !on); } };
   drag(track, (e, k) => { if (!w.enabled) return; w.held = k !== 'up'; box.classList.toggle('held', w.held); if (k === 'up') return; const r = track.getBoundingClientRect(); const t = vertical ? 1 - (e.clientY - r.top) / r.height : (e.clientX - r.left) / r.width; w.set(min + clamp(t, 0, 1) * (max - min), true); });
   const d = st || (max - min) / 40;
@@ -46,7 +47,7 @@ export function dial(parent, { label = '', min = 0, max = 1, value = min, step: 
   svg.innerHTML = h + `<g class="d-knob"><circle cx="50" cy="50" r="33"/><circle cx="50" cy="50" r="27" class="d-in"/><path d="M50 21l5 10h-10z" class="d-arrow"/>${icon}</g>`;
   const knob = svg.querySelector('.d-knob');
   const w = { el: box, value, held: false, enabled: true, min, max, keys,
-    set(v, fire = false) { v = clamp(step(v, st, min), min, max); const ch = v !== w.value; w.value = v; knob.setAttribute('transform', `rotate(${90 - (a0 + (a1 - a0) * (v - min) / (max - min))} 50 50)`); val.textContent = fmt(v) + unit; svg.setAttribute('aria-valuenow', v); if (fire && ch) onChange?.(v); },
+    set(v, fire = false) { v = clamp(step(v, st, min), min, max); const ch = v !== w.value; w.value = v; knob.setAttribute('transform', `rotate(${90 - (a0 + (a1 - a0) * (v - min) / (max - min))} 50 50)`); val.textContent = tongue(fmt(v) + unit); svg.setAttribute('aria-valuenow', v); if (fire && ch) onChange?.(v); },
     enable(on) { w.enabled = on; box.classList.toggle('off', !on); } };
   let last = 0, grabbed = 0;
   const ang = e => { const r = svg.getBoundingClientRect(); return Math.atan2(r.top + r.height / 2 - e.clientY, e.clientX - r.left - r.width / 2) * 180 / Math.PI; };
@@ -68,7 +69,7 @@ export function button(parent, { label = '', key = null, kind = '', hold = false
   const w = { el: b, down: false, enabled: true, key, hold,
     press() { if (!w.enabled) return; if (hold) { if (!w.down) { w.down = true; b.classList.add('on'); onDown?.(); } } else onClick?.(); },
     release() { if (hold && w.down) { w.down = false; b.classList.remove('on'); onUp?.(); } },
-    label(t) { b.querySelector('.w-lab').innerHTML = t; }, enable(on) { w.enabled = on; b.disabled = !on; b.classList.toggle('off', !on); if (!on) w.release(); }, on(v) { b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); } };
+    label(t) { b.querySelector('.w-lab').innerHTML = tongue(t); }, enable(on) { w.enabled = on; b.disabled = !on; b.classList.toggle('off', !on); if (!on) w.release(); }, on(v) { b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); } };
   if (hold) { drag(b, (e, k) => k === 'down' ? w.press() : k === 'up' && w.release()); b.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.repeat) w.press(); }); b.addEventListener('keyup', e => { if (e.key === 'Enter') w.release(); }); b.addEventListener('blur', () => w.release()); }
   else tap(b, () => w.press());
   return w;
@@ -76,7 +77,7 @@ export function button(parent, { label = '', key = null, kind = '', hold = false
 // Pick one of a few cards. options: [{ id, label, icon (svg markup), sub }]
 export function choice(parent, { label = '', options, value, onChange, small = false } = {}) {
   const box = el(`<div class="w w-choice ${small ? 'small' : ''}">${label ? `<span class="w-lab">${label}</span>` : ''}<div class="w-row" role="radiogroup" aria-label="${label}"></div></div>`, parent), row = box.querySelector('.w-row'), bs = {};
-  const w = { el: box, value, options: bs, set(v, fire = false) { const ch = v !== w.value; w.value = v; for (const k in bs) { bs[k].classList.toggle('on', k === String(v)); bs[k].setAttribute('aria-checked', k === String(v)); } if (fire && ch) onChange?.(v); }, enable(on) { box.classList.toggle('off', !on); for (const k in bs) bs[k].disabled = !on; }, mark(id, html) { let m = bs[id].querySelector('.w-mark'); m ||= el('<span class="w-mark"></span>', bs[id]); m.innerHTML = html; } };
+  const w = { el: box, value, options: bs, set(v, fire = false) { const ch = v !== w.value; w.value = v; for (const k in bs) { bs[k].classList.toggle('on', k === String(v)); bs[k].setAttribute('aria-checked', k === String(v)); } if (fire && ch) onChange?.(v); }, enable(on) { box.classList.toggle('off', !on); for (const k in bs) bs[k].disabled = !on; }, mark(id, html) { let m = bs[id].querySelector('.w-mark'); m ||= el('<span class="w-mark"></span>', bs[id]); m.innerHTML = tongue(html); } };
   for (const o of options) { const b = bs[o.id] = el(`<button type="button" role="radio">${o.icon ? `<svg viewBox="0 0 60 30">${o.icon}</svg>` : ''}<span>${o.label}</span>${o.sub ? `<small>${o.sub}</small>` : ''}</button>`, row); tap(b, () => w.set(o.id, true)); }
   w.set(value); return w;
 }
@@ -94,14 +95,14 @@ export function gauge(parent, { label = '', min = 0, max = 100, unit = '', fmt =
   const face = bs => { let h = `<path d="${arcPath(50, 50, 40, a0, a1)}" class="g-base"/>`; for (const b of bs) h += `<path d="${arcPath(50, 50, 40, at(b.from), at(b.to))}" stroke="${b.col}" class="g-band"/>`; for (let i = 0; i <= 10; i++) { const a = a0 + (a1 - a0) * i / 10, p = polar(50, 50, 34, a), q = polar(50, 50, i % 5 ? 31 : 28, a); h += `<line x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}" class="g-tick"/>`; } for (const m of marks || []) { const p = polar(50, 50, 22, at(m)); h += `<text x="${p[0]}" y="${p[1] + 2}">${m}</text>`; } return h; };
   svg.innerHTML = `<g class="g-face">${face(bands)}</g><g class="g-needle"><path d="M50 14l3 34h-6z"/></g><circle cx="50" cy="50" r="5" class="g-pin"/>`;
   const n = svg.querySelector('.g-needle'), f = svg.querySelector('.g-face'); let shown = min;
-  const w = { el: box, value: min, bands(bs) { f.innerHTML = face(bs); }, set(v, text) { w.value = v; shown += (v - shown) * 0.35; n.setAttribute('transform', `rotate(${(90 - at(shown)).toFixed(2)} 50 50)`); const t = text ?? fmt(v) + unit; if (val.textContent !== t) val.textContent = t; }, warn(on) { box.classList.toggle('warn', on); } };
+  const w = { el: box, value: min, bands(bs) { f.innerHTML = face(bs); }, set(v, text) { w.value = v; shown += (v - shown) * 0.35; n.setAttribute('transform', `rotate(${(90 - at(shown)).toFixed(2)} 50 50)`); const t = tongue(text ?? fmt(v) + unit); if (val.textContent !== t) val.textContent = t; }, warn(on) { box.classList.toggle('warn', on); } };
   w.set(min); return w;
 }
 // A level in a paper column. bands as above; vertical by default.
 export function bar(parent, { label = '', min = 0, max = 1, unit = '', fmt = v => v.toFixed(0), col = '#62a94f', bands = [], horizontal = false } = {}) {
   const box = el(`<div class="w w-bar ${horizontal ? 'h' : ''}"><span class="w-lab">${label}</span><div class="b-tube"><i class="b-bands"></i><u></u></div><b class="w-val"></b></div>`, parent), u = box.querySelector('u'), val = box.querySelector('.w-val'), bd = box.querySelector('.b-bands');
   const pc = v => clamp((v - min) / (max - min), 0, 1) * 100;
-  const w = { el: box, value: min, bands(bs) { bd.innerHTML = bs.map(b => `<s style="background:${b.col};${horizontal ? `left:${pc(b.from)}%;width:${pc(b.to) - pc(b.from)}%` : `bottom:${pc(b.from)}%;height:${pc(b.to) - pc(b.from)}%`}"></s>`).join(''); }, set(v, text, c) { w.value = v; u.style[horizontal ? 'width' : 'height'] = `${pc(v)}%`; u.style.background = c || col; const t = text ?? fmt(v) + unit; if (val.textContent !== t) val.textContent = t; }, warn(on) { box.classList.toggle('warn', on); } };
+  const w = { el: box, value: min, bands(bs) { bd.innerHTML = bs.map(b => `<s style="background:${b.col};${horizontal ? `left:${pc(b.from)}%;width:${pc(b.to) - pc(b.from)}%` : `bottom:${pc(b.from)}%;height:${pc(b.to) - pc(b.from)}%`}"></s>`).join(''); }, set(v, text, c) { w.value = v; u.style[horizontal ? 'width' : 'height'] = `${pc(v)}%`; u.style.background = c || col; const t = tongue(text ?? fmt(v) + unit); if (val.textContent !== t) val.textContent = t; }, warn(on) { box.classList.toggle('warn', on); } };
   w.bands(bands); w.set(min); return w;
 }
 // Graph paper with a pencil line drawn as it happens. xmax seconds wide; target: [[x, y], ...] drawn dashed.
@@ -118,7 +119,7 @@ export function chart(parent, { label = '', xmax = 10, ymax = 1, w: W = 260, h: 
       if (w.target) { if (w.tol) { g.beginPath(); w.target.forEach(([x, y], i) => i ? g.lineTo(X(x), Y(y + w.tol)) : g.moveTo(X(x), Y(y + w.tol))); [...w.target].reverse().forEach(([x, y]) => g.lineTo(X(x), Y(Math.max(0, y - w.tol)))); g.fillStyle = 'rgba(98,169,79,.2)'; g.fill(); } line(w.target, '#4f9a45', 2, [5, 4]); }
       for (const o of w.old) line(o, 'rgba(60,50,45,.25)', 1.5);
       if (w.pts.length > 1) { line(w.pts, col, 2.4); const p = w.pts[w.pts.length - 1]; g.fillStyle = '#d9483b'; g.beginPath(); g.arc(X(p[0]), Y(p[1]), 3.2, 0, 7); g.fill(); }
-      g.strokeStyle = '#4a4340'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(L, 4); g.lineTo(L, H - B); g.lineTo(W - 4, H - B); g.stroke(); g.fillStyle = '#6e6355'; g.font = "12px 'Patrick Hand', sans-serif"; g.textAlign = 'right'; g.fillText(xlab, W - 6, H - 4); g.textAlign = 'left'; g.fillText(ylab, 0, 12);
+      g.strokeStyle = '#4a4340'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(L, 4); g.lineTo(L, H - B); g.lineTo(W - 4, H - B); g.stroke(); g.fillStyle = '#6e6355'; g.font = "12px 'Patrick Hand', sans-serif"; g.textAlign = 'right'; g.fillText(tongue(xlab), W - 6, H - 4); g.textAlign = 'left'; g.fillText(tongue(ylab), 0, 12);
     } };
   w.draw(); return w;
 }

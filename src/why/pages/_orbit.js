@@ -4,9 +4,9 @@ import * as THREE from 'three';
 import { Grains } from '../../garage/air.js';
 import { Trail, pathOf } from '../lines.js';
 import { G0, R, WATER, clamp, heightDir, smooth } from '../../sim/planet.js';
-import { density } from '../../sim/rocket.js';
+import { density, SPACE } from '../../sim/rocket.js';
 
-export const GM = G0 * R * R, RE = R / 1000, AIR = RE + 1, TAU = Math.PI * 2, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+export const GM = G0 * R * R, RE = R / 1000, SKY = SPACE / 1000 /* how high the air reaches, km */, AIR = RE + SKY, TAU = Math.PI * 2, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const ease = (k, dt) => 1 - Math.exp(-dt * k), wrap = a => a - TAU * Math.round(a / TAU);
 // Speed (m/s) at r km on a path that is 2a km long, and the time of one lap (s).
 export const speedAt = (r, a = r) => Math.sqrt(GM * (2 / r - 1 / a) / 1000), lapOf = a => TAU * Math.sqrt((a * 1000) ** 3 / GM);
@@ -14,7 +14,7 @@ export const kmh = v => Math.round(v * 3.6 / 10) * 10;
 
 // One step of h seconds (kick, drift, kick). c: how much the air holds it, half of its area × drag / mass (m²/kg). Returns the air's pull (m/s²).
 export function fly(o, h, c = 0) {
-  let x = o.x * 1000, y = o.y * 1000, r2 = x * x + y * y, r = Math.sqrt(r2), g = -GM / (r2 * r), pull = 0; if (c && r < R + 1000) { const v = Math.hypot(o.vx, o.vy), k = Math.min(density(r - R) * c * v, 0.8 / h); o.vx -= o.vx * k * h; o.vy -= o.vy * k * h; pull = k * v; }
+  let x = o.x * 1000, y = o.y * 1000, r2 = x * x + y * y, r = Math.sqrt(r2), g = -GM / (r2 * r), pull = 0; if (c && r < R + SPACE) { const v = Math.hypot(o.vx, o.vy), k = Math.min(density(r - R) * c * v, 0.8 / h); o.vx -= o.vx * k * h; o.vy -= o.vy * k * h; pull = k * v; }
   o.vx += x * g * h / 2; o.vy += y * g * h / 2; x += o.vx * h; y += o.vy * h; r2 = x * x + y * y; g = -GM / (r2 * Math.sqrt(r2)); o.vx += x * g * h / 2; o.vy += y * g * h / 2; o.x = x / 1000; o.y = y / 1000; return pull;
 }
 // Something that flies without air, worked out exactly (Kepler): where it is t seconds later, or earlier. T: one lap in seconds, P: its path.
@@ -30,7 +30,7 @@ export class Lap {
 // A place on a circle r km from the middle, at the angle th, flying clockwise (to the right at the top).
 export const onCircle = (r, th, v = speedAt(r)) => ({ x: Math.cos(th) * r, y: Math.sin(th) * r, vx: Math.sin(th) * v, vy: -Math.cos(th) * v });
 // How long a step may be there: fine near the ground and in the air, coarse far out.
-export const stepAt = o => { const r = Math.hypot(o.x, o.y); return r < AIR ? 0.4 : 0.9 * (r / 7) ** 1.5; };
+export const stepAt = o => { const r = Math.hypot(o.x, o.y); return r < AIR ? 0.4 : lapOf(r) / 160; };
 // The way ahead, once round or down to the ground. → { pts, hit: [x, y] | null, low: how near it comes (km), turn: how far round it gets (radians) }
 export function ahead(o, c = 0, max = 640, out = null) {
   const q = { x: o.x, y: o.y, vx: o.vx, vy: o.vy }, pts = out || []; let n = 0, a0 = Math.atan2(q.x, q.y), turn = 0, low = Math.hypot(q.x, q.y), hit = null; const put = (x, y) => { const p = pts[n] ||= [0, 0, 0]; p[0] = x; p[1] = y; n++; }; put(q.x, q.y);

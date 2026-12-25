@@ -1,14 +1,16 @@
-// The mountains of North America, Europe, Asia, the Arctic and Antarctica, grown with the same ridge generator as the Andes (ridges.js):
+// The mountains of North America, Europe, Asia, Africa, the Arctic and Antarctica, grown with the same ridge generator as the Andes (ridges.js):
 // chains of summits along the real ranges, side ranges, volcanoes and lone peaks. The Andes keep their own file (andes.js),
 // since one of their valleys is composed by hand after a picture; everything here is laid out by rule from the lines below.
 //
 // Each field is a flat map of its own (metres about its middle, true to scale within about 2%), so ranges near the poles are
 // not squeezed. Around every line lies a belt of mountain country: there the valley floors stand `lift` metres above the
 // plains and are nearly level. Baked with the Andes by tools/terrain/bake.mjs: bake again after changing anything here.
+import { R, GROWN } from './size.js';
 import { Net, Relief, rng, noise, shards, smooth, clamp } from './ridges.js';
+import { placeClears } from './places.js';
 import { canyonAt } from './canyon.js';
 
-const D2R = Math.PI / 180, RE = 6000, M = RE * D2R;   // metres per degree
+const D2R = Math.PI / 180, RE = R, M = RE * D2R;   // metres per degree
 
 // Lines: p [lat, lon]…, amp: height of the summits over the valley floor (m), w: half width of the belt (degrees), lift (m), tone: the stone, 0 warm
 // brown … 1 grey granite, kind: alps (default), basin (dry, narrow ranges), old (low wooded ridges), fangs (needles of rock out of the ice).
@@ -288,9 +290,54 @@ const FIELDS = [
   { name: 'guinea', at: [-5.5, 141.5], seed: 457, scale: 0.66, fill: 120, tops: [18, 32], sea: [1, 18], lines: [
     { p: [[-3.8, 135.9], [-4.1, 137.6], [-4.8, 139.6], [-5.3, 141.8]], amp: 56, w: 0.75, lift: 11, tone: 0.7 }, { p: [[-5.8, 143.8], [-6.4, 145.6], [-7.7, 146.9], [-8.9, 147.8]], amp: 46, w: 0.7, lift: 10, tone: 0.7, shore: 16 },
   ], peaks: [[-4.08, 137.2, 84, 0.9]] },                                                                                              // Puncak Jaya
+
+  // Africa: old mountains, most of them green and round, with a few that everybody knows. (Kilimanjaro and Table Mountain are built by hand: places/.)
+  { name: 'maghreb', at: [32.5, -1], seed: 461, scale: 0.6, bend: 0.5, fill: 160, tops: [18, 34], sea: [1, 18], lines: [
+    { p: [[30.7, -8.9], [31.05, -7.9], [31.5, -6.7], [32.0, -5.7], [32.5, -4.7]], amp: 62, w: 0.6, lift: 13, tone: 0.3 }, { p: [[29.5, -9.2], [30.1, -7.6], [30.7, -6.3]], amp: 28, w: 0.45, lift: 8, tone: 0.05, kind: 'basin', shore: 14 },   // the High Atlas, the Anti-Atlas
+    { p: [[32.9, -5.3], [33.8, -4.2]], amp: 26, w: 0.5, lift: 9, tone: 0.5, kind: 'old' }, { p: [[35.1, -5.3], [34.9, -4.0]], amp: 28, w: 0.42, lift: 5, tone: 0.6, kind: 'old', shore: 10 },   // the cedars of the Middle Atlas, the Rif
+    { p: [[36.25, 1.6], [36.45, 4.3], [36.5, 6.4], [36.55, 8.3]], amp: 26, w: 0.42, lift: 5, tone: 0.6, kind: 'old', shore: 9 }, { p: [[32.7, -0.8], [33.8, 2.2], [34.8, 4.8], [35.3, 7.4]], amp: 28, w: 0.45, lift: 8, tone: 0.1, kind: 'basin' },   // the Tell, the Saharan Atlas
+  ], peaks: [[31.06, -7.9, 82, 0.35], [36.45, 4.15, 38, 0.8]], clear: [[31.65, -8.0, 34], [34.0, -5.0, 26]],                            // Toubkal, the Djurdjura; Marrakech, Fes
+    valleys: [[[31.6, -6.2, 8], [31.35, -5.95, 7], [31.05, -5.7, 14]], [[31.9, -6.5, 10], [31.2, -6.75, 11], [30.9, -6.8, 16]]] },       // the gorges of the Dades and the Ounila
+
+  { name: 'sahara', at: [22, 18], seed: 463, scale: 0.62, bend: 0.6, fill: 160, tops: [16, 32], sea: [1, 18], lines: [
+    { p: [[22.8, 5.2], [23.3, 5.7], [23.7, 6.6]], amp: 46, w: 0.75, lift: 11, tone: 0.1, kind: 'fangs' }, { p: [[25.9, 6.9], [25.2, 8.6], [24.4, 10.2]], amp: 28, w: 0.55, lift: 8, tone: 0.05, kind: 'basin' },   // the needles of the Hoggar, the Tassili
+    { p: [[17.2, 8.6], [18.9, 8.8]], amp: 36, w: 0.55, lift: 7, tone: 0.1, kind: 'basin' }, { p: [[21.3, 16.8], [20.7, 17.8], [21.4, 18.8]], amp: 44, w: 0.65, lift: 10, tone: 0.1, kind: 'basin' },                   // the Aïr, the Tibesti
+    { p: [[17.4, 21.8], [16.7, 23.0]], amp: 24, w: 0.6, lift: 6, tone: 0, kind: 'fangs' }, { p: [[21.9, 24.9], [23.4, 25.9]], amp: 18, w: 0.5, lift: 5, tone: 0, kind: 'basin' },                                   // the sandstone towers of the Ennedi, the Gilf Kebir
+    { p: [[27.9, 33.2], [26.0, 33.7], [24.0, 34.7], [21.8, 35.9], [19.6, 36.6], [18.0, 37.6]], amp: 32, w: 0.42, lift: 7, tone: 0.1, kind: 'basin', shore: 12 },                                                // the hills along the Red Sea
+  ] },
+
+  { name: 'ethiopia', at: [10, 39], seed: 467, scale: 0.66, bend: 0.6, fill: 200, tops: [16, 32], sea: [1, 18], lines: [
+    { p: [[15.2, 38.9], [14.0, 38.9], [13.2, 38.3], [12.2, 38.7], [11.0, 39.5], [9.8, 39.7]], amp: 46, w: 0.85, lift: 22, tone: 0.2, kind: 'basin', shore: 18 }, { p: [[10.9, 37.7], [9.6, 37.3]], amp: 26, w: 0.7, lift: 18, tone: 0.3, kind: 'old' },   // the Simien and Tigray, Choke
+    { p: [[9.2, 41.9], [7.9, 40.4], [6.9, 39.6], [6.2, 38.7]], amp: 30, w: 0.7, lift: 17, tone: 0.4, kind: 'old' }, { p: [[8.2, 36.4], [6.3, 36.4]], amp: 24, w: 0.7, lift: 12, tone: 0.5, kind: 'old' },                        // Bale and Arsi, the coffee forests of Kaffa
+  ], peaks: [[13.24, 38.35, 70, 0.3]], clear: [[9.0, 38.75, 44], [14.1, 38.7, 26]] },                                                 // Ras Dashen; Addis Ababa, Axum
+
+  { name: 'rift', at: [-4.5, 34], seed: 479, scale: 0.55, bend: 0.5, fill: 60, tops: [16, 30], sea: [1, 14], lines: [
+    { p: [[0.95, 30.05], [0.4, 29.9], [0.05, 29.75]], amp: 54, w: 0.34, lift: 8, tone: 0.9, room: 24 }, { p: [[0.4, 36.55], [-0.8, 36.65]], amp: 24, w: 0.4, lift: 9, tone: 0.6, kind: 'old', room: 26 }, { p: [[0.9, 35.5], [-0.8, 35.7]], amp: 18, w: 0.5, lift: 9, tone: 0.6, kind: 'old', room: 26 },   // the Rwenzori, Aberdare, Mau
+    { p: [[2.0, 30.6], [0.4, 29.0], [-1.6, 28.6], [-3.4, 28.6], [-5.4, 29.0]], amp: 27, w: 0.5, lift: 8, tone: 0.6, kind: 'old', room: 26 }, { p: [[-1.9, 29.6], [-3.8, 29.8]], amp: 20, w: 0.5, lift: 9, tone: 0.6, kind: 'old', room: 26 },   // the edge of the Congo, the thousand hills of Rwanda and Burundi
+    { p: [[-8.8, 33.6], [-9.4, 34.5], [-8.2, 36.0], [-7.0, 37.3], [-5.9, 37.7], [-4.8, 38.4]], amp: 24, w: 0.42, lift: 8, tone: 0.6, kind: 'old' }, { p: [[-10.4, 33.7], [-12.0, 33.7]], amp: 20, w: 0.42, lift: 8, tone: 0.6, kind: 'old', room: 26 },   // the Eastern Arc, Nyika
+    { p: [[-15.95, 35.6], [-15.96, 35.68]], amp: 40, w: 0.34, lift: 4, tone: 0.8, kind: 'fangs' }, { p: [[-17.8, 32.9], [-19.9, 32.9]], amp: 26, w: 0.42, lift: 9, tone: 0.6, kind: 'old' },                                          // Mulanje, the highlands of Zimbabwe
+  ], peaks: [[0.39, 29.88, 78, 0.95], [-0.15, 37.3, 84, 0.75]], clear: [[-1.3, 36.8, 44]] },                                           // the Rwenzori's summit, Mount Kenya; Nairobi
+
+  { name: 'southafrica', at: [-28, 24], seed: 487, scale: 0.62, bend: 0.5, fill: 120, tops: [16, 30], sea: [1, 18], lines: [
+    { p: [[-28.3, 28.9], [-28.9, 29.35], [-29.6, 29.4], [-30.3, 28.8], [-30.9, 27.9]], amp: 52, w: 0.55, lift: 15, tone: 0.3 }, { p: [[-29.1, 28.3], [-30.0, 28.0]], amp: 30, w: 0.5, lift: 15, tone: 0.3, kind: 'basin' },   // the Drakensberg, Lesotho
+    { p: [[-24.1, 30.2], [-25.3, 30.6], [-26.4, 31.0]], amp: 23, w: 0.42, lift: 8, tone: 0.5, kind: 'old' }, { p: [[-32.3, 19.1], [-33.0, 19.2], [-33.75, 19.25]], amp: 34, w: 0.36, lift: 6, tone: 0.5, kind: 'basin', shore: 12 },   // the edge over the Lowveld, the mountains behind the Cape
+    { p: [[-33.35, 20.9], [-33.4, 22.3], [-33.5, 23.6]], amp: 30, w: 0.3, lift: 6, tone: 0.4, kind: 'basin', shore: 12 }, { p: [[-33.9, 20.6], [-33.85, 22.4], [-33.85, 23.6]], amp: 20, w: 0.28, lift: 4, tone: 0.7, kind: 'old', shore: 8 },   // Swartberg, Outeniqua
+    { p: [[-20.4, 14.4], [-22.4, 15.9], [-23.9, 16.2], [-25.6, 16.3]], amp: 26, w: 0.42, lift: 9, tone: 0, kind: 'basin' }, { p: [[-17.2, 13.3], [-18.9, 13.6]], amp: 26, w: 0.45, lift: 7, tone: 0, kind: 'basin' },                    // the edge over the Namib, Kaokoland
+    { p: [[-12.4, 14.4], [-14.9, 13.6]], amp: 24, w: 0.45, lift: 9, tone: 0.4, kind: 'old', shore: 12 }, { p: [[-31.9, 22.6], [-31.8, 24.8]], amp: 20, w: 0.4, lift: 7, tone: 0.2, kind: 'basin' },                                  // Angola, the Great Karoo
+  ], peaks: [[-21.12, 14.57, 42, 0.05]] },                                                                                             // the Brandberg
+
+  { name: 'westafrica', at: [7, 2], seed: 491, scale: 0.55, fill: 0, sea: [0.5, 13], lines: [
+    { p: [[5.2, 9.9], [6.3, 10.5], [7.2, 11.9]], amp: 27, w: 0.5, lift: 8, tone: 0.6, kind: 'old' }, { p: [[10.3, 13.5], [11.0, 13.8]], amp: 26, w: 0.32, lift: 4, tone: 0.3, kind: 'fangs', room: 20 }, { p: [[9.4, 8.8], [10.4, 9.4]], amp: 15, w: 0.5, lift: 8, tone: 0.5, kind: 'old' },   // Cameroon's highlands, the Mandara needles, Jos
+    { p: [[10.4, -11.8], [11.8, -12.2]], amp: 20, w: 0.6, lift: 8, tone: 0.5, kind: 'old' }, { p: [[9.0, -10.6], [7.6, -8.5]], amp: 21, w: 0.45, lift: 6, tone: 0.6, kind: 'old' }, { p: [[10.6, 1.3], [8.4, 0.7]], amp: 14, w: 0.36, lift: 4, tone: 0.5, kind: 'old' },   // Fouta Djallon, Nimba, Atakora
+    { p: [[1.8, 10.5], [0.1, 10.9]], amp: 17, w: 0.45, lift: 5, tone: 0.6, kind: 'old', shore: 12 }, { p: [[-1.6, 11.8], [-3.0, 12.3], [-4.4, 13.0]], amp: 17, w: 0.42, lift: 5, tone: 0.6, kind: 'old', shore: 12 },   // the Crystal Mountains, Chaillu and Mayombe
+  ] },
+
+  { name: 'madagascar', at: [-19, 47], seed: 499, scale: 0.55, fill: 0, sea: [0.5, 13], lines: [
+    { p: [[-14.0, 49.0], [-15.6, 49.1]], amp: 27, w: 0.45, lift: 6, tone: 0.6, kind: 'old', shore: 9 }, { p: [[-17.0, 48.2], [-18.8, 47.7], [-20.6, 47.2], [-22.4, 47.0], [-24.0, 46.8]], amp: 23, w: 0.7, lift: 11, tone: 0.5, kind: 'old', shore: 12 },
+  ], peaks: [[-22.2, 46.9, 42, 0.7]] },                                                                                                // Andringitra
 ];
 
-// Volcanoes in one smooth sweep from the plain to the crater, with gullies washed down their sides: Fuji, Kamchatka's, the chain of Java. lat, lon, height, radius at
+// Volcanoes in one smooth sweep from the plain to the crater, with gullies washed down their sides: Fuji, Kamchatka's, the chain of Java, Africa's. lat, lon, height, radius at
 // the foot, radius of the crater (m), kind: 0 bare dark stone with snow, 1 green to near the top, 2 the same standing in the sea; how much lower than elsewhere snow lies (m).
 const VOLCANOES = [
   [35.85, 138.7, 76, 106, 3.6, 0, 34],                                                                                    // Fuji
@@ -301,7 +348,12 @@ const VOLCANOES = [
   [-6.85, 107.1, 30, 64, 4, 1, 0], [-7.25, 109.1, 32, 66, 3, 1, 0], [-7.5, 110.5, 35, 70, 2.6, 1, 0], [-7.95, 112.9, 38, 74, 2.8, 1, 0], [-8.0, 114.05, 30, 52, 6, 1, 0],   // Java: Gede, Slamet, Merapi, Semeru, Raung
   [-8.35, 115.4, 31, 64, 3.4, 1, 0], [-8.45, 116.45, 32, 62, 6, 1, 0], [-8.4, 117.95, 26, 58, 9, 1, 0], [-8.65, 121.3, 24, 44, 4, 1, 0], [-6.05, 105.4, 24, 30, 2.6, 2, 0],   // Agung, Rinjani, Tambora, Flores, Krakatoa
   [-1.8, 101.4, 34, 62, 3, 1, 0], [3.1, 98.4, 28, 52, 3, 1, 0], [-5.2, 151.2, 28, 48, 3, 1, 0], [1.4, 124.9, 22, 36, 3, 1, 0],   // Kerinci, Sinabung, New Britain, Manado
+  [-0.15, 37.3, 36, 112, 6, 1, 0], [1.15, 34.55, 30, 88, 13, 1, 0], [-2.75, 35.95, 40, 42, 3, 0, 0],                        // Mount Kenya's green shoulders (its jagged peak: `rift` above), Elgon, Ol Doinyo Lengai
+  [-1.5, 29.2, 44, 52, 9, 1, 0], [-1.4, 29.5, 56, 58, 3, 1, 0], [-1.36, 29.8, 46, 50, 3, 1, 0],                              // the Virungas: Nyiragongo, Karisimbi, Muhabura
+  [4.25, 9.25, 62, 88, 4, 1, 0], [3.6, 8.72, 36, 42, 3, 1, 0], [19.8, 18.5, 46, 72, 12, 0, 0], [12.95, 24.25, 38, 66, 9, 0, 0],   // Mount Cameroon, Bioko, Emi Koussi in the Tibesti, Jebel Marra
+  [28.27, -16.6, 54, 46, 3, 0, 0], [14.95, -24.35, 36, 28, 5, 1, 0], [-11.7, 43.35, 30, 32, 5, 1, 0], [-21.1, 55.55, 42, 42, 4, 1, 0],   // the Teide, Fogo, Karthala, Réunion
 ].map(([lat, lon, h, r, c, kind, drop], i) => ({ lat, lon, h, r, c, kind, drop, cl: Math.cos(lat * D2R), seed: 71 + i, n: 9 + (i * 5) % 5, la: 1.35 * r / M, lo: 1.35 * r / M / Math.cos(lat * D2R) }));
+export const burns = (lat, lon) => lat < 58 && (lon > 50 || (lon > -27 && lat < 36));   // where such volcanoes stand: Asia and Africa
 const _v = { V: null, d: 0, a: 0 };
 function volcanoNear(lat, lon) {   // the one a place belongs to (the nearest, for its size), how far its middle is (m) and in which direction, or null. The answer is reused.
   let best = 9;
@@ -317,7 +369,7 @@ function cone({ V, d, a }) {   // its height over the plain (m)
 export function volcanoLook(lat, lon, out = [0, 0]) { const v = volcanoNear(lat, lon); if (!v || v.V.kind) { out[0] = out[1] = 0; return out; } const k = 1 - smooth(0.85, 1.15, v.d / v.V.r); out[0] = k; out[1] = k * v.V.drop; return out; }
 // The bare summit of the other, green volcanoes (0..1), and −1 on the green slopes below it; 0 elsewhere.
 export function volcanoTop(lat, lon) {
-  if (lon < 50 || lat > 58) return 0; const v = volcanoNear(lat, lon); if (!v) return 0; const t = v.d / v.V.r + 0.09 * noise(Math.cos(v.a) * 3.4, Math.sin(v.a) * 3.4, v.V.seed + 5); if (t >= 1) return 0;
+  if (!burns(lat, lon)) return 0; const v = volcanoNear(lat, lon); if (!v) return 0; const t = v.d / v.V.r + 0.09 * noise(Math.cos(v.a) * 3.4, Math.sin(v.a) * 3.4, v.V.seed + 5); if (t >= 1) return 0;
   return v.V.kind ? (t < 0.36 ? 1 - smooth(0.16, 0.36, t) : -1) || -1 : 1 - smooth(0.6, 0.95, t);
 }
 export function seaCone(lat, lon) { const v = volcanoNear(lat, lon); return v && v.V.kind === 2 ? cone(v) - 6 : -99; }   // one that stands in the sea: its height over the water
@@ -356,10 +408,10 @@ function drawBelts(F) {
   for (const l of lines) {
     const e = (l.w + 0.45 * u) * M, i = l.w - 0.45 * u, segs = l.q.length > 1 ? l.q.slice(1).map((b, k) => [l.q[k], b]) : [[l.q[0], l.q[0]]];
     for (const [a, b] of segs) {
-      const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1;
+      const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1, far2 = e * e * (1 + 1e-9);
       const i0 = Math.max(0, Math.floor((Math.min(a[0], b[0]) - e - x0) / CELL)), i1 = Math.min(W - 1, Math.ceil((Math.max(a[0], b[0]) + e - x0) / CELL)), j0 = Math.max(0, Math.floor((Math.min(a[1], b[1]) - e - y0) / CELL)), j1 = Math.min(H - 1, Math.ceil((Math.max(a[1], b[1]) + e - y0) / CELL));
       for (let j = j0; j <= j1; j++) for (let ii = i0; ii <= i1; ii++) {
-        const px = x0 + ii * CELL - a[0], py = y0 + j * CELL - a[1], t = clamp((px * dx + py * dy) / L2, 0, 1), v = 1 - smooth(Math.max(0, i) * M, e, Math.hypot(px - t * dx, py - t * dy)), k = (j * W + ii) * 4; if (v <= 0) continue;
+        const px = x0 + ii * CELL - a[0], py = y0 + j * CELL - a[1], t = clamp((px * dx + py * dy) / L2, 0, 1), ox = px - t * dx, oy = py - t * dy; if (ox * ox + oy * oy > far2) continue; const v = 1 - smooth(Math.max(0, i) * M, e, Math.hypot(px - t * dx, py - t * dy)), k = (j * W + ii) * 4; if (v <= 0) continue;
         A[k] = Math.max(A[k], v); A[k + 1] = Math.max(A[k + 1], v * l.lift); A[k + 2] = Math.max(A[k + 2], l.kind === 'old' ? 0 : v * Math.max(48, l.amp * 1.25)); A[k + 3] += v * v * l.tone; T[j * W + ii] += v * v; if (B && l.kind === 'old') B[k / 4] = Math.max(B[k / 4], v * l.amp);
       }
     }
@@ -380,19 +432,22 @@ const roundHills = (x, y) => {
 };
 const _p = [0, 0], _b = { belt: 0, lift: 0, high: 0, tone: 0, hill: 0, lat: NaN, lon: NaN };
 const inBox = (F, lat, lon) => lat > F.box[0] && lat < F.box[1] && lon > F.box[2] && lon < F.box[3];
+// A range grows from one chain of chances, so the first small difference reshuffles all of it. That is why the other continents' ranges
+// do not see Africa's while they grow, and Africa's put no hills of theirs into Spain or Arabia.
+const AFRICAN = new Set(['maghreb', 'sahara', 'ethiopia', 'rift', 'southafrica', 'westafrica', 'madagascar']); let hideAfrica = false, onlyAfrica = false;
 // How much mountain country a place is: { belt, lift, high, tone, hill (m, how far a low wooded hill stands up there) }. The answer is reused: copy what you keep.
 export function rangeAt(lat, lon) {
   if (lat === _b.lat && lon === _b.lon) return _b;
   _b.lat = lat; _b.lon = lon; _b.belt = _b.lift = _b.high = _b.tone = _b.hill = 0; let sum = 0;
-  if (lat < 7 && lat > -62 && lon < 90) return _b;
+  if (lat < 7 && lat > -62 && lon < 90 && (lon < -27 || lon > 60)) return _b;
   for (const F of FIELDS) {
-    if (!inBox(F, lat, lon)) continue; F.map.xy(lat, lon, _p); const fx = (_p[0] - F.x0) / CELL, fy = (_p[1] - F.y0) / CELL, i = Math.floor(fx), j = Math.floor(fy); if (i < 0 || j < 0 || i >= F.W - 1 || j >= F.H - 1) continue;
+    if (!inBox(F, lat, lon) || (hideAfrica && AFRICAN.has(F.name)) || (onlyAfrica && !AFRICAN.has(F.name))) continue; F.map.xy(lat, lon, _p); const fx = (_p[0] - F.x0) / CELL, fy = (_p[1] - F.y0) / CELL, i = Math.floor(fx), j = Math.floor(fy); if (i < 0 || j < 0 || i >= F.W - 1 || j >= F.H - 1) continue;
     const u = fx - i, v = fy - j, k = (j * F.W + i) * 4, A = F.A, n = F.W * 4, w0 = (1 - u) * (1 - v), w1 = u * (1 - v), w2 = (1 - u) * v, w3 = u * v, at = o => A[k + o] * w0 + A[k + 4 + o] * w1 + A[k + n + o] * w2 + A[k + n + 4 + o] * w3, b = at(0); if (b <= 0) continue;
     _b.belt = Math.max(_b.belt, b); _b.lift = Math.max(_b.lift, at(1)); _b.high = Math.max(_b.high, at(2)); _b.tone += b * at(3); sum += b;
     if (F.B) { const B = F.B, q = k / 4, g = B[q] * w0 + B[q + 1] * w1 + B[q + F.W] * w2 + B[q + F.W + 1] * w3; if (g > 0) _b.hill = Math.max(_b.hill, g * roundHills(_p[0] * F.scale, _p[1] * F.scale)); }
   }
   if (sum) _b.tone /= sum;
-  if (lon > 50 && lat < 58) { const v = volcanoNear(lat, lon); if (v && v.V.kind < 2) { const k = 1 - smooth(0.85, 1.2, v.d / v.V.r); if (k > _b.belt) { _b.belt = k; _b.tone = 0.7; } _b.lift = Math.max(_b.lift, 3 * k); if (!v.V.kind) _b.high = Math.max(_b.high, k * Math.max(48, v.V.h * 1.2)); } }
+  if (burns(lat, lon)) { const v = volcanoNear(lat, lon); if (v && v.V.kind < 2) { const k = 1 - smooth(0.85, 1.2, v.d / v.V.r); if (k > _b.belt) { _b.belt = k; _b.tone = 0.7; } _b.lift = Math.max(_b.lift, 3 * k); if (!v.V.kind) _b.high = Math.max(_b.high, k * Math.max(48, v.V.h * 1.2)); } }
   return _b;
 }
 export const rangesReady = () => FIELDS.every(F => F.relief);
@@ -416,16 +471,26 @@ function cutAt(F, x, y) {   // metres from the nearest trough's floor, negative 
 }
 
 // Grow every field. floor(lat, lon): the valley floors, shore(lat, lon): metres from the sea, lakes: rings [[lat, lon]…].
-export function buildRanges(env, only = null) { for (const F of FIELDS) if (!only || only.includes(F.name)) grow(F, env); }
+export function buildRanges(env, only = null) { for (const F of FIELDS) if (!only || only.includes(F.name)) { onlyAfrica = AFRICAN.has(F.name); hideAfrica = !onlyAfrica; env.without?.(hideAfrica); _b.lat = NaN; grow(F, env); } hideAfrica = onlyAfrica = false; env.without?.(false); _b.lat = NaN; }
+// The fields do not need each other to grow, so several threads can share them (land.js): what one has grown, as plain numbers, and the same put in place elsewhere.
+export const RANGE_NAMES = FIELDS.map(F => F.name);
+export function packRange(name) { const F = FIELDS.find(F => F.name === name); return { relief: F.relief.pack(), clears: F.clears, cuts: F.cuts, spots: Float64Array.from(F.known.keys()), floors: Float64Array.from(F.known.values()) }; }
+export function takeRange(name, d, { floor }) {
+  const F = FIELDS.find(F => F.name === name); F.clears = d.clears; F.cuts = d.cuts; F.net = null; let fl = null;
+  F.relief = Relief.from(d.relief, (x, y) => (fl ||= floors(F, floor, new Map(Array.from(d.spots, (k, i) => [k, d.floors[i]]))))(x, y) - 3);
+}
+// The floors of a field, in its own metres. The generator asks for the same ones over and over: they are remembered on a 12 m grid.
+function floors(F, floor, known) {
+  const { geo } = F.map, u = F.scale; F.known = known;
+  return (x, y) => { const k = Math.round(y / 12) * 65536 + Math.round(x / 12); let h = known.get(k); if (h === undefined) { const [a, b] = geo(Math.round(x / 12) * 12, Math.round(y / 12) * 12); known.set(k, h = floor(a, b) / u); } return h; };
+}
 
 function grow(F, { floor, shore, lakes = [], rivers = [] }) {
-  F.relief = null; const { xy, geo } = F.map, u = F.scale, known = new Map();   // everything in here is in the field's own metres, u of ours
-  // The generator asks for the same floors over and over: remember them on a 12 m grid.
-  const fl = (x, y) => { const k = Math.round(y / 12) * 65536 + Math.round(x / 12); let h = known.get(k); if (h === undefined) { const [a, b] = geo(Math.round(x / 12) * 12, Math.round(y / 12) * 12); known.set(k, h = floor(a, b) / u); } return h; };
+  F.relief = null; const { xy, geo } = F.map, u = F.scale, fl = floors(F, floor, new Map());   // everything in here is in the field's own metres, u of ours
   const sh = (x, y) => { const [a, b] = geo(x, y); return shore(a, b) / u; }, belt = (x, y) => { const [a, b] = geo(x, y); return rangeAt(a, b).belt; };
   const clears = F.clears = u < 1 ? [] : (F.clear || []).map(([la, lo, r]) => { const [x, y] = xy(la, lo); return { x, y, r }; });
   F.cuts = (F.valleys || []).map(l => cutOf(l.map(([la, lo]) => xy(la, lo)), l.map(p => p[2] / 2))); if (u < 1) for (const [la, lo, r] of F.clear || []) F.cuts.push(cutOf([xy(la, lo), xy(la, lo)], [r, r]));
-  for (const ring of lakes) {   // a few discs along a lake's shore keep the walls out of it; in the small ranges its basin is cut out of them
+  for (const ring of lakes) if (!(hideAfrica && ring.africa)) {   // a few discs along a lake's shore keep the walls out of it; in the small ranges its basin is cut out of them
     if (!ring.some(([la, lo]) => inBox(F, la, lo) && rangeAt(la, lo).belt > 0)) continue;
     const pts = ring.map(([la, lo]) => xy(la, lo)); if (u < 1) { F.cuts.push(cutOf([...pts, pts[0]], pts.map(() => 5).concat(5), true)); continue; }
     let cx = 0, cy = 0; for (const [x, y] of pts) { cx += x / pts.length; cy += y / pts.length; }
@@ -434,7 +499,7 @@ function grow(F, { floor, shore, lakes = [], rivers = [] }) {
   const net = F.net = new Net(F.seed, fl), r = rng(F.seed * 31 + 7), used = new Map();   // crest points already placed, in 60 m squares
   const use = (x, y, w) => { const k = Math.floor(y / 60) * 4096 + Math.floor(x / 60); used.has(k) ? used.get(k).push([x, y, w]) : used.set(k, [[x, y, w]]); };
   const note = (pts, w) => { for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[i + 1] || p, n = Math.max(1, Math.ceil(Math.hypot(q.x - p.x, q.y - p.y) / 25)); for (let k = 0; k < n; k++) use(p.x + (q.x - p.x) * k / n, p.y + (q.y - p.y) * k / n, w); } };
-  for (const line of rivers) for (let i = 0; i + 1 < line.length; i++) {   // the valleys of the rivers stay open: crest lines keep a wall's width away
+  for (const line of rivers) if (!(hideAfrica && line.africa)) for (let i = 0; i + 1 < line.length; i++) {   // the valleys of the rivers stay open: crest lines keep a wall's width away
     const [a, b] = line[i], [c, d] = line[i + 1]; if (!inBox(F, a, b) && !inBox(F, c, d)) continue; const n = Math.max(1, Math.ceil(Math.hypot(c - a, (d - b) * Math.cos(a * D2R)) * M / u / 24));
     for (let k = 0; k < n; k++) { const [x, y] = xy(a + (c - a) * k / n, b + (d - b) * k / n); use(x, y, line[i][2] * 0.5 / u - 6); }
   }
@@ -496,27 +561,29 @@ function grow(F, { floor, shore, lakes = [], rivers = [] }) {
     if (out.length > 1) { net.chain(out, STYLE.alps.make(r)); note(out.slice(1), 0); }
   }
   const [bx, by] = [F.W * CELL, F.H * CELL], dry = F.lines.filter(l => l.kind), wild = (x, y) => canyonAt(...geo(x, y), 0, null).k < 0.15 && !(F.B && rangeAt(...geo(x, y)).hill > 0) && !dry.some(l => l.p.some(([la, lo]) => { const [a, b] = xy(la, lo); return Math.hypot(a - x, b - y) < 90; }));
-  for (let i = 0; i < F.fill * 5; i++) {   // free-standing ridges fill the widest valleys
+  for (let i = 0; i < F.fill * GROWN ** 2 * 5; i++) {   // free-standing ridges fill the widest valleys
     let x = F.x0 + r() * bx, y = F.y0 + r() * by, a = r.in(0, 6.283); if (belt(x, y) < 0.75 || !ok(x, y, 112) || !wild(x, y)) continue;
     const pts = [], top = r.in(...F.tops) / u * 1.35, n = 2 + Math.floor(r() * 3);
     for (let k = 0; k < n && ok(x, y, 92); k++) { pts.push({ x, y, z: fl(x, y) + top * r.in(0.62, 1) }); const l = r.in(50, 74); a += r.in(-0.5, 0.5); x += Math.cos(a) * l; y += Math.sin(a) * l; }
     run(pts, alps);
   }
-  for (let i = 0; i < F.fill * 6; i++) {   // lone peaks and small pyramids on what is left
-    const x = F.x0 + r() * bx, y = F.y0 + r() * by, big = i < F.fill * 2; if (belt(x, y) < 0.75 || !ok(x, y, big ? 82 : 58) || !wild(x, y)) continue;
+  for (let i = 0; i < F.fill * GROWN ** 2 * 6; i++) {   // lone peaks and small pyramids on what is left
+    const x = F.x0 + r() * bx, y = F.y0 + r() * by, big = i < F.fill * GROWN ** 2 * 2; if (belt(x, y) < 0.75 || !ok(x, y, big ? 82 : 58) || !wild(x, y)) continue;
     if (big && r() < 0.8) {   // most are short crests rather than single points
       const a = r() * 6.283, l = r.in(30, 46), top = r.in(...F.tops) / u, n = 2 + Math.floor(r() * 1.6), pts = []; for (let k = 0; k < n; k++) { const s = (k - (n - 1) / 2) * l, qx = x + Math.cos(a) * s + r.in(-7, 7), qy = y + Math.sin(a) * s + r.in(-7, 7); pts.push({ x: qx, y: qy, z: fl(qx, qy) + top * r.in(0.55, 1) }); }
       net.chain(pts, STYLE.alps.make(r)); note(pts, 0); continue;
     }
     net.pyramid(x, y, fl(x, y) + (big ? r.in(...F.tops) / u : r.in(8, 20)), { n: 4 + Math.floor(r() * 2), g: big ? r.in(1.4, 2) : r.in(1.1, 1.5), crystals: 1 }); use(x, y, big ? 0 : -14);
   }
+  // Places built by hand bring their own mountains (places.js): here they sink away, after everything has been placed, so the rest of the range stays as it is.
+  for (const [la, lo, r] of placeClears()) { if (!inBox(F, la, lo)) continue; const [x, y] = xy(la, lo); if (u < 1) F.cuts.push(cutOf([[x, y], [x, y]], [r, r])); else F.clears.push({ x, y, r }); }
   F.relief = new Relief(net.segs, (x, y) => fl(x, y) - 3, 20, net.tris);
 }
 
 // Height of the rock at a place (m above R), or -99 where there is none. Near the sea, lakes and cities it sinks away.
 export function rangeRock(lat, lon, floor, shore) {
-  if (lat < 7 && lat > -62 && lon < 90) return -99; let best = -99;
-  if (lon > 50 && lat < 58) { const v = volcanoNear(lat, lon); if (v && v.V.kind < 2) { const h = cone(v); if (h > 0) best = floor - 1.5 + (v.V.kind ? Math.min(h, 0.84 * Math.max(0, shore - 1)) : h * smooth(0.5, 11, shore)) * 1.02; } }   // on a small island the green ones start at the beach, not on a wall
+  if (lat < 7 && lat > -62 && lon < 90 && (lon < -27 || lon > 60)) return -99; let best = -99;
+  if (burns(lat, lon)) { const v = volcanoNear(lat, lon); if (v && v.V.kind < 2) { const h = cone(v); if (h > 0) best = floor - 1.5 + (v.V.kind ? Math.min(h, 0.84 * Math.max(0, shore - 1)) : h * smooth(0.5, 11, shore)) * 1.02; } }   // on a small island the green ones start at the beach, not on a wall
   for (const F of FIELDS) {
     if (!F.relief || !inBox(F, lat, lon)) continue; const [x, y] = F.map.xy(lat, lon, _p); const u = F.scale; let h = F.relief.at(x, y); if (h > -99) h *= u; if (h <= floor) continue;
     const up = h - floor; h += shards(x * u, y * u, 13.5 * (0.4 + 0.6 * u)) * Math.min(1, up / 44) * (3.2 + 1.8 * noise(x / 70, y / 70, 21)) * (0.3 + 0.7 * u) * (rangeAt(lat, lon).high < 1 ? 0.3 : 1);

@@ -12,28 +12,45 @@ const chase = (pos, g0, g1, c, dt) => {
   for (const k of ['x', 'y', 'z']) pos[k] = g1[k] - (g1[k] - g0[k]) * lag - (g0[k] - pos[k]) * e;
   g0.copy(g1);
 };
+const TURN = new THREE.Quaternion(), TMP = new THREE.Vector3(), LEAN = 12 * Math.PI / 180, SPIN = 2.6, TIP = 14 * Math.PI / 180, TIPS = [350, 1100];   // TIP: how far it looks down more high up, and between which heights (m) · LEAN: how far it leans with her when she stands on a wing tip · SPIN: rad/s
 export class ChaseCam {
   constructor(camera) { this.cam = camera; this.upS = new THREE.Vector3(0, 1, 0); this.wild = 0; this.pos = new THREE.Vector3(); this.look = new THREE.Vector3(); this.want = new THREE.Vector3(); this.wantLook = new THREE.Vector3(); this.mode = 'chase'; this.t = 0; this.ready = false; this.high = this.hs = this.hT = 0; }   // high: 0 to 1, how much of the view from the top of a leap (main.js sets it)
   fit(aspect) { this.cam.aspect = aspect; this.cam.fov = aspect < 1 ? 74 : 58; this.cam.updateProjectionMatrix(); this.far = aspect < 1 ? 1.5 : 1; this.low = aspect > 1.9; }
   cue(mode) { this.mode = mode; this.t = 0; }
+  // Which way is up in the picture. While she rolls, the horizon stays where it is and she turns in front of it; the camera only leans a little with her, to one side and back to the other. (It used to roll after her,
+  // a second late: the whole world whirled round at 300° a second, and stood askew when she had long levelled out.) In a loop it goes over the top with her: its up is carried along as the way ahead turns,
+  // and only when the nose stands steep, or when both are upside down, does it follow her own back. So whoever half rolls out of a loop is rolled upright together with her.
+  // It turns like something with weight: it starts softly, stops softly (a spring without a swing), and never faster than SPIN.
+  upright(dt, P, dir, up, bup) {
+    const U = this.upS, flat = v => v.addScaledVector(dir, -v.dot(dir)), sky = flat(up.clone()), far = sky.length();
+    if (!this.ready) { if (far > 1e-3) U.copy(sky.divideScalar(far)); else U.copy(flat(bup.clone())).normalize(); this.way0 = dir.clone(); this.spin = 0; return U.clone(); }
+    U.applyQuaternion(TURN.setFromUnitVectors(this.way0, dir)); this.way0.copy(dir); flat(U); if (U.lengthSq() < 1e-6) U.copy(flat(bup.clone())); U.normalize();
+    const angle = v => Math.atan2(TMP.crossVectors(U, v).dot(dir), U.dot(v)), own = flat(bup.clone()), back = smooth(0.25, -0.1, U.dot(up)) * smooth(0.45, 0.1, bup.dot(up)), steep = smooth(0.62, 0.36, far), along = Math.max(steep, back);
+    let a = 0;
+    if (along < 1) { const lean = LEAN * Math.sin((P.roll360 ?? P.bank) * Math.PI / 180), t = angle(sky.normalize().applyAxisAngle(dir, -lean)); a += (Math.abs(t) > 2.4 && this.spin * t < 0 ? t - Math.sign(t) * 2 * Math.PI : t) * (1 - along); }   // nearly half round either way: go on the way it already turns
+    if (along > 0 && own.lengthSq() > 0.01) a += angle(own) * along;
+    const k = 3.6 + 1.6 * back, n = Math.max(1, Math.ceil(dt / 0.01)), h = dt / n; let turned = 0;
+    for (let i = 0; i < n; i++) { this.spin += (k * k * Math.max(-1.1, Math.min(1.1, a - turned)) - 2 * k * this.spin) * h; this.spin = Math.max(-SPIN, Math.min(SPIN, this.spin)); turned += this.spin * h; }
+    U.applyAxisAngle(dir, turned); return U.clone();
+  }
   update(dt, P) {
     this.t += dt;
     const p = v(P.p), up = v(P.up), nose = v(P.fwd), bup = v(P.bup);
-    // Aerobatics (steep nose, a big bank, upside down): the camera rides with the plane instead of the horizon.
-    const wild = Math.max(smooth(30, 55, Math.abs(P.pitchDeg)), smooth(65, 100, Math.abs(P.roll360 ?? P.bank)));
+    // Steep up or down, and over the top of a loop, the camera rides along with the plane instead of keeping its eyes on the horizon.
+    const over = this.ready && this.upS.dot(up) < 0.1, wild = over ? 1 : smooth(30, 55, Math.abs(P.pitchDeg));
     this.wild = this.ready ? this.wild + (wild - this.wild) * (1 - Math.exp(-dt * (wild > this.wild ? 4 : 1.5))) : wild;
     // Follow the flight path when fast, the nose when slow; in calm flight keep it level with the horizon.
     let dir = nose.clone();
     if (P.speed > 6) dir.lerp(v(P.v).normalize(), clamp((P.speed - 6) / 20, 0, 0.7));
     dir.addScaledVector(up, -dir.dot(up) * 0.6 * (1 - this.wild)).normalize();
-    // The camera's "up": mostly the sky in calm flight, the plane's own up in aerobatics. Smoothed, and kept square to dir.
-    const wantUp = up.clone().lerp(bup, Math.max(0.18, this.wild));
-    if (!this.ready) this.upS.copy(wantUp);
-    this.upS.lerp(wantUp, 1 - Math.exp(-dt * 3));
-    const camUp = this.upS.clone().addScaledVector(dir, -this.upS.dot(dir));
-    if (camUp.lengthSq() < 1e-4) camUp.copy(bup);
-    camUp.normalize();
+    // It looks a little toward where the way goes on (`toward`: degrees to turn, + = left, set by main.js for the flights with arrows in the sky).
+    if (!this.ready) this.lean = 0; const lean = this.mode === 'chase' && this.toward != null ? clamp(this.toward * 0.3, -13, 13) * Math.PI / 180 * (1 - this.wild) : 0; this.lean += (lean - this.lean) * (1 - Math.exp(-dt * 1.4)); if (Math.abs(this.lean) > 1e-3) dir.applyAxisAngle(up, this.lean);
+    const camUp = this.upright(dt, P, dir, up, bup);
     const side = new THREE.Vector3().crossVectors(dir, camUp).normalize();
+    // High up the horizon lies far below (25° at 1,200 m), and a level camera sees mostly empty sky. So the whole camera tips over with height, up to 14°, round the plane: she stays where she is in the picture, and land and clouds
+    // below her fill it. Not while she climbs, for then the way leads up out of the picture: it tips over when she levels out up there, slowly.
+    if (!this.ready) this.tip = null; const tip = this.mode === 'chase' || this.mode === 'intro' ? TIP * smooth(...TIPS, p.length() - R) * (1 - this.wild) * (1 - 0.8 * smooth(0.04, 0.17, P.speed > 20 ? v(P.v).dot(up) / P.speed : 0)) : 0;
+    this.tip = this.tip == null ? tip : this.tip + (tip - this.tip) * (1 - Math.exp(-dt * 0.7)); if (this.tip > 1e-3) { dir.applyAxisAngle(side, -this.tip); camUp.applyAxisAngle(side, -this.tip); }
     const dist = (15.5 + P.speed * 0.05) * (this.far || 1), height = (3.8 + P.speed * 0.02) * (this.far || 1);
     let want = p.clone().addScaledVector(dir, -dist).addScaledVector(camUp, height);
     let look = p.clone().addScaledVector(dir, 12).addScaledVector(camUp, 0.3);
@@ -46,10 +63,15 @@ export class ChaseCam {
     } else if (this.mode === 'orbit') {   // slow victory orbit
       const a = this.t * 0.35, off = dir.clone().multiplyScalar(-Math.cos(a)).addScaledVector(side, Math.sin(a)).multiplyScalar(16);
       want = p.clone().add(off).addScaledVector(up, 5); look = p.clone().addScaledVector(up, 1); c = 2;
+    } else if (this.mode === 'visit') {   // a stop with people: from ahead and to the left, so that the hut behind the right wing is in the picture (view/airfield.js)
+      const a = -0.72 + 0.2 * Math.sin(this.t * 0.22), off = dir.clone().multiplyScalar(Math.cos(a)).addScaledVector(side, Math.sin(a)).multiplyScalar(15.5 * (this.far || 1));
+      want = p.clone().add(off).addScaledVector(up, 3.6); look = p.clone().addScaledVector(side, 3).addScaledVector(up, 1.1); c = this.t < 0.2 ? 0 : 2.4;
+    } else if (this.mode === 'load') {   // at Kilimanjaro: from behind and above, down the whole strip (view/trips/kili.js)
+      want = p.clone().addScaledVector(dir, -25 * (this.far || 1)).addScaledVector(up, 12.5).addScaledVector(side, 3); look = p.clone().addScaledVector(dir, 46).addScaledVector(up, this.low ? -17 : -8); c = 2;
     } else if (this.mode === 'crash') {
       want = this.pos.clone().addScaledVector(up, dt * 2).addScaledVector(dir, -dt * 3); look = p; c = 0;
     }
-    // Coasting high above the air, the horizon lies far below (31° at 1,000 m) and a level camera sees only empty sky.
+    // Coasting high above the air, the horizon lies far below (33° at 2,300 m) and a level camera sees only empty sky.
     // So it backs off to one side, drifts slowly round, and looks down past the jet at the round Earth.
     if (!this.ready) { this.hs = 0; this.hT = 0; }
     this.hs += ((this.mode === 'chase' ? this.high : 0) - this.hs) * (1 - Math.exp(-dt * 1.1));

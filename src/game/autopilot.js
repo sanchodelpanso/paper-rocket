@@ -1,8 +1,12 @@
 // Test autopilot for Mission 1 (used by automated checks with ?auto): flies the hoops and lands home.
 import { M1, R, clamp, dirOf } from '../sim/planet.js';
-import { HOOPS } from './mission1.js';
+import { HOOPS, ICE } from './mission1.js';
+import { glideIn, roll as rollOn } from './planeFlight.js';
 
 export function autopilot(P, mission) {
+  // On the ice, and wherever somebody stands beside the plane.
+  if (mission.busy || (mission.strip === ICE && mission.phase === 'ground')) return rollOn(P, mission);
+  if (mission.toIce && mission.phase === 'air') return glideIn(P, mission.target(P), 112, ICE);
   const phase = mission.phase;
   let tp = null, bankT = 0, throttle = 0;
   if (phase === 'ground') { throttle = mission.flown ? 0 : 1; tp = !mission.flown && P.speed > 24 ? 11 : null; }
@@ -26,7 +30,7 @@ export function autopilot(P, mission) {
     let err = Math.atan2(cr.x * up.x + cr.y * up.y + cr.z * up.z, ff.x * tf.x + ff.y * tf.y + ff.z * tf.z) * 57.3;   // + = target to the left
     bankT = homeward ? clamp(err * 2.4, -25, 25) : clamp(err * 3, -60, 60);
     tp = clamp((clamp((altT - P.alt) * 1.0, -6, 6) - P.vRad) * 3 + 3, -14, 14);
-    throttle = homeward ? clamp((108 - P.speed * 3.6) * 0.05 + (altT - P.alt) * 0.06, 0, 0.8) : clamp((160 - P.speed * 3.6) * 0.04 + 0.5, 0, 1);   // slow enough to turn inside the hoops
+    throttle = homeward ? clamp((108 - P.speed * 3.6) * 0.05 + (altT - P.alt) * 0.06, 0, 0.8) : clamp(((mission.next < M1.hoops.length - 1 ? 200 : 160) - P.speed * 3.6) * 0.04 + 0.5, 0, 1);   // slow enough to turn inside the hoops
     if (homeward && P.agl < 4 && P.s < M1.home.s1) { tp = 6; throttle = 0; bankT = 0; }
   }
   // Eased by how fast the nose is already rising: without that the stick slammed from stop to stop, and about one flight in

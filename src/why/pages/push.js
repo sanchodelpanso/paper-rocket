@@ -7,8 +7,9 @@ import { Grains } from '../../garage/air.js';
 import { Cotton } from '../../view/cotton.js';
 import { cannon, ball, island, Mast, wagon, toyRocket } from '../props.js';
 import { G0, R, clamp, smooth } from '../../sim/planet.js';
+import { AIR } from '../../sim/size.js';
 
-const TOP = 0.55, RAIL = 0.2, START = -7.2, LEFT = -10.4, RIGHT = 10.4, UP = 1150, BALL = 10.5, KICK = 0.95, MUZZLE = -1.72, AXIS = 1.415, SEC = 3.5, FRONT = 2.15, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), out = t => 1 - (1 - t) ** 3;
+const TOP = 0.55, RAIL = 0.2, START = -7.2, LEFT = -10.4, RIGHT = 10.4, UP = 1150 * AIR, BALL = 10.5, KICK = 0.95, MUZZLE = -1.72, AXIS = 1.415, SEC = 3.5, FRONT = 2.15, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), out = t => 1 - (1 - t) ** 3;
 
 export default {
   frame: 'pad', at: [32, 24], box: 17, title: 'What does a rocket push against?', limit: [40, 8, 30],
@@ -35,7 +36,7 @@ export default {
     L.script([
       { id: 'one', view, sec: 0, say: 'A cannon on wheels, and iron balls as heavy as a dog. <b>Throw one!</b>', enter: () => peg(START + FRONT, '#ffffff'), until: () => S.pegs.length > 1 && S.since > SEC + 1.3, hint: 'Press the yellow button, or the space bar.', after: 9 },
       { id: 'more', say: 'The ball goes that way, so the cannon goes <b>this way</b>. Throw more, quickly!', enter: () => L.untag('k1'), until: () => S.shots > 4 && S.since > 0.9, hint: 'Every ball makes it faster. Go on!', after: 10 },
-      { id: 'up', say: 'Up we go, on the <b>longest pole</b> in the world!', enter: () => { S.busy = S.brake = true; L.show(go, false); if (S.pegs.length < 2) peg(gate(1), '#4aa8ff'); L.loop('servo', 0.3, 0.8); }, update: () => { const k = clamp(L.st / 4.4, 0, 1), e = k * k * (3 - 2 * k); S.h = UP * e; G.lift(S.h); G.heaven(smooth(250, 1050, S.h)); mast.set(S.h); view.el = 9 + 13 * smooth(0.3, 1, k); }, until: () => L.st > 4.5, leave: () => { S.brake = false; S.x = START; S.v = 0; L.loop('servo', 0, 1); L.play('touchdown', 0.3, 1.4); } },
+      { id: 'up', say: 'Up we go, on the <b>longest pole</b> in the world!', enter: () => { S.busy = S.brake = true; L.show(go, false); if (S.pegs.length < 2) peg(gate(1), '#4aa8ff'); L.loop('servo', 0.3, 0.8); }, update: () => { const k = clamp(L.st / 4.4, 0, 1), e = k * k * (3 - 2 * k); S.h = UP * e; G.lift(S.h); G.heaven(smooth(250 * AIR, 1050 * AIR, S.h)); mast.set(S.h); view.el = 9 + 13 * smooth(0.3, 1, k); }, until: () => L.st > 4.5, leave: () => { S.brake = false; S.x = START; S.v = 0; L.loop('servo', 0, 1); L.play('touchdown', 0.3, 1.4); } },
       { id: 'bet', enter: () => { L.point('Not a whiff of <b>air</b> up here. One ball again: how far will the cannon roll this time? <b>Put your flag there!</b>', [{ id: 'none', label: 'It stays here', at: spot(0), side: 'b' }, { id: 'less', label: 'Only this far', at: spot(0.5), side: 't' }, { id: 'same', label: 'As far as before', at: spot(1), side: 'b' }]).then(id => { S.bet = id; }); }, until: () => !!S.bet },
       { id: 'there', say: 'Your flag is set. <b>Throw!</b>', enter: () => { S.busy = false; L.show(go); }, until: () => S.pegs.length > 2 && S.since > SEC + 0.7, hint: 'Press the yellow button.', after: 8 },
       { id: 'so', say: 'With air or without, <b>just as far!</b> The ball itself gives the push, not the air.', enter: () => { S.halt = true; L.judge('same'); }, ok: 'And a rocket?' },

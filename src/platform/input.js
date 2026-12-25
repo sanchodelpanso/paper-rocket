@@ -1,16 +1,19 @@
 // Keyboard, gamepad and touch input → throttle (0..1), pitch (+ nose up), roll (+ right), yaw (+ right), brake.
 //
-// Keys follow the usual flight-game layout: W/S or ↑/↓ push and pull the stick (W pushes the nose down, like a
-// real stick; Y flips it), A/D or ←/→ roll, Q/E rudder, Shift/X throttle up/down (also + / − and the mouse wheel),
+// One rule for the nose, in every way of flying and on every device (the user's decision, 25 Dec 2026): ↑ (W, thumb or stick forward) pushes the nose
+// down, ↓ (S, thumb or stick back) pulls it up, like a real stick. Y or the button on the pause card flips it. A/D or ←/→ roll, Q/E rudder, Shift/X throttle up/down (also + / − and the mouse wheel),
 // B or Space brakes (in the jet's cockpit, in the air, Space is the spark: see `spark`). Keep pushing the throttle up at 100% (Shift, RT) to boost; the Boost button does it too. One-shot keys (gear, flaps, ...) are bound by main.js with bind().
 // Gamepad (standard mapping): left stick pitch and roll, LB/RB rudder, RT/LT throttle, B brakes; buttons fire
 // handlers named 'Pad0'..'Pad15' (A = Pad0, B = Pad1, X = Pad2, Y = Pad3, Start = Pad9).
-const INVERT_KEY = 'paperRocket.invertPitch';
+export const INVERT_KEY = 'paperRocket.stick';   // '1': ↑ lifts the nose
+
+// The two keys that pull the nose up, for the lessons that have no whole stick (the paper plane, the propeller).
+export const pullKeys = () => { let up = false; try { up = localStorage.getItem(INVERT_KEY) === '1'; } catch {} return up ? ['ArrowUp', 'KeyW'] : ['ArrowDown', 'KeyS']; };
 
 export class Input {
   constructor() {
     this.keys = new Set(); this.throttle = 0; this.pitch = 0; this.roll = 0; this.yaw = 0; this.brake = false; this.boost = false; this.boostBtn = false;
-    this.padX = 0; this.padY = 0; this.handlers = {}; this.wheel = 0; this.padPrev = []; this.gamepad = false;
+    this.padX = 0; this.padY = 0; this.handlers = {}; this.wheel = 0; this.padPrev = []; this.gamepad = false; this.takesSpace = false;   // easy flying: Space presses a mission's big button just now, and is not "faster"
     this.spark = null;   // set by the HUD while a jet is in the air: Space (gamepad: A, when it answers true) then calls it instead of braking
     try { this.invert = localStorage.getItem(INVERT_KEY) === '1'; } catch { this.invert = false; }
     addEventListener('keydown', e => {
@@ -40,7 +43,7 @@ export class Input {
   get upKey() { return this.invert ? 'W or ↑' : 'S or ↓'; }
   // Mouse wheel over the game: throttle (only read while flying, see update).
   bindWheel(el) { el.addEventListener('wheel', e => { this.wheel += Math.sign(e.deltaY); }, { passive: true }); }
-  // Thumb stick: drag up to climb, down to dive, sideways to bank. Springs back to centre.
+  // Thumb stick: sideways to bank; up and down as the keys do (see `nose`). padY: + = the thumb went up. Springs back to centre.
   bindPad(pad, knob) {
     let id = null;
     const set = e => {
@@ -75,10 +78,19 @@ export class Input {
     const sx = dz(gp.axes[0] || 0), sy = dz(gp.axes[1] || 0);
     // Stick forward (axis up, negative) pushes the nose down; flipped if inverted. Squared for fine control near centre.
     return { roll: Math.sign(sx) * sx * sx, pitch: Math.sign(sy) * sy * sy * (this.invert ? -1 : 1),
-      yaw: btn(5) - btn(4), thr: btn(7) - btn(6), brake: btn(1) > 0.5, act: btn(0) > 0.5 };
+      x: sx, y: sy * (this.invert ? -1 : 1), yaw: btn(5) - btn(4), thr: btn(7) - btn(6), brake: btn(1) > 0.5, act: btn(0) > 0.5 };
+  }
+  // Which way something that points up on the screen moves the nose: −1 down, or +1 when it is flipped.
+  get nose() { return this.invert ? 1 : -1; }
+  // What easy flying asks for (game/easy.js): where to, not how. x: + right, y: + nose up, go: faster.
+  wish() {
+    const k = this.keys, has = (...c) => c.some(q => k.has(q)), g = this.gp, near = v => Math.abs(v) < 0.14 ? 0 : v;
+    let x = near(this.padX), y = near(this.padY) * this.nose; if (g) { x = x || g.x; y = y || g.y; } const l = has('ArrowLeft', 'KeyA'), r = has('ArrowRight', 'KeyD'), u = has('ArrowUp', 'KeyW'), d = has('ArrowDown', 'KeyS');
+    if (l !== r) x = r ? 1 : -1; if (u !== d) y = u ? this.nose : -this.nose;
+    return { x, y, go: this.boostBtn || has('ShiftLeft', 'ShiftRight', 'Enter') || has('Space') && !this.takesSpace || !!g && (g.thr > 0.3 || g.act && !this.takesSpace) };
   }
   update(dt) {
-    const k = this.keys, gp = this.readPad();
+    const k = this.keys, gp = this.gp = this.readPad();
     let dThr = 0;
     if (k.has('ShiftLeft') || k.has('ShiftRight') || k.has('Equal') || k.has('NumpadAdd')) dThr += 1;
     if (k.has('KeyX') || k.has('Minus') || k.has('NumpadSubtract')) dThr -= 1;
@@ -90,7 +102,7 @@ export class Input {
     this.wheel = 0;
     // Stick: W / ↑ push (nose down), S / ↓ pull (nose up), unless flipped.
     const push = k.has('KeyW') || k.has('ArrowUp'), pull = k.has('KeyS') || k.has('ArrowDown');
-    let wp = this.padY, wr = this.padX, wy = 0;
+    let wp = this.padY * this.nose, wr = this.padX, wy = 0;
     if (push !== pull) wp = (pull ? 1 : -1) * (this.invert ? -1 : 1);
     if (k.has('ArrowLeft') || k.has('KeyA')) wr = -1;
     if (k.has('ArrowRight') || k.has('KeyD')) wr = 1;

@@ -1,6 +1,6 @@
 // Why fly with the flat side first? A steel cone as big as a capsule comes home from orbit with one ice lolly on board. The child turns the cone by hand to the end it chooses, lets
 // the air come, tries the other end as well, and then keeps the flat side in front through bumpy air until the parachutes open: what is left of the lolly is the score.
-// Frame: high (metres), 1100 m up, and moving along with the cone, which flies to the right. The page's plane leans back so that it faces the camera.
+// Frame: high (metres), just above the air, and moving along with the cone, which flies to the right. The page's plane leans back so that it faces the camera.
 // The air is a real simulation of a gas (_gas.js: seven times faster than sound, 6 m of the page in a second), the heat of the steel follows from the shape that meets it
 // (_cone.js). The fire is given the 6000 °C that air has in front of a capsule coming from the real Earth's orbit; the steel's 800 °C and 1500 °C follow from that rule for a light
 // ship. The cone's weight sits so that the air neither turns it back nor over; a real capsule carries its weight close to the shield and finds the right way by itself.
@@ -12,6 +12,7 @@ import { Chutes } from './_chutes.js';
 import { CORNERS, Cone } from './_cone.js';
 import { Gas } from './_gas.js';
 import { Eye, V, clamp, ease, flat, pill, smooth, tall } from './_orbit.js';
+import { SPACE } from '../../sim/orbit.js';
 import { Plasma } from './_plasma.js';
 
 const PI = Math.PI, TAU = 2 * PI, EL = 23, TILT = EL * PI / 180, GOLD = '#ffd24a', CORAL = '#ff8267', AMBER = '#ffc94d', GREEN = '#8bea6a', near = (a, to) => to + TAU * Math.round((a - to) / TAU);
@@ -22,7 +23,7 @@ const BAND = [['#57cfa3', 14.3, 21], ['#ffd23f', 7.7, 14.3], ['#ff5a86', 1, 7.7]
 const HOT = { point: 'The fire sits <b>right on the tip</b>. Steel melts like a candle, and the lolly drips.', flat: 'The flat side pushes a <b>cushion</b> of squeezed air along. The fire burns out there, <b>not on the wall</b>.' };
 
 export default {
-  frame: 'high', h: 1100, hour: 7.2, title: 'Why fly with the flat side first?', limit: [16, 9, 20],
+  frame: 'high', h: SPACE + 100, hour: 7.2, title: 'Why fly with the flat side first?', limit: [16, 9, 20],
   view: { at: [0, 0, 0], w: 7.4, h: 4.2, az: 8, el: EL, fov: 32 },
   take: '<b>The flat side pushes a cushion of air ahead of it.</b> The fire burns in that cushion, not on the wall. A point would sit right in the fire.',
   build(L) {

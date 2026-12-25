@@ -54,7 +54,7 @@ export function brushTexture(S = 512) {
 
 // Leaf clumps, 2 × 2 on a sheet: r = light and dark leaves, a = shape (scalloped, with a few loose leaves). The last one
 // is a spray of needles for conifers.
-export function leafTexture(S = 512) {
+export function leafTexture(S = 1024) {
   const c = document.createElement('canvas'); c.width = c.height = S;
   const g = c.getContext('2d', { willReadFrequently: true }), H = S / 2, r = rng(23);
   for (let k = 0; k < 4; k++) {

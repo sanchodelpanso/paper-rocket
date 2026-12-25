@@ -8,11 +8,12 @@ import { CHUTES } from '../../sim/rocket.js';
 import { speedGain } from '../../sim/parts.js';
 import { flyToOrbit } from '../../sim/guide.js';
 import { sunlight } from '../../sim/transfer.js';
-import { GM_EARTH } from '../../sim/orbit.js';
+import { GM_EARTH, LOW_ORBIT } from '../../sim/orbit.js';
 import { RM, SITE, moonDir, moonHeight, toMoon } from '../../sim/moon.js';
 import { qAxis, qRot } from '../../sim/vec.js';
 import { meeting, step, put, bump, dist, pace, stopIn, spot } from '../../sim/drift.js';
-import { AIR, empties, relight, ring, height, kmh, staged } from './orbit.js';
+import { SPACE, empties, relight, ring, height, kmh, staged, thin, THIN } from './orbit.js';
+import { AIR } from '../../sim/size.js';
 import { moonOrbit, trip } from './moon.js';
 import { toRing, land, SAFE, LEGS, MOST, hoverOf } from './land.js';
 import { RING, BODY, DASH, plane, sample as grab } from './spiral.js';
@@ -33,23 +34,23 @@ const FAR = 9000, MOON = { capsule: 165, lander: 235 };   // the speed (m/s) a t
 const LEAN = { pro: 'ahead: the far side climbs', retro: 'back: the far side sinks', out: 'away from the Earth', in: 'toward the Earth' };
 const cargoOf = f => (f.k.has('lander') ? 'lander' : f.k.has('capsule') ? 'capsule' : null);
 // Is it on a path that leads down into the air?
-const coming = (k, q = ring(k)) => k.s.body === 'earth' && !k.s.on && q.low < AIR - 60 && (k.vUp < -1 || k.alt < AIR && !k.canPush && k.vUp < 2);
+const coming = (k, q = ring(k)) => k.s.body === 'earth' && !k.s.on && q.low < SPACE - 60 && (k.vUp < -1 || k.alt < SPACE && !k.canPush && k.vUp < 2);
 // The capsule alone, with its shield free: from here on it is a homecoming like in Mission 10. Coming from far away it is faster, and it glows by itself.
 function shield(f) { const k = f.k, fast = len(k.s.v) > 265; if (k.s.parts.length > 1) k.shed('capsule'); k.tune.heat = fast ? 0.9 : 3; k.tune.glow = fast ? 1.6 : 3; f.m.zone = null; jump(f, legAt(f, 'the fire')); }
 const goHome = f => { f.k.tune.heat = f.k.tune.glow = 3; jump(f, legAt(f, 'orbit', legAt(f, 'the fire'))); };   // the leg `brake` comes after the first `fire`
 
 export const wander = {
   name: 'free', enter(f) { const m = f.m; m.stageAt = null; m.dryAt = null; m.ang = 0; m.u = null; m.lap = 0; m.orbit = 0; m.vMax = 0; },
-  pace(f) { const k = f.k, s = k.s; return s.clamp || s.landed ? 1 : s.on && k.alt < 1100 && kindOf(k) !== 'ion' ? 0.65 : s.chute && k.agl > 130 ? 2 : 1; },
+  pace(f) { const k = f.k, s = k.s; return s.clamp || s.landed ? 1 : s.on && k.alt < SPACE + 100 && kindOf(k) !== 'ion' ? 0.65 : s.chute && k.agl > 130 ? 2 : 1; },
   chips(f) { const list = times(f, this.warp(f)); if (this.extra(f)?.id === 'moon' && this.canHome(f)) list.push({ id: 'home', label: 'Fly home', key: 'B', run: () => goHome(f) }); return list; },
   canHome: f => f.k.has('capsule') && f.k.s.parts.length > 1 && f.k.canPush,
   // How fast time may run just now.
-  warp(f) { const k = f.k, s = k.s; return k.canWarp() ? [1, 4, 16, 60] : s.clamp || s.landed || s.on || (k.alt < AIR && k.vUp > 0) ? [1] : [1, 4]; },
-  points: f => (f.k.s.clamp || f.k.s.landed || f.k.alt < AIR || f.goal ? null : ['pro', 'retro', 'out', 'in']),
+  warp(f) { const k = f.k, s = k.s; return k.canWarp() ? [1, 4, 16, 60] : s.clamp || s.landed || s.on || (k.alt < SPACE && k.vUp > 0) ? [1] : [1, 4]; },
+  points: f => (f.k.s.clamp || f.k.s.landed || f.k.alt < SPACE || f.goal ? null : ['pro', 'retro', 'out', 'in']),
   path(f) { const k = f.k; if (k.s.body === 'moon') return { kind: 'moon', el: moonOrbit(k).el, apex: 0 }; const q = ring(k); return !k.s.clamp && !k.s.landed && (k.alt > FAR || q.high > FAR + 4000 || q.el.e >= 1) ? { ...trip(f), el: q.el } : f.ahead(); },
   tick(f, h) {
     const k = f.k, s = k.s, m = f.m, moon = s.body === 'moon'; if (s.clamp) return; if (f.speedUp > 1 && !this.warp(f).includes(f.speedUp)) f.speedUp = 1; if (f.over) return;
-    m.vMax = Math.max(m.vMax, moon ? 0 : k.alt > AIR ? len(s.v) : k.speed); m.top = Math.max(m.top, s.apex); if (kindOf(k) === 'ion') s.sun = sunlight(s.r, s.t); relight(f); const q = ring(k);
+    m.vMax = Math.max(m.vMax, moon ? 0 : k.alt > SPACE ? len(s.v) : k.speed); m.top = Math.max(m.top, s.apex); if (kindOf(k) === 'ion') s.sun = sunlight(s.r, s.t); relight(f); const q = ring(k);
     // down, on wheels of cloth or on the flame
     if (s.landed) {
       const t = s.touch, down = t?.down || 0, most = s.landed === 'moon' ? LEGS : s.landed === 'sea' ? 11 : 9; m.rest = (m.rest || 0) + h; if (down > most) return f.lose(...this.hard(f, down)); if (!m.down) { m.down = { v: down, on: s.landed }; if (!s.chute && s.starts) f.emit('cheer', s.landed === 'moon' ? 'On the Moon!' : 'Landed!'); }
@@ -59,9 +60,9 @@ export const wander = {
     if (s.chute?.torn && s.chute.t > 2.4) return f.lose('SHREDDED', `The parachute opened at ${m0(m.chuteV * 3.6)} km/h and the air tore it to ribbons. Wait until the speed needle is green.`, 0.6);
     if (moon) { const i = legAt(f, 'the Moon'); if (i > 0 && cargoOf(f) && !k.has('fairing')) jump(f, i); return; }   // near the Moon the helpers of the missions take over
     // falling fast into the air: it glows
-    if (k.alt < 900 && k.vUp < 0 && len(s.v) > 190) s.fiery = true; if (s.parts.length === 1 && k.has('capsule') && coming(k, q) && !s.touch) return shield(f);
-    if (k.alt < AIR) { m.u = null; return; } const u = unit(s.r); if (m.u) m.ang += Math.atan2(len(cross(m.u, u)), dot(m.u, u)); m.u = u;
-    if (q.low >= AIR && !s.on && q.el.e < 1) { if (!m.orbit) { m.orbit = s.t; m.ang = 0; m.safe = 'Back to the orbit'; f.save(true); f.emit('cheer', 'In orbit!'); } } else if (q.low < AIR) m.ang = 0;
+    if (k.alt < 900 * AIR && k.vUp < 0 && len(s.v) > 220) s.fiery = true; if (s.parts.length === 1 && k.has('capsule') && coming(k, q) && !s.touch) return shield(f);
+    if (k.alt < SPACE) { m.u = null; return; } const u = unit(s.r); if (m.u) m.ang += Math.atan2(len(cross(m.u, u)), dot(m.u, u)); m.u = u;
+    if (q.low >= SPACE && !s.on && q.el.e < 1) { if (!m.orbit) { m.orbit = s.t; m.ang = 0; m.safe = 'Back to the orbit'; f.save(true); f.emit('cheer', 'In orbit!'); } } else if (q.low < SPACE) m.ang = 0;
     const n = m.orbit ? Math.floor(m.ang / (2 * Math.PI)) : 0; if (n > m.lap) { if (!m.lap) f.emit('cheer', 'Once round the world!'); m.lap = n; }
     if (q.el.e >= 1 && k.alt > 75000) { m.gone = 1; this.home(f); }
   },
@@ -73,7 +74,7 @@ export const wander = {
     finish(f, m.orbit ? 'It keeps going round, lap after lap, without a drop of fuel.' : '');
   },
   event(f, type, d) {
-    const m = f.m, s = f.k.s; if (type === 'burnout') m.dryAt = s.t; if (type === 'chute') m.chuteV = d.speed; if (type === 'stage') { if (m.dryAt && s.t - m.dryAt < 9 && f.k.vUp > -8 && !(m.orbit && ring(f.k).low >= AIR)) m.stageAt = s.t; m.dryAt = null; } if (type === 'payload') { m.sat = ring(f.k).low >= AIR; if (m.sat) f.emit('cheer', 'It stays up here!'); }
+    const m = f.m, s = f.k.s; if (type === 'burnout') m.dryAt = s.t; if (type === 'chute') m.chuteV = d.speed; if (type === 'stage') { if (m.dryAt && s.t - m.dryAt < 9 && f.k.vUp > -8 && !(m.orbit && ring(f.k).low >= SPACE)) m.stageAt = s.t; m.dryAt = null; } if (type === 'payload') { m.sat = ring(f.k).low >= SPACE; if (m.sat) f.emit('cheer', 'It stays up here!'); }
   },
   lost(f, why) {
     const k = f.k; if (why === 'burn' || (why === 'crumple' && k.vUp < 0 && len(k.s.v) > 170)) return ['TOASTED', `Fast as a comet into the air, and it hit like a wall of fire. ${f.ids.some(p => (p.id || p) === 'capsule') ? 'Drop everything under the capsule first, so that its shield is free.' : 'Only a capsule with a shield can come home from up here.'}`, 1];
@@ -81,43 +82,43 @@ export const wander = {
   },
   action(f) {
     const k = f.k, s = k.s, m = f.m, kind = kindOf(k); if (s.clamp) return s.on ? { id: 'wait', label: 'Fire!', off: true } : { id: 'go', label: 'Ignition!', sub: 'three, two, one', hot: true, run: () => f.launch() };
-    if (s.landed) return k.canPush && kind === 'liquid' && !s.chute ? { id: 'again', label: 'Take off again', sub: `${pct(k.stageProp / k.stageCap)} fuel left`, run: () => { f.throttle = 1; k.ignite(); } } : null; const e = empties(f); if (e) return e; const q = ring(k), down = coming(k, q), low = k.alt < AIR + 40;
-    if (k.has('fairing') && k.alt > 740 && !down) return { id: 'shells', label: 'Open the shells', sub: k.alt < 800 ? 'the air is still thick!' : 'thin air: only weight now', hot: k.alt >= 800, run: () => k.openFairing() };
+    if (s.landed) return k.canPush && kind === 'liquid' && !s.chute ? { id: 'again', label: 'Take off again', sub: `${pct(k.stageProp / k.stageCap)} fuel left`, run: () => { f.throttle = 1; k.ignite(); } } : null; const e = empties(f); if (e) return e; const q = ring(k), down = coming(k, q), low = k.alt < SPACE + 40;
+    if (k.has('fairing') && k.alt > 740 * AIR && !down) return { id: 'shells', label: 'Open the shells', sub: thin(k) ? 'thin air: only weight now' : k.alt < THIN ? 'the air is still thick!' : 'too fast for this air!', hot: thin(k), run: () => k.openFairing() };
     if (down && low && k.has('capsule') && s.parts.length > 1) return { id: 'drop', label: 'Free the capsule', sub: 'the shield must be in front', hot: true, run: () => shield(f) };
     if (down && low && !s.chute && chuteOf(k)) { if (staged(k)) return { id: 'stage', label: 'Drop this stage', sub: 'too heavy for the cloth', hot: true, run: () => k.stage() }; const ok = k.speed < CHUTES.single.max || k.q < 60; return { id: 'chute', label: 'Parachute', sub: ok ? 'now it is safe' : 'too fast!', hot: ok && k.agl < 320, run: () => k.open('single') }; }
     if (s.chute) return null; if (s.on && kind === 'solid') return { id: 'none', label: 'No off-switch', sub: 'solid fuel burns to the end', off: true, why: 'Solid fuel burns until it is gone. That is why you plan before you light it.' };
-    if (s.on) return { id: 'cut', label: 'Engine off', sub: k.alt < AIR || q.low < 0 ? (f.path?.apex ? `the top would be ${height(f.path.apex)}` : '') : `low side: ${height(q.low)}`, run: () => k.cutoff() };
-    if (k.canPush && !(kind === 'solid' && s.starts)) return { id: 'light', label: 'Engine on', sub: k.alt > AIR ? LEAN[s.mode] || 'push where the nose points' : s.starts ? 'light it again' : 'now', run: () => { if (k.alt > AIR) f.throttle = Math.min(f.throttle, 0.6); k.ignite(); } }; return null;
+    if (s.on) return { id: 'cut', label: 'Engine off', sub: k.alt < SPACE || q.low < 0 ? (f.path?.apex ? `the top would be ${height(f.path.apex)}` : '') : `low side: ${height(q.low)}`, run: () => k.cutoff() };
+    if (k.canPush && !(kind === 'solid' && s.starts)) return { id: 'light', label: 'Engine on', sub: k.alt > SPACE ? LEAN[s.mode] || 'push where the nose points' : s.starts ? 'light it again' : 'now', run: () => { if (k.alt > SPACE) f.throttle = Math.min(f.throttle, 0.6); k.ignite(); } }; return null;
   },
   extra(f) {
-    const k = f.k, s = k.s, m = f.m, free = !s.on && k.alt > AIR; if (s.clamp || f.goal) return null; if (s.landed) return enough(f); if (s.chute) return null;
-    if (k.has('glasssat') && !k.has('fairing') && k.alt > 820 && !s.on) { const up = ring(k).low >= AIR; return { id: 'free', label: 'Let it go', sub: up ? 'it will stay up here' : 'it will fall back', hot: up, run: () => k.release('glasssat') }; }
-    if (s.body === 'moon' || !free) return null; const q = ring(k), up = q.low >= AIR, has = cargoOf(f), v = speedLeft(k);
+    const k = f.k, s = k.s, m = f.m, free = !s.on && k.alt > SPACE; if (s.clamp || f.goal) return null; if (s.landed) return enough(f); if (s.chute) return null;
+    if (k.has('glasssat') && !k.has('fairing') && k.alt > 820 * AIR && !s.on) { const up = ring(k).low >= SPACE; return { id: 'free', label: 'Let it go', sub: up ? 'it will stay up here' : 'it will fall back', hot: up, run: () => k.release('glasssat') }; }
+    if (s.body === 'moon' || !free) return null; const q = ring(k), up = q.low >= SPACE, has = cargoOf(f), v = speedLeft(k);
     if (up && has && !k.has('fairing') && q.high < 6000 && legAt(f, 'the Moon') > 0) { const need = MOON[has], go = v >= need; if (go || has === 'lander') return { id: 'moon', label: 'To the Moon', sub: go ? 'the helpers know the way' : 'not enough fuel', off: !go, why: `The trip to the Moon needs ${need} m/s more speed, and your tanks hold only ${m0(v)}. Bring more fuel, or carry less!`, run: () => jump(f, legAt(f, 'orbit')) }; }
     if (up && this.canHome(f) && q.high < 6000) return { id: 'home', label: 'Fly home', sub: 'the helpers know the way', run: () => goHome(f) };
-    if (!up && k.has('capsule') && s.parts.length > 1 && q.low < AIR - 60 && k.vUp < 0) return { id: 'drop', label: 'Free the capsule', sub: 'before the air begins', hot: k.alt < 1700, run: () => shield(f) };
+    if (!up && k.has('capsule') && s.parts.length > 1 && q.low < SPACE - 60 && k.vUp < 0) return { id: 'drop', label: 'Free the capsule', sub: 'before the air begins', hot: k.alt < SPACE + 700, run: () => shield(f) };
     if (!up && k.vUp > 0 && q.el.e < 1 && q.el.toAp > 9 && q.el.toAp < q.el.T / 2) return { id: 'top', label: 'To the top', sub: `${m0(q.el.toAp)} s: fast-forward`, run: () => f.skipTo(s.t + q.el.toAp - 5) }; return up && !k.canPush ? { ...enough(f), hot: m.lap > 0 } : null;
   },
   note(f) {
     const k = f.k, s = k.s, m = f.m, q = ring(k), what = cargoOf(f); if (s.clamp) return s.on ? 'Fire!' : what ? `No goal and no stamps: this one is yours. Reach orbit, and {act2} takes your ${what} to the Moon.` : 'No goal and no stamps: this one is yours. How high will it go? And will it come down again in one piece?';
     if (s.landed) return k.canPush && !s.chute ? 'It stands! Take off again, or call it a day with {act2}.' : 'Down in one piece!'; if (s.chute) return s.chute.torn ? 'The parachute is in ribbons!' : 'Gently down.'; if (k.boost && k.boost.prop <= 0) return 'The boosters are burnt out. Drop them!'; if (staged(k) && k.stageProp <= 0) return 'This stage is empty. Drop it!';
-    if (s.body === 'moon') return 'The Moon pulls you now, and there is no air to slow you down. Only an engine helps!'; if (k.q > s.qMax * 0.85 && s.on) return 'The air pushes hard. Ease off with {less}.'; if (k.has('fairing') && k.alt > 800 && !coming(k, q)) return 'Thin air. Open the shells!';
-    if (coming(k, q) && k.alt < AIR + 40) return k.has('capsule') ? 'The air is coming. Free the capsule, so that the shield is in front!' : chuteOf(k) ? k.speed > CHUTES.single.max ? 'Falling fast! Wait for the green part of the speed needle before you open the parachute.' : 'Below 300 m, open the parachute.' : k.canPush ? 'No parachute? Then land on the flame: feet down, and push just before the ground!' : 'Nothing left to slow it down. Oh dear.';
-    if (k.alt < AIR) return !s.on ? 'Coasting, like a thrown ball.' : k.alt < 90 ? 'Up it goes! {left} and {right} lean it, and the dashed path shows where you would coast.' : Math.abs(k.tilt) < 8 && k.alt > 300 ? 'Straight up falls straight back. Lean over to gain speed sideways, if you want to stay up there.' : 'The dashed path shows where you would coast if the engine stopped now.';
-    if (q.low >= AIR) return s.on ? 'Every push changes the <b>other side</b> of your path. Watch the chart!' : !k.canPush ? 'In orbit, with empty tanks. You go round and round, for ever.' : m.lap > 0 && what === null ? 'You can go anywhere from here. Push ahead again and again: how far out can you get?' : 'In orbit! Point the nose with the small buttons. A push <b>ahead</b> lifts the far side of your path, a push <b>back</b> lowers it.';
+    if (s.body === 'moon') return 'The Moon pulls you now, and there is no air to slow you down. Only an engine helps!'; if (k.q > s.qMax * 0.85 && s.on) return 'The air pushes hard. Ease off with {less}.'; if (k.has('fairing') && thin(k) && !coming(k, q)) return 'Thin air. Open the shells!';
+    if (coming(k, q) && k.alt < SPACE + 40) return k.has('capsule') ? 'The air is coming. Free the capsule, so that the shield is in front!' : chuteOf(k) ? k.speed > CHUTES.single.max ? 'Falling fast! Wait for the green part of the speed needle before you open the parachute.' : 'Below 300 m, open the parachute.' : k.canPush ? 'No parachute? Then land on the flame: feet down, and push just before the ground!' : 'Nothing left to slow it down. Oh dear.';
+    if (k.alt < SPACE) return !s.on ? 'Coasting, like a thrown ball.' : k.alt < 90 ? 'Up it goes! {left} and {right} lean it, and the dashed path shows where you would coast.' : Math.abs(k.tilt) < 8 && k.alt > 300 ? 'Straight up falls straight back. Lean over to gain speed sideways, if you want to stay up there.' : 'The dashed path shows where you would coast if the engine stopped now.';
+    if (q.low >= SPACE) return s.on ? 'Every push changes the <b>other side</b> of your path. Watch the chart!' : !k.canPush ? 'In orbit, with empty tanks. You go round and round, for ever.' : m.lap > 0 && what === null ? 'You can go anywhere from here. Push ahead again and again: how far out can you get?' : 'In orbit! Point the nose with the small buttons. A push <b>ahead</b> lifts the far side of your path, a push <b>back</b> lowers it.';
     if (s.on) return q.low < 0 ? 'Out of the air! To stay up you need speed sideways: turn the nose level and watch the far side of your path climb out of the ground.' : 'The far side is out of the ground, but still in the air. A bit more!'; return k.vUp > 0 ? 'Out of the air, and still climbing. At the top, a push sideways counts the most.' : k.canPush ? 'You are falling back. Push sideways, or enjoy the ride down!' : 'Falling back. Enjoy the view!';
   },
   show(f) {
-    const k = f.k, s = k.s, moon = s.body === 'moon', q = ring(k), air = k.alt < AIR, down = coming(k, q), kind = f.path?.kind, cloth = chuteOf(k) && !k.has('capsule') && !staged(k), rec = f.record?.high;
-    const inst = moon ? [['Above the Moon', height(Math.max(0, k.moonAlt - (k.mGround || 0))), k.vDown > 1 ? `falling ${m0(k.vDown)} m/s` : ''], ['Speed', kmh(len(k.mVi)), 'round the Moon'], ['Speed left', m0(speedLeft(k)) + ' m/s', 'in the tanks']] : air || s.landed ? undefined : [['High side', q.el.e >= 1 ? 'no end' : height(q.high), k.alt > 9950 ? `now: ${height(k.alt)}` : ''], ['Low side', height(q.low), q.low < 0 ? 'you would fall back' : q.low < AIR ? 'still in the air' : 'clear of the air!'], ['Speed', kmh(len(s.v)), 'round the Earth']];
+    const k = f.k, s = k.s, moon = s.body === 'moon', q = ring(k), air = k.alt < SPACE, down = coming(k, q), kind = f.path?.kind, cloth = chuteOf(k) && !k.has('capsule') && !staged(k), rec = f.record?.high;
+    const inst = moon ? [['Above the Moon', height(Math.max(0, k.moonAlt - (k.mGround || 0))), k.vDown > 1 ? `falling ${m0(k.vDown)} m/s` : ''], ['Speed', kmh(len(k.mVi)), 'round the Moon'], ['Speed left', m0(speedLeft(k)) + ' m/s', 'in the tanks']] : air || s.landed ? undefined : [['High side', q.el.e >= 1 ? 'no end' : height(q.high), k.alt > 9950 ? `now: ${height(k.alt)}` : ''], ['Low side', height(q.low), q.low < 0 ? 'you would fall back' : q.low < SPACE ? 'still in the air' : 'clear of the air!'], ['Speed', kmh(len(s.v)), 'round the Earth']];
     return { chart: 'path', dial: !s.landed && !s.chute, guide: null, push: air && !s.chute && !down && !s.landed, thr: kindOf(k) === 'liquid' && !s.landed && !s.chute, chute: down && air && cloth && !s.landed ? { v: s.chute ? 0 : k.speed, max: CHUTES.single.max, open: !!s.chute } : null, inst, map: kind === 'trip' ? { kind: 'trip' } : kind === 'moon' ? { kind: 'moon' } : null,
-      marks: [{ h: AIR, label: 'The air ends here', dim: true }, ...(rec > 250 && rec < 2600 && Math.abs(rec - AIR) > 90 ? [{ h: rec, label: 'Your record' }] : [])] };
+      marks: [{ h: SPACE, label: 'The air ends here', dim: true }, ...(rec > 250 && rec < 2600 * AIR && Math.abs(rec - SPACE) > 90 * AIR ? [{ h: rec, label: 'Your record' }] : [])] };
   },
-  shot(f) { const k = f.k, s = k.s; return s.clamp || s.landed || s.chute || k.alt < AIR + 60 ? null : { az: s.on ? -34 : 24, el: s.on ? 13 : 19, d: 14 + k.W.top * 1.25, up: 0, ahead: s.on ? 4 : 0, fov: 50, tau: 2 }; },
+  shot(f) { const k = f.k, s = k.s; return s.clamp || s.landed || s.chute || k.alt < SPACE + 60 ? null : { az: s.on ? -34 : 24, el: s.on ? 13 : 19, d: 14 + k.W.top * 1.25, up: 0, ahead: s.on ? 4 : 0, fov: 50, tau: 2 }; },
   // Test pilot: up to an orbit if the rocket can, then whatever the white button offers.
   auto(f) {
     const k = f.k, s = k.s, m = f.m, a = f.action, b = this.extra(f); f.ctl.tilt = 0; if (f.goal || f.count) return; if (a && a.hot && !a.off) return void f.act(); if (s.clamp || s.chute) return; if (s.landed) return void (b && f.second());
-    const P = f.pilot ||= { G: { top: cargoOf(f) === 'lander' ? 92 : 75, soft: cargoOf(f) === 'capsule' ? 320 : 200, kick: 30 }, H: 1500, dt: 1 / 60 }; if (s.stages && !P.second) { P.second = true; P.stageT = s.t; } if (P.st !== 'done' && !m.orbit && kindOf(k) !== 'solid' && s.body === 'earth' && k.canPush && !(coming(k) && k.alt < AIR)) { flyToOrbit(k, P); f.throttle = k.q > s.qMax * 0.85 && s.on ? 0.5 : k.ctl.throttle; return; }
+    const P = f.pilot ||= { G: { top: cargoOf(f) === 'lander' ? 92 : 75, soft: cargoOf(f) === 'capsule' ? 320 * AIR : 200 * AIR, kick: 40 }, H: LOW_ORBIT, dt: 1 / 60 }; if (s.stages && !P.second) { P.second = true; P.stageT = s.t; } if (P.st !== 'done' && !m.orbit && kindOf(k) !== 'solid' && s.body === 'earth' && k.canPush && !(coming(k) && k.alt < SPACE)) { flyToOrbit(k, P); f.throttle = k.q > s.qMax * 0.85 && s.on ? 0.5 : k.ctl.throttle; return; }
     if (b && !b.off && ['free', 'moon', 'home', 'drop'].includes(b.id)) return void f.second(); if (m.orbit && !s.on) { f.speedUp = this.warp(f).at(-1); if (m.lap >= 1) this.home(f); }
   },
 };

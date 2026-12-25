@@ -226,3 +226,9 @@
 .pr-words { display: flex; align-items: center; gap: 12px; margin-top: 14px; font: 20px/1.2 var(--hand); color: #655a50; } .pr-words input { flex: 0 1 310px; min-width: 0; font: 700 21px/1 var(--round); letter-spacing: .04em; text-transform: uppercase; text-align: center; color: #14306e; background: #ffc21a; border: 0; border-block: 7px solid #1f57b4; border-radius: 3px; padding: 8px 12px; } .pr-words input::placeholder { color: #14306e; opacity: .75; } .pr-words input:focus-visible { outline: 3px solid #d9483b; outline-offset: 2px; }
 @media (max-height: 460px) and (min-aspect-ratio: 1/1) { .pr-words { float: right; width: 62%; justify-content: flex-end; margin: 9px 2px 0 0; } .pr-step:has(.pr-words) nav { margin-top: 9px; } }
 @media (max-height: 460px) { .pr-words { font-size: 16px; } .pr-words input { font-size: 16px; padding: 4px 10px; border-block-width: 5px; } }
+/* A chapter with many steps on a phone: number and name share one line. */
+@media (max-height: 560px) { .ps-rows.many .ps-row small { display: inline-block; width: 60px; font-size: 13.5px; } .ps-rows.many .ps-row > span { font-size: 14px; white-space: nowrap; } }
+/* The language button shows only EN or ES where the row is too long for its whole word. */
+@media (max-width: 960px) { .jy .jy-tools [data-t=lang] span { display: none; } .jy .jy-tools [data-t=lang] { padding: 0; } }
+@media (min-width: 600px) { .jy-tools { left: max(14px, env(safe-area-inset-left)); justify-content: flex-end; pointer-events: none; } .jy .jy-tools button { pointer-events: auto; } .jy .jy-tools [data-t=lang] { flex: none; } }
+@media (min-width: 600px) and (max-width: 860px) { .jy-tools { gap: 7px; } .jy-tools svg { display: none; } .jy .jy-tools button { padding: 0 10px; } }

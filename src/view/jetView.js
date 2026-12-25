@@ -1,13 +1,15 @@
 // The jet as it is drawn: assets/models/jet.glb (tools/build_jet.py) with everything on it that moves. The fan turns as fast
-// as the shaft does, the pipe glows with the heat of the gas, the flame follows the push, the wheels fold away, the
+// as the shaft does, the pipe glows with the heat of the gas, nozzle and fire follow the push (jetTail.js), the wheels fold away, the
 // control surfaces, speed brakes and the little brake parachute do what the physics says (sim/physics3d.js).
-// Up high it leaves a thin white trail: the wet, hot breath of the engine freezes at once. No fire, no trail.
+// From about 900 m on it leaves a white trail, kilometres long: the wet, hot breath of the engine freezes at once. No fire, no trail.
+// It is the sign that one is really high up now, so nothing white hangs behind the jet for a while before it begins (the puffs in main.js stop at 300 m).
 // Body frame like the racer's: x forward, y up, z right.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { R, clamp, smooth } from '../sim/planet.js';
+import { AIR } from '../sim/size.js';
 import { sunDir, space } from '../sim/celestial.js';
-import { Flame } from './flame.js';
+import { JetTail } from './jetTail.js';
 import { INK, mats, paint, merge, slab } from './toy.js';
 
 const D2R = Math.PI / 180, TAIL = -4.95;
@@ -16,10 +18,8 @@ const ease = (from, to, dt, rate) => from + (to - from) * (1 - Math.exp(-dt * ra
 export function buildJet() {
   const group = new THREE.Group(); let parts = null, fan = 0, was = null, flare = 0, t = 0;
 
-  // The flame burns out of the pipe; behind it the pipe itself glows from dark red to orange.
-  const flame = new Flame('jet', 0.33); flame.group.rotation.z = -Math.PI / 2; flame.group.position.x = TAIL - 0.02; group.add(flame.group);
-  const hot = new THREE.Mesh(new THREE.CircleGeometry(0.36, 28).rotateY(-Math.PI / 2).translate(TAIL + 0.1, 0, 0), new THREE.MeshBasicMaterial({ color: '#140c0a' })); group.add(hot);
-  const COLD = new THREE.Color('#140c0a'), WARM = new THREE.Color('#ff4a12'), HOT = new THREE.Color('#ffc06a');
+  // The nozzle, the glowing pipe behind it and the fire (jetTail.js).
+  const tail = new JetTail(); group.add(tail.group);
 
   // Speed brakes: two curved plates on the sides of the tail, hinged at their front edge.
   const plates = [-1, 1].map(side => {
@@ -29,7 +29,7 @@ export function buildJet() {
   });
   const chute = brakeChute(); group.add(chute.group);
 
-  const trail = new Streak(110, { life: 11, gap: 5, wide: [0.3, 3.2], wait: 0.16 }), tips = [-1, 1].map(() => new Streak(30, { life: 0.75, gap: 2.4, wide: [0.07, 0.34] }));
+  const trail = new Streak(230, { life: 26, gap: 24, wide: [0.4, 13], wait: 0.12, fade: 0.9 }), tips = [-1, 1].map(() => new Streak(30, { life: 0.75, gap: 2.4, wide: [0.07, 0.34] }));
   for (const s of [trail, ...tips]) group.add(s.mesh);
 
   const ready = new GLTFLoader().loadAsync('assets/models/jet.glb').then(gltf => { parts = fromModel(gltf.scene); }).catch(e => { console.warn('jet.glb not loaded, using the built-in jet', e.message); parts = codeJet(); }).then(() => group.add(parts.root));
@@ -45,17 +45,16 @@ export function buildJet() {
       const g = 1 - (P.gear ?? 1), e = g * g * (3 - 2 * g); for (const k of ['gear_R', 'gear_L', 'gear_N']) turn(k, e * parts.up(k));
       fan = (fan + dt * (2 + 46 * n)) % (Math.PI * 200); parts.spin(fan);
     }
-    // The fire: a flash when it catches, then a short flame that follows the push.
+    // The fire: a flash when it catches, then it follows the push.
     if (was === false && P.lit) flare = 1; was = P.lit; flare = Math.max(0, flare - dt * 1.6);
-    flame.set(P.lit ? clamp(0.1 + 0.8 * P.push / Math.max(P.engine, 0.2) + flare * 0.9, 0, 1.25) : 0, air, t);
-    const k = clamp(((P.egt ?? 15) - 280) / 620, 0, 1); hot.material.color.copy(COLD).lerp(WARM, smooth(0, 0.5, k)).lerp(HOT, smooth(0.45, 1, k));
+    tail.set({ push: clamp((P.push || 0) / Math.max(P.engine || 0, 0.2), 0, 1), go: Math.min(n, P.throttle ?? 1), air, n, heat: smooth(0, 1, clamp(((P.egt ?? 15) - 200) / 620, 0, 1)), lit: !!P.lit, flare }, dt, t);
     for (const { hinge, side } of plates) hinge.rotation.y = side * (P.airbrake || 0) * 52 * D2R;
     chute.animate(P, dt, t);
 
     // Trails, in the world's frame.
     p.set(P.p.x, P.p.y, P.p.z); q.set(P.q.x, P.q.y, P.q.z, P.q.w); up.copy(p).normalize(); v.set(P.v.x, P.v.y, P.v.z);
     sunDir(space.t, sun); const light = clamp(up.x * sun[0] + up.y * sun[1] + up.z * sun[2], -1, 1), day = 0.16 + 0.84 * smooth(-0.12, 0.12, light), alt = p.length() - R;
-    trail.step(dt, p, q, v, [TAIL - 0.4, 0, 0], P.lit ? smooth(400, 560, alt) * (0.35 + 0.65 * n) : 0, day);
+    trail.step(dt, p, q, v, [TAIL - 0.4, 0, 0], P.lit ? smooth(420 * AIR, 480 * AIR, alt) * (0.55 + 0.45 * n) : 0, day);
     const wet = smooth(2.9, 5, Math.abs(P.wingG ?? 1)) * smooth(0.2, 0.7, air); tips.forEach((s, i) => s.step(dt, p, q, v, [-2.95, 0.21, i ? 4.78 : -4.78], wet * 0.8, day));
   }
   return { group, animate, ready, get parts() { return parts; } };   // ready: the model has arrived
@@ -84,6 +83,7 @@ function fromModel(scene) {
     const glass = o.material.transparent; o.castShadow = o.receiveShadow = !glass;
     if (glass) { o.material = o.material.clone(); o.material.depthWrite = false; o.material.side = THREE.DoubleSide; o.renderOrder = 2; }
   });
+  const ring = scene.getObjectByName('nozzle'); if (ring) ring.visible = false;   // the plain ring the model ends in: the petals of jetTail.js stand there
   return hinges(scene.getObjectByName('jet') || scene);
 }
 // Without the file: a simple jet of the same size from a few shapes (nothing on it moves).
@@ -138,18 +138,23 @@ const STREAK_F = /* glsl */`
 uniform vec3 uCol; varying vec3 vS; varying float vA, vD;
 float h(float x) { return fract(sin(x * 91.7) * 43758.5); }
 float n(float x) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(h(i), h(i + 1.0), f); }
+float billow(float s, float side) { return 0.65 * n(s * 0.55 + side) + 0.35 * n(s * 1.3 - side); }
 void main() {
   // Billows: each edge bulges out and in on its own, and the inside is lumpy, about as long as the streak is wide.
-  float s = vS.y / max(vS.z, 1.1), side = vS.x < 0.0 ? 17.3 : 0.0, puff = 0.65 * n(s * 0.55 + side) + 0.35 * n(s * 1.3 - side);
-  float r = abs(vS.x), edge = smoothstep(0.62 + 0.38 * puff, 0.1 + 0.3 * puff, r), lump = 0.66 + 0.34 * n(s * 0.8 + vS.x * 0.9);
-  float a = clamp(edge * vA * lump, 0.0, 1.0) * smoothstep(0.0, 16.0, vD); if (a < 0.004) discard;   // it fades before it reaches the lens
-  gl_FragColor = vec4(uCol * (0.9 + 0.1 * edge), a);
+  // Three sizes of them, one after the other as it spreads, each fixed to its piece of air: divided by the width, which grows, they would run along it.
+  float side = vS.x < 0.0 ? 17.3 : 0.0, mid = smoothstep(0.9, 2.4, vS.z), big = smoothstep(3.0, 8.0, vS.z);
+  float puff = mix(mix(billow(vS.y / 1.1, side), billow(vS.y / 3.2, side), mid), billow(vS.y / 10.0, side), big), l = vS.x * 0.9;
+  // Looked along (a camera under a climb, say) many metres of it share a few pixels, and the billows would become the teeth of a comb: there it is one soft band.
+  float squeezed = length(vec2(dFdx(vS.y), dFdy(vS.y))) / max(length(vec2(dFdx(vS.x), dFdy(vS.x))) * vS.z, 1e-4), plain = smoothstep(1.6, 4.5, squeezed); puff = mix(puff, 0.5, plain);
+  float r = abs(vS.x), edge = smoothstep(0.62 + 0.38 * puff, 0.1 + 0.3 * puff, r), lump = 0.66 + 0.34 * mix(mix(n(vS.y * 0.73 + l), n(vS.y * 0.25 + l), mid), n(vS.y * 0.08 + l), big); lump = mix(lump, 0.87, plain);
+  float a = clamp(edge * vA * lump * 1.3, 0.0, 1.0) * smoothstep(0.0, 16.0, vD); if (a < 0.004) discard;   // it fades before it reaches the lens
+  gl_FragColor = vec4(uCol * mix(vec3(0.80, 0.88, 0.97), vec3(1.0, 0.99, 0.965), smoothstep(0.74, 0.90, lump) * (0.4 + 0.6 * edge)), a);   // two tones like the clouds': warm white, and cool where it is thin
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
-class Streak {
-  constructor(max, { life, gap, wide, wait = 0.001 }) {
-    Object.assign(this, { max, life, gap, wide, wait, pts: [], run: 0 });   // wait: seconds until it can be seen
+export class Streak {
+  constructor(max, { life, gap, wide, wait = 0.001, fade = 1.4 }) {
+    Object.assign(this, { max, life, gap, wide, wait, fade, pts: [], run: 0 });   // wait: seconds until it can be seen; fade: how soon it thins out (small: it stays dense for long)
     const g = this.geo = new THREE.BufferGeometry(), idx = []; this.a = {};
     for (const [k, n] of [['position', 3], ['aDir', 3], ['aS', 4]]) { const b = new THREE.BufferAttribute(new Float32Array(max * 2 * n), n); b.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, b); this.a[k] = b; }
     for (let i = 0; i < max - 1; i++) idx.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 2, 2 * i + 1, 2 * i + 3);
@@ -167,10 +172,10 @@ class Streak {
     const n = L.length ? L.length + 1 : 0, { position: P, aDir: D, aS: S } = this.a; this.geo.setDrawRange(0, Math.max(0, n - 1) * 6); this.mesh.visible = n > 1; if (n < 2) return;
     for (let i = 0; i < n; i++) {
       const o = i < L.length ? L[i] : null, x = o ? o.x : at, a = i ? L[i - 1].x : x, b = i + 1 < L.length ? L[i + 1].x : at, k = o ? o.t / this.life : 0, w = this.wide[0] + (this.wide[1] - this.wide[0]) * Math.sqrt(k);
-      dir.subVectors(b, a); if (dir.lengthSq() < 1e-4) dir.copy(v); dir.normalize(); const str = (o ? o.a * Math.min(1, o.t / this.wait) : 0) * (1 - k) ** 1.4, run = o ? o.s : this.run + this.gap;
+      dir.subVectors(b, a); if (dir.lengthSq() < 1e-4) dir.copy(v); dir.normalize(); const str = (o ? o.a * Math.min(1, o.t / this.wait) : 0) * (1 - k) ** this.fade, run = o ? o.s : this.run + this.gap;
       for (let s = 0; s < 2; s++) { const j = 2 * i + s; P.setXYZ(j, x.x, x.y, x.z); D.setXYZ(j, dir.x, dir.y, dir.z); S.setXYZW(j, s ? 1 : -1, w, str, run); }
     }
-    P.needsUpdate = D.needsUpdate = S.needsUpdate = true; this.u.uCol.value.setRGB(day, day, day * 1.02);
+    P.needsUpdate = D.needsUpdate = S.needsUpdate = true; this.u.uCol.value.setRGB(day, day, day * 1.02); if (this.tint) this.u.uCol.value.multiply(this.tint);   // tint: coloured smoke (trips/bcn.js)
   }
 }
 const tmp = new THREE.Vector3(), dir = new THREE.Vector3();

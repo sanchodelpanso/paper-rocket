@@ -72,7 +72,7 @@ export class Gas {
   // The outline of the body, once round: [[x, y], …] (as many as `points`), and the y of its foremost point.
   outline(P, front = 0) { for (let i = 0; i < this.pts.length; i++) { const p = P[Math.min(i, P.length - 1)]; this.pts[i].set(p[0], p[1]); } this.u.uYs.value = front; this.moved = true; }
   step(dt) {
-    const { fx, u } = this; if (this.moved || this.fresh) { fx.run(this.shaper, this.body); fx.run(this.copy, this.shape); this.moved = false; }
+    const { fx, u } = this; if (!(this.able ||= fx.able([[this.shaper, this.body], [this.copy, this.shape], [this.stepper, this.a], [this.viewer, this.view]]))) return 0; if (this.moved || this.fresh) { fx.run(this.shaper, this.body); fx.run(this.copy, this.shape); this.moved = false; }
     if (this.fresh) { u.uFresh.value = 1; fx.run(this.stepper, this.a); u.uFresh.value = 0; this.fresh = false; }
     this.owe = Math.min(this.owe + dt * this.pace / this.dt, 14); u.uK.value = this.dt / this.cell; let n = 0; for (; this.owe >= 1; this.owe--, n++) { this.odd = !this.odd; for (const x of this.odd ? [0, 1] : [1, 0]) { u.uAxis.value = x; u.tU.value = this.a.texture; fx.run(this.stepper, this.b); const t = this.a; this.a = this.b; this.b = t; } }
     if (n || !this.seen) { this.seen = true; u.tU.value = this.a.texture; fx.run(this.viewer, this.view); } this.t += dt; return n;

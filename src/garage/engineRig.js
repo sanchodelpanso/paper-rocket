@@ -34,7 +34,7 @@ export class GasView {
     this.fire = fx.add(new Wash(fx, this.g, { blot: C.gap * s * 3.4, order: 2, weight: 'max(0.0, vG - 0.5) * 2.0', tone: 'float w = s.a * (1.0 + 0.30 * wob(uv * 70.0)); vec3 red = vec3(0.93, 0.28, 0.12), orange = vec3(1.0, 0.56, 0.14), gold = vec3(1.0, 0.83, 0.32), white = vec3(1.0, 0.98, 0.86); vec3 c = mix(red, orange, smoothstep(0.55, 0.66, w)); c = mix(c, gold, smoothstep(1.25, 1.42, w)); c = mix(c, white, smoothstep(2.4, 2.7, w)); return vec4(c, smoothstep(0.22, 0.30, w) * 0.92);' }));
     this.extra = [];   // sparks and the like: { x, y, d, vx, vy, t, life, r, c }
   }
-  burst(u, v, n, { speed = 3, life = 0.35, r = 0.012, c = [1, 0.95, 0.7], spread = Math.PI * 2, dir = -Math.PI / 2 } = {}) { for (let i = 0; i < n; i++) { const a = dir + (Math.random() - 0.5) * spread, q = speed * (0.4 + Math.random() * 0.9); this.extra.push({ x: u, y: v, d: 0.02 + Math.random() * 0.06, vx: Math.cos(a) * q, vy: Math.sin(a) * q, t: 0, life: life * (0.6 + 0.8 * Math.random()), r, c }); } }
+  burst(u, v, n, { speed = 3, life = 0.35, r = 0.012, c = [1, 0.95, 0.7], spread = Math.PI * 2, dir = -Math.PI / 2, d = 0 } = {}) { for (let i = 0; i < n; i++) { const a = dir + (Math.random() - 0.5) * spread, q = speed * (0.4 + Math.random() * 0.9); this.extra.push({ x: u, y: v, d: d + 0.02 + Math.random() * 0.06, vx: Math.cos(a) * q, vy: Math.sin(a) * q, t: 0, life: life * (0.6 + 0.8 * Math.random()), r, c }); } }
   sync(dt) {
     const { C, g, rig } = this, s = rig.s, ax = rig.at.x, ay = rig.at.y, az = rig.at.z, { x, y, d, vx, vy, heat, fuel, burn, live, zone, fade, soot } = C; this.t += dt; let n = 0; const t = this.t, pk = C.press ** ((1.35 - 1) / 1.35);
     for (let i = 0; i < C.max; i++) {

@@ -1,5 +1,5 @@
 // The last step, over the whole picture: a brush filter (each pixel takes the calmest patch of colour around it, a Kuwahara
-// filter with eight sectors), ink lines where depth or direction jumps, soft beams from the sun, paper grain.
+// filter with eight sectors), ink lines where depth or direction jumps, soft beams from the sun (and paper grain, off: uGrain in palette.js).
 import * as THREE from 'three';
 import { finish } from './palette.js';
 import { frame } from './glsl.js';
@@ -79,7 +79,13 @@ const FRAG = /* glsl */`
         if (all(lessThan(abs(uSunAt - 0.5), vec2(0.5)))) { open = 0.0; for (int i = 0; i < 6; i++) { float q = float(i) * 1.0472; open += texture2D(uVeilMap, uSunAt + vec2(cos(q) / uProj.w, sin(q)) * 0.03).a / 6.0; } }
         open *= mix(0.35, 1.0, texture2D(uVeilMap, uv).a);
       }
-      c = mix(c, uBeamCol, uBeam * open * smoothstep(0.36, 0.80, f) * smoothstep(1.7, 0.15, r));
+      float ray = open * smoothstep(0.36, 0.80, f) * smoothstep(1.7, 0.15, r);
+      if (ray > 0.004) {   // what stands before the sun (a mountain, a wing) cuts the ray: a look along the way to the sun, as far as it is in the picture, counts the open sky
+        vec2 way = uSunAt - uv, side = (step(0.0, way) - uv) / (sign(way) * max(abs(way), 1e-5) + step(abs(way), vec2(0.0)) * 1e-5); way *= clamp(min(side.x, side.y), 0.0, 1.0);
+        float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), sky = 0.0;
+        for (int i = 0; i < 14; i++) sky += step(0.9999999, texture2D(tDepth, uv + way * (float(i) + j) / 14.0).r);
+        c = mix(c, uBeamCol, uBeam * ray * smoothstep(0.0, 0.6, sky / 14.0));
+      }
     }
     c = max(c, 0.0); float l = luma(c); c = mix(vec3(l), c, uSat);
     vec3 g = pow(max(c, 0.0), vec3(0.4545)); g = (g - 0.5) * uContrast + 0.5; g = mix(g, 1.0 - exp(-(g - 0.86) / 0.16) * 0.16 + 0.02, step(0.86, g));   // a soft shoulder

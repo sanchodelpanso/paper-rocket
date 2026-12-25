@@ -11,7 +11,7 @@ export const JET = {
   idle: 0.45,                 // shaft speed with the throttle closed
   warn: 900, melt: 1050,      // °C at the turbine blades: too hot, and melting
   meltTime: 0.55,             // seconds above `melt` that the blades survive
-  starve: 0.213, catch: 0.29, // share of sea-level air at the intake: below the first the fire dies (650 m up), above the second it can be lit again (520 m)
+  starve: 0.213, catch: 0.29, // share of sea-level air at the intake: below the first the fire dies (1300 m up), above the second it can be lit again (1040 m)
   squeeze: 3.5,               // full speed presses the air to 1 + squeeze times the pressure outside
 };
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -21,6 +21,9 @@ export const squeezeHeat = n => T0 * (xOf(n) - 1) / 0.85;    // how much warmer 
 const BURN = FULL - T0 - squeezeHeat(1), OUT = FULL - squeezeHeat(1);      // warmth from full fuel in full air flow (K); gas in the jet pipe at full power (K)
 const steady = n => (FULL / X1 * xOf(n) - T0 - squeezeHeat(n)) / BURN * n;  // the fuel that keeps the shaft at n
 const IDLE_FUEL = steady(JET.idle), START_MIX = 1.12;
+// One gulp of air, squeezed to p times the pressure outside and then lit: what it gives to the wheel, 1 = as much as at full power. Squeezed air packs more into the same room, and it pushes the wheel through a greater drop.
+const punch = p => { const x = p ** POW, warm = 1 + (x - 1) / 0.85; return p / warm * (T0 * warm + BURN) / FULL * (1 - 1 / x); };
+export const kickOf = p => p <= 1 ? 0 : punch(p) / punch(1 + JET.squeeze);
 
 export class JetEngine {
   constructor(n = 0, lit = false) { this.reset(n, lit); }

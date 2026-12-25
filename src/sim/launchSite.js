@@ -3,7 +3,7 @@
 import { dirOfGeo, heightDir, R } from './planet.js';
 import { meshHeightCache } from './tiles.js';
 
-export const LAUNCH = { lat: -35.92, lon: -58.28, clear: 62, bearing: 90, deck: 4 };   // deck: the rocket stands 4 m above the ground
+export const LAUNCH = { lat: -35.777, lon: -57.793, clear: 62, bearing: 90, deck: 4 };   // deck: the rocket stands 4 m above the ground
 LAUNCH.dir = dirOfGeo(LAUNCH.lat, LAUNCH.lon);
 // Closer than `clear` + pad metres to the pad? d: unit vector [x, y, z] or { x, y, z }.
 export function nearLaunch(d, pad = 0) { const x = d.x ?? d[0], y = d.y ?? d[1], z = d.z ?? d[2], u = LAUNCH.dir; return Math.acos(Math.min(1, x * u[0] + y * u[1] + z * u[2])) * R < LAUNCH.clear + pad; }

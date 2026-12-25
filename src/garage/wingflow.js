@@ -44,11 +44,11 @@ export const wingGlsl = n => /* glsl */`
   }`;
 
 export class WingFlow {
-  constructor(wings, wind = 5) {
+  constructor(wings, wind = 5, way = [1, 0, 0]) {   // way: where the free wind blows, in the overlay's frame
     this.wings = wings; const n = this.n = wings.length; this.data = new Float32Array(V * ROWS * n * 4); this.tex = new THREE.DataTexture(this.data, V, ROWS * n, THREE.RGBAFormat, THREE.FloatType); this.wind = wind;
     this.u = { tWing: { value: this.tex }, uTo: { value: wings.map(() => new THREE.Matrix4()) }, uBack: { value: wings.map(() => new THREE.Matrix3()) }, uTurn: { value: wings.map(() => new THREE.Vector4()) }, uSpan: { value: wings.map(() => new THREE.Vector4()) }, uLoad: { value: wings.map(() => new THREE.Vector4()) }, uCount: { value: new Int32Array(2 * n) }, uWind: { value: new THREE.Vector4(wind, 0, 0, 0) } };
     this.glsl = wingGlsl(n) + /* glsl */`
-  vec4 wind(vec3 p) { vec3 v = vec3(1.0, 0.0, 0.0); float mud = 0.0; ${wings.map((_, i) => `wing(${i}, p, v, mud);`).join(' ')} float q = dot(v, v); if (q > 9.0) v *= 3.0 / sqrt(q); return vec4(v * uWind.x, mud > 0.5 && q < 1.4 ? 10.0 : 1.0 - q); }
+  vec4 wind(vec3 p) { vec3 v = vec3(${way.map(x => x.toFixed(4)).join(', ')}); float mud = 0.0; ${wings.map((_, i) => `wing(${i}, p, v, mud);`).join(' ')} float q = dot(v, v); if (q > 9.0) v *= 3.0 / sqrt(q); return vec4(v * uWind.x, mud > 0.5 && q < 1.4 ? 10.0 : 1.0 - q); }
   vec3 keep(vec3 p) { ${wings.map((_, i) => `p = skin(${i}, p);`).join(' ')} return p; }`;
     this.o = [0, 0]; this.q = new THREE.Vector3();
     for (const w of wings) { w.scale ??= 1; w.s1 ??= 1; w.inv = new THREE.Matrix4(); }

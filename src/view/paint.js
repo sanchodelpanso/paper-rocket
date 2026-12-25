@@ -27,3 +27,8 @@ export function paintRocket(lib, paint) {
     a.needsUpdate = true;
   });
 }
+// A second set of the rocket's parts with a paint of its own (Ingrid's twin rocket in Mission 6): shapes of its own, the materials are shared.
+export function ownLib(lib, paint) {
+  const nodes = {}, shapes = new Map(); for (const n in lib.nodes) { const c = nodes[n] = lib.nodes[n].clone(true); c.traverse(o => { const a = o.isMesh && o.userData.mat === 'paint' && o.geometry.attributes.color; if (!a) return; let g = shapes.get(o.geometry); if (!g) { g = o.geometry.clone(); if (own.has(a)) g.attributes.color.array.set(own.get(a)); shapes.set(o.geometry, g); } o.geometry = g; }); }
+  const mine = { ...lib, nodes, paint: 'red' }; paintRocket(mine, paint); return mine;
+}

@@ -1,21 +1,21 @@
-// How do you come down from orbit? A ship circles 1.5 km up at 780 km/h. While "Brake" is held, the far side of its path sinks: over the air it goes round
+// How do you come down from orbit? A ship circles 2.5 km up at 1,120 km/h. While "Brake" is held, the far side of its path sinks: over the air it goes round
 // again, in the air it is braked for nothing and lands in the ring, in the ground it dives in too steeply, and braked to a stop it drops straight down, far from the ring. Frame: orbit (km). The whole way down is worked
 // out at once with the capsule's own drag and parachutes (sim/entry.js) and then shown like a film, so the line, the landing and the rewinding always
-// agree. One lap of 217 s takes ~10 s, the ride through the air ~7 s; time stands still while the engine burns. True numbers: −7 m/s (25 km/h, 3 %) leads into
-// the ring 114° further on; under −3.9 m/s it misses the air; from −11 m/s the path runs into the ground: 2.3 g and hotter instead of 1.6 g, which the
+// agree. One lap of 292 s takes ~10 s, the ride through the air ~7 s; time stands still while the engine burns. True numbers: −6.3 m/s (23 km/h, 2 %) leads into
+// the ring 114° further on; under −3.4 m/s it misses the air; from −10 m/s the path runs into the ground: 2.6 g and hotter instead of 2.2 g, which the
 // picture shows larger than it is. Ships, ring and parachutes are drawn some hundred times too big.
 import * as THREE from 'three';
 import { Confetti } from '../../garage/fair.js';
 import { Halo } from '../../garage/solidAir.js';
 import { matte, mesh } from '../../garage/things.js';
-import { density } from '../../sim/rocket.js';
+import { density, SPACE } from '../../sim/rocket.js';
 import { Cotton } from '../../view/cotton.js';
 import { circle } from '../lines.js';
 import { Ship } from '../ship.js';
 import { Chutes } from './_chutes.js';
-import { AIR, Bits, Comet, Craft, Eye, GM, Line, RE, TAU, Trail, V, Way, clamp, ease, flat, fly, isSea, onCircle, pathOf, pill, smooth, speedAt, tall, wrap } from './_orbit.js';
+import { AIR, Bits, Comet, Craft, Eye, GM, Line, RE, SKY, TAU, Trail, V, Way, clamp, ease, flat, fly, isSea, onCircle, pathOf, pill, smooth, speedAt, tall, wrap } from './_orbit.js';
 
-const PI = Math.PI, D = PI / 180, RC = RE + 1.5, V0 = speedAt(RC), TURN = V0 / RC / 1000, FUEL = V0 - 0.4, RING = 74 * D, START = RING + 114.4 * D, NEAR = 4.6 * D, CORAL = '#ff8267', AMBER = '#ffc94d', GREEN = '#8bea6a', PALE = '#8cc4ff', CREAM = '#fff1c4', AZ = -14, EL = 12;
+const PI = Math.PI, D = PI / 180, RC = RE + 2.5, V0 = speedAt(RC), TURN = V0 / RC / 1000, FUEL = V0 - 0.4, RING = 74 * D, START = RING + 106 * D, NEAR = 4.6 * D, CORAL = '#ff8267', AMBER = '#ffc94d', GREEN = '#8bea6a', PALE = '#8cc4ff', CREAM = '#fff1c4', AZ = -14, EL = 12;
 const mixN = (a, b, k) => a + (b - a) * k, five = v => Math.round(v * 3.6 / 5) * 5;
 
 // The way from a place, worked out at once: down to the ground with all its parachutes, or once round the Earth.
@@ -25,19 +25,19 @@ class Film {
   run(o) {
     const d = this.d, q = Object.assign(this.q, o); let t = 0, n = 0, turn = 0, a0 = Math.atan2(o.y, o.x), small = 0, main = 0, pull = 0; this.hit = false; this.air = 1e9; this.low = 1e9; this.peak = this.peakT = this.g = 0;
     while (n < MAX) {
-      const alt = (Math.hypot(q.x, q.y) - RE) * 1000, v = Math.hypot(q.vx, q.vy), inside = alt < 1000, k = n * COL, glow = inside ? Math.sqrt(density(alt) / 1.225) * (v / 200) ** 2.2 : 0; this.low = Math.min(this.low, alt); d[k] = t; d[k + 1] = q.x; d[k + 2] = q.y; d[k + 3] = q.vx; d[k + 4] = q.vy; d[k + 5] = glow; d[k + 6] = pull / 9.81; d[k + 7] = small; d[k + 8] = main; n++;
+      const alt = (Math.hypot(q.x, q.y) - RE) * 1000, v = Math.hypot(q.vx, q.vy), inside = alt < SPACE, k = n * COL, glow = inside ? Math.sqrt(density(alt) / 1.225) * (v / 200) ** 2.2 : 0; this.low = Math.min(this.low, alt); d[k] = t; d[k + 1] = q.x; d[k + 2] = q.y; d[k + 3] = q.vx; d[k + 4] = q.vy; d[k + 5] = glow; d[k + 6] = pull / 9.81; d[k + 7] = small; d[k + 8] = main; n++;
       if (inside && this.air > t) this.air = t; if (glow > this.peak) { this.peak = glow; this.peakT = t; } if (!small) this.g = Math.max(this.g, pull / 9.81); if (alt <= 0) { this.hit = true; break; } if (turn >= TAU) break;
       const h = !inside ? 1 : small ? 0.05 : 0.1; if (alt < 250 && v < 95) small = Math.min(1, small + h / 0.9); if (alt < 85 && v < 40) main = Math.min(1, main + h / 2.2); pull = fly(q, h, inside ? (4.67 + 34 * small * small + 260 * main * main) / 840 : 0); t += h; const a = Math.atan2(q.y, q.x); turn += Math.abs(wrap(a - a0)); a0 = a;
     } this.n = n; this.T = t; this.i = 0; this.th = a0; return this;
   }
   at(t, o) { const d = this.d; let i = Math.min(this.i, this.n - 2); while (i < this.n - 2 && d[(i + 1) * COL] <= t) i++; while (i > 0 && d[i * COL] > t) i--; this.i = i; const a = i * COL, b = a + COL, k = clamp((t - d[a]) / (d[b] - d[a]), 0, 1), m = j => d[a + j] + (d[b + j] - d[a + j]) * k; o.x = m(1); o.y = m(2); o.vx = m(3); o.vy = m(4); o.glow = m(5); o.g = m(6); o.small = m(7); o.main = m(8); return o; }
 }
-// The air round the globe in the plane of the flight: thick at the ground, gone 1 km up. dir, hit: a side of it that lights up.
+// The air round the globe in the plane of the flight: thick at the ground, gone where space begins. dir, hit: a side of it that lights up.
 class Haze {
   constructor(L) {
     this.u = { uK: { value: 1 }, uDir: { value: new THREE.Vector2(1, 0) }, uHit: { value: 0 }, uHot: { value: 0 } }; this.k = 1; this.goal = 1; this.hit = 0; this.hot = 0;
     this.mesh = new THREE.Mesh(new THREE.RingGeometry(RE - 0.03, AIR + 0.03, 220, 1), L.fx.material(`out vec2 vP; void main() { vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`, `in vec2 vP; uniform vec2 uDir; uniform float uK, uHit, uHot;
-      void main() { float r = length(vP), h = max(r - ${RE.toFixed(1)}, 0.0), d = exp(-h / 0.42), s = smoothstep(0.55, 1.0, dot(vP / r, uDir)), a = (0.44 * d + 0.13) * (1.0 + 0.9 * uHit * s) * (1.0 - smoothstep(0.985, 1.0, h)) * uK * seen(); if (a < 0.006) discard; col = shown(mix(mix(vec3(0.42, 0.70, 0.98), vec3(0.80, 0.94, 1.0), d), vec3(1.0, 0.78, 0.45), 0.75 * uHot * s * d), min(a, 0.8)); }`, this.u, { side: THREE.DoubleSide })); this.mesh.renderOrder = -2; L.fx.add(this);
+      void main() { float r = length(vP), h = max(r - ${RE.toFixed(1)}, 0.0), d = exp(-h / ${(0.42 * SKY).toFixed(3)}), s = smoothstep(0.55, 1.0, dot(vP / r, uDir)), a = (0.44 * d + 0.13) * (1.0 + 0.9 * uHit * s) * (1.0 - smoothstep(${(0.985 * SKY).toFixed(3)}, ${SKY.toFixed(3)}, h)) * uK * seen(); if (a < 0.006) discard; col = shown(mix(mix(vec3(0.42, 0.70, 0.98), vec3(0.80, 0.94, 1.0), d), vec3(1.0, 0.78, 0.45), 0.75 * uHot * s * d), min(a, 0.8)); }`, this.u, { side: THREE.DoubleSide })); this.mesh.renderOrder = -2; L.fx.add(this);
   }
   update(dt) { const e = ease(5, dt), u = this.u; this.k += (this.goal - this.k) * e; u.uK.value = this.k; u.uHit.value += (this.hit - u.uHit.value) * e; u.uHot.value += (this.hot - u.uHot.value) * e; this.mesh.visible = this.k > 0.01; }
   dispose() { this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
@@ -87,7 +87,7 @@ const MARK = (() => { const l = []; for (let i = 0; i <= 14; i++) { const a = PI
 
 export default {
   frame: 'orbit', hour: 6.6, title: 'How do you come down from orbit?', limit: [50, 14, 40],
-  view: { at: [0, 0, 0], w: 16.5, h: 16.7, az: AZ, el: EL, fov: 34 },
+  view: { at: [0, 0, 0], w: 29, h: 29.5, az: AZ, el: EL, fov: 34 },
   take: '<b>Brake only a little!</b> The far side of your path dips into the air, and the air does the rest. It costs no fuel.',
   build(L) {
     const S = { state: 'cruise', th: START + 48 * D, pace: 20, dv: 0, flip: 0, face: 0, tau: 0, heat: 0, zone: 0, close: 0, zoom: 1, squash: 0, tries: 0, rings: 0, idle: 0, t: 0, junk: 9, o: null, away: 0 }, eye = new Eye(L, { az: AZ, el: EL }), film = new Film(), test = new Film(), p = {}, u = V(), w = V();
@@ -99,7 +99,7 @@ export default {
     const puffs = new Cotton(L.set, 90, { plain: true }), bits = new Bits(L, { max: 1100 }), fire = new Comet(L, { order: 1 }), blaze = new Blaze(L), shine = L.fx.add(new Halo(L.fx, V(), { r: 100, c: [1, 0.78, 0.42], a: 0.5, order: 2 })), paper = new Confetti(L.fx, 160);
     const slow = L.button('right', { label: 'Brake', key: 'Space', kind: 'red big', hold: true, onDown: () => { S.cut = false; } }); L.show(slow, false);
     // The speed, and who took it away: a bar with a sliver for the engine and all the rest for the air.
-    let num, pa, pe, pv, shown = -1; const gauge = () => { shown = -1; L.scoreEl.style.width = ''; pill(L, `<span data-n style="min-width:5.1em;text-align:right">780 km/h</span><span style="position:relative;display:block;flex:none;width:${flat() ? '118px' : 'clamp(112px,15vw,210px)'};height:15px;border-radius:8px;overflow:hidden;background:rgba(255,255,255,.13);font:600 11px/15px var(--round);color:#0d2340;text-align:center;letter-spacing:.02em"><span data-a style="position:absolute;top:0;bottom:0;background:#6cc0ff;overflow:hidden;white-space:nowrap">the air</span><span data-e style="position:absolute;top:0;bottom:0;right:0;background:#ff7a3c"></span><span data-v style="position:absolute;top:0;bottom:0;left:0;background:#fff1c4"></span></span>`); [num, pa, pe, pv] = ['n', 'a', 'e', 'v'].map(k => L.scoreEl.querySelector(`[data-${k}]`)); }; gauge();
+    let num, pa, pe, pv, shown = -1; const gauge = () => { shown = -1; L.scoreEl.style.width = ''; pill(L, `<span data-n style="min-width:5.1em;text-align:right">${five(V0)} km/h</span><span style="position:relative;display:block;flex:none;width:${flat() ? '118px' : 'clamp(112px,15vw,210px)'};height:15px;border-radius:8px;overflow:hidden;background:rgba(255,255,255,.13);font:600 11px/15px var(--round);color:#0d2340;text-align:center;letter-spacing:.02em"><span data-a style="position:absolute;top:0;bottom:0;background:#6cc0ff;overflow:hidden;white-space:nowrap">the air</span><span data-e style="position:absolute;top:0;bottom:0;right:0;background:#ff7a3c"></span><span data-v style="position:absolute;top:0;bottom:0;left:0;background:#fff1c4"></span></span>`); [num, pa, pe, pv] = ['n', 'a', 'e', 'v'].map(k => L.scoreEl.querySelector(`[data-${k}]`)); }; gauge();
     // At the end the two stand side by side: what the engine did, and what the air did.
     const bars = () => { const w = flat() ? 150 : Math.min(innerWidth * 0.3, 300), row = (name, col, v) => `<span style="text-align:right">${name}</span><span style="display:block;width:${w}px;height:14px;border-radius:7px;background:rgba(255,255,255,.12)"><span data-w="${v / five(V0)}" style="display:block;height:100%;width:0;min-width:5px;border-radius:7px;background:${col}"></span></span><span style="white-space:nowrap">${v} km/h</span>`; num = null; L.scoreEl.style.width = 'max-content'; pill(L, `<span style="display:grid;grid-template-columns:auto auto auto;gap:4px 10px;align-items:center;font-size:15px;line-height:1.15">${row('engine', '#ff7a3c', five(S.dv))}${row('air', '#6cc0ff', five(V0) - five(S.dv))}</span>`); const l = [...L.scoreEl.querySelectorAll('[data-w]')]; L.tween(1.5, k => { for (const e of l) e.style.width = `${e.dataset.w * smooth(0, 1, k) * 100}%`; }); };
     function speed(v) { if (!num) return; const e = S.dv / V0 * 100, a = Math.min(100 - e, v / V0 * 100), n = Math.round(v * 3.6 / 5) * 5; if (n !== shown) { shown = n; num.textContent = `${n} km/h`; } pv.style.width = `${a}%`; pe.style.width = `${e}%`; pa.style.left = `${a}%`; pa.style.right = `${e}%`; }
@@ -111,7 +111,7 @@ export default {
     // ---------- Braking ----------
     const miss = () => (film.hit ? wrap(film.th - goal.th) : 9);
     // What becomes of the path from here: 0 it stays above the air, 1 it dips into it, 2 too deep, 3 it nearly stands still and drops straight down.
-    function look() { const P = S.path = pathOf(S.o, GM); film.run(S.o); S.zone = !film.hit ? 0 : P.lo < RE + 0.15 ? S.dv > 120 ? 3 : 2 : 1; draw(); }
+    function look() { const P = S.path = pathOf(S.o, GM); film.run(S.o); S.zone = !film.hit ? 0 : P.lo < RE + 0.15 ? S.dv > V0 * 0.55 ? 3 : 2 : 1; draw(); }
     function draw() {
       const d = film.d, a = way.pts, b = way.deep, put = (l, n, x, y) => { const q = l[n] ||= [0, 0, 0]; q[0] = x; q[1] = y; }; let n = 0, m = 0; for (let i = 0; i < film.n; i += d[i * COL + 7] ? 12 : d[i * COL] >= film.air ? 4 : 1) put(a, n++, d[i * COL + 1], d[i * COL + 2]); const e = (film.n - 1) * COL; put(a, n++, d[e + 1], d[e + 2]); a.length = n;
       if (film.hit) { const P = S.path, f = film.at(film.air + 2, w), a0 = Math.atan2(f.y, f.x), a1 = Math.atan2(S.o.y, S.o.x), all = TAU - Math.abs(((a1 - a0) % TAU + TAU) % TAU), N = 150; for (let i = 0; i <= N; i++) { const th = a0 - P.way * i / N * all, r = P.r(th); put(b, m++, Math.cos(th) * r, Math.sin(th) * r); } } b.length = m; way.a.set(a); way.b.set(b); film.i = 0;
@@ -133,7 +133,7 @@ export default {
     function seaPlace() { let th; do th = Math.random() * TAU; while (!isSea(L, Math.cos(th) * RE, Math.sin(th) * RE) || !isSea(L, Math.cos(th + 0.06) * RE, Math.sin(th + 0.06) * RE) || !isSea(L, Math.cos(th - 0.06) * RE, Math.sin(th - 0.06) * RE) || Math.abs(wrap(th - goal.th)) < 0.7); return th; }
 
     L.script([
-      { id: 'see', sec: 0, view: L.def.view, say: 'Time to go home! But you race round the Earth at <b>780 km/h</b>, high above the air.', until: () => L.st > 4.6 },
+      { id: 'see', sec: 0, view: L.def.view, say: `Time to go home! But you race round the Earth at <b>${five(V0)} km/h</b>, high above the air.`, until: () => L.st > 4.6 },
       { id: 'brake', enter: () => { fresh(S.th); look(); S.state = 'aim'; S.face = 1; S.idle = 0; way.goal = 1; L.play('servo', 0.25, 1.3); goal.put(RING); S.can = true; }, say: 'Land in the <b>ring</b>! Hold <b>Brake</b> as long as you like, and watch what your path does.', until: () => S.state === 'sea' && S.zone !== 3 && S.t > 2.4, hint: 'Hold down the red button, or the space bar. Let go when your path ends in the <b>ring</b>.', after: 10, leave: () => { S.can = false; } },
       { id: 'home', enter: () => { bars(); L.play('servo', 0.3, 1.2); }, say: 'Look who did the braking! A <b>tiny push</b> from the engine, and the air did all the rest. For free!', until: () => L.st > 6.4 },
     ]);
@@ -146,13 +146,13 @@ export default {
         if (S.state === 'cruise') {
           const left = S.th - START, goalP = F ? 15 : clamp(left / TURN / 1.15, 0, 20); S.pace += (goalP - S.pace) * ease(goalP < S.pace ? 9 : 2, dt); S.th -= TURN * S.pace * dt; Object.assign(p, onCircle(RC, S.th)); p.glow = p.g = p.small = p.main = 0; if (F && may) { fresh(S.th); look(); S.state = 'aim'; S.idle = 0; way.goal = 1; }
         } else if (S.state === 'aim') {
-          Object.assign(p, S.o); p.glow = p.g = p.small = p.main = 0; S.idle += dt; const on = may && S.flip > 0.86 && S.dv < FUEL - 1e-6; if (on) { S.idle = 0; const m = Math.abs(miss()), fine = S.zone === 1 && m < 9 * D ? 0.4 : S.zone === 0 && film.low < 1120 ? 0.75 : 1; burn(Math.min(FUEL - S.dv, (2.7 + S.dv * 0.3 + Math.max(0, S.dv - 25) * 0.5) * fine * dt)); }
+          Object.assign(p, S.o); p.glow = p.g = p.small = p.main = 0; S.idle += dt; const on = may && S.flip > 0.86 && S.dv < FUEL - 1e-6; if (on) { S.idle = 0; const m = Math.abs(miss()), fine = S.zone === 1 && m < 9 * D ? 0.4 : S.zone === 0 && film.low < SPACE + 120 ? 0.75 : 1; burn(Math.min(FUEL - S.dv, (2.7 + S.dv * 0.3 + Math.max(0, S.dv - 25) * 0.5) * fine * dt)); }
           if (S.gave && (!may || S.cut) && S.idle > (S.zone === 3 ? 1 : 0.32)) { if (S.dv > 0.25) away(); else S.gave = false; } else if (!S.gave && S.idle > 17 && !F) { S.idle = 0; S.zone = 0; away(); L.say('Without braking you go round, and round, and <b>round</b>…'); } else if (F && !S.dv && !slow.down && S.idle > 0.5) S.state = 'cruise';
         } else if (S.state === 'fly') {
           const hit = film.hit, a = film.air, toAir = a - S.tau, steep = S.zone === 2, stop = steep ? Math.min(film.T, film.peakT + 1.6) : film.T; let g;
-          if (!hit) g = S.tau < film.T * 0.52 ? 25 : 62; else if (toAir > 0) g = clamp(a / 2.7, 13, 42) * (F ? 1.4 : 1) * smooth(-2, 26, toAir) + 4; else g = p.small ? p.main ? 5.6 : 4 : steep ? 3 : F ? 8 : 4.7;
+          if (!hit) g = S.tau < film.T * 0.52 ? 25 : 62; else if (toAir > 0) g = clamp(a / 2.7, 13, 42) * (F ? 1.4 : 1) * smooth(-2, 26, toAir) + 4; else g = p.small ? p.main ? 5.6 : 4 : steep ? 4.2 : F ? 11 : 6.6;
           S.pace += (g - S.pace) * ease(g < S.pace ? 7 : 2.4, dt); S.tau = Math.min(stop, S.tau + dt * S.pace); film.at(S.tau, p); if (F && may && !hit) { S.o = { x: p.x, y: p.y, vx: p.vx, vy: p.vy }; look(); S.state = 'aim'; S.idle = 0; }
-          else if (!hit) { if (!S.told && S.tau > film.T * 0.5) { S.told = true; L.pop(film.low > 1000 ? `${Math.round(film.low / 50) * 50} m up: no air here` : 'It only skims the air', u.set(p.x, p.y + 0.8, 0)); L.play('hoop', 0.35, 0.8); } if (S.tau >= film.T) { if (F) { S.tau = 0; S.told = false; } else { S.state = 'aim'; S.idle = 0; S.tries++; if (film.low < 1000) { S.o = { x: p.x, y: p.y, vx: p.vx, vy: p.vy }; } look(); L.say(S.dv ? 'Round once more, and nothing has changed. Brake a <b>little more</b>!' : 'See? Up here you never fall down. Hold <b>Brake</b>!'); } } }
+          else if (!hit) { if (!S.told && S.tau > film.T * 0.5) { S.told = true; L.pop(film.low > SPACE ? `${Math.round(film.low / 50) * 50} m up: no air here` : 'It only skims the air', u.set(p.x, p.y + 0.8, 0)); L.play('hoop', 0.35, 0.8); } if (S.tau >= film.T) { if (F) { S.tau = 0; S.told = false; } else { S.state = 'aim'; S.idle = 0; S.tries++; if (film.low < SPACE) { S.o = { x: p.x, y: p.y, vx: p.vx, vy: p.vy }; } look(); L.say(S.dv ? 'Round once more, and nothing has changed. Brake a <b>little more</b>!' : 'See? Up here you never fall down. Hold <b>Brake</b>!'); } } }
           else if (steep && S.tau >= stop) { S.state = 'ouch'; S.t = 0; S.tries++; L.shout('Ouch, too steep!', 'bad', 1.6); L.play('miss', 0.5); if (!F) L.say('Too steep! You dive straight into the <b>thick</b> air: hard and hot.'); }
           else if (!steep && S.tau >= stop) down();
         } else if (S.state === 'ouch') { film.at(film.peakT + 1.6 + S.t * 0.4, p); if (S.t > (F ? 1.4 : 2.6)) { if (F) { fresh(S.th = Math.atan2(S.o.y, S.o.x)); S.state = 'cruise'; S.pace = 0; way.goal = 0; craft.pop = 0; L.play('pop', 0.5); } else { S.state = 'back'; S.t = 0; S.from = S.tau; L.play('servo', 0.3, 1.7); } } }
@@ -183,8 +183,8 @@ export default {
         if (st === 'aim') { const z = S.zone, m = z === 1 && Math.abs(miss()) < NEAR; if (z !== S.was) { if (on) { if (z === 1) { L.chime(880, 0.16, 1.4); L.play('hoop', 0.35); } else if (z > 1) L.play('tick', 0.7, 0.7); } S.was = z; } if (m !== S.wasIn) { if (m && on) L.chime(1320, 0.18, 1.6); S.wasIn = m; } way.color([AMBER, GREEN, CORAL, CORAL][z]); S.lit = m ? 1 : 0; } else S.lit = 0; S.glow = (S.glow || 0) + (S.lit - (S.glow || 0)) * ease(8, dt);
         way.goal = st === 'aim' || (st === 'fly' && !S.shed) ? 1 : st === 'fly' ? 0.55 : 0; way.update(dt); way.veil.goal = st === 'aim' && S.zone > 1 ? 1 : 0; way.b.alpha *= smooth(8, 22, dist) * 0.85; ring.alpha = (st === 'aim' && S.dv > 0.2) || flying ? 0.45 : 0.95; ring.alpha *= smooth(6, 20, dist); edge.alpha = 0.6 * smooth(4, 16, dist); haze.goal = 0.25 + 0.75 * smooth(5, 18, dist); const P = S.path, low = P && P.e > 0.0008 ? P.w : S.th - PI; haze.u.uDir.value.set(Math.cos(low), Math.sin(low)); haze.hit = st === 'aim' ? 1 : 0; haze.hot = st === 'aim' && S.zone === 1 ? 1 : 0;
         const plan = st === 'aim' && film.hit && S.zone === 1; mark.alpha += ((plan ? 1 : 0) - mark.alpha) * ease(10, dt); if (plan) { const s = dist * 0.027, a = film.th, c = Math.cos(a), q = Math.sin(a); mark.clear(); for (const [x, y] of MARK) mark.add(c * (RE + 0.03 + y * s) + q * x * s, q * (RE + 0.03 + y * s) - c * x * s, 0); mark.color(S.lit ? GREEN : CREAM); } goal.update(dt, t, S.glow, S.big); const cards = eye.aside && eye.s > 0.02;
-        if (st === 'aim' && !cards && !(F && tall())) { const r = P.r(low), h = (r - RE) * 1000; L.tag('far', h > 1000 ? `${Math.round(h / 20) * 20} m up <small>above the air</small>` : h > 150 ? `${Math.round(h / 20) * 20} m up <small>in the air</small>` : S.zone === 3 ? 'Straight down!' : 'Too deep!', () => u.set(Math.cos(low) * r, Math.sin(low) * r, 0), { side: tall() ? 'l' : 'r', col: h > 1000 ? '#ffe0a8' : h > 150 ? '#a8f08e' : '#ffb3a1' }); } else L.untag('far');
-        if (L.stepId === 'see' && L.st > 0.7) L.tag('air', 'the air', () => u.set(Math.cos(0.72) * (RE + 0.55), Math.sin(0.72) * (RE + 0.55), 0), { side: tall() ? 'b' : 'r', col: '#c4e8ff' }); else L.untag('air'); if (L.stepId === 'brake' && st === 'aim' && !S.dv && S.tries === 0 && goal.k > 0.8) L.tag('goal', 'Land here', () => u.set(Math.cos(goal.th) * (RE + goal.r * 2.6), Math.sin(goal.th) * (RE + goal.r * 2.6), 0), { side: 't', col: CREAM }); else L.untag('goal');
+        if (st === 'aim' && !cards && !(F && tall())) { const r = P.r(low), h = (r - RE) * 1000; L.tag('far', h > SPACE ? `${Math.round(h / 20) * 20} m up <small>above the air</small>` : h > 150 ? `${Math.round(h / 20) * 20} m up <small>in the air</small>` : S.zone === 3 ? 'Straight down!' : 'Too deep!', () => u.set(Math.cos(low) * r, Math.sin(low) * r, 0), { side: tall() ? 'l' : 'r', col: h > SPACE ? '#ffe0a8' : h > 150 ? '#a8f08e' : '#ffb3a1' }); } else L.untag('far');
+        if (L.stepId === 'see' && L.st > 0.7) L.tag('air', 'the air', () => u.set(Math.cos(0.72) * (RE + 0.55 * SKY), Math.sin(0.72) * (RE + 0.55 * SKY), 0), { side: tall() ? 'b' : 'r', col: '#c4e8ff' }); else L.untag('air'); if (L.stepId === 'brake' && st === 'aim' && !S.dv && S.tries === 0 && goal.k > 0.8) L.tag('goal', 'Land here', () => u.set(Math.cos(goal.th) * (RE + goal.r * 2.6), Math.sin(goal.th) * (RE + goal.r * 2.6), 0), { side: 't', col: CREAM }); else L.untag('goal');
 
         // ---------- The camera: the whole Earth, then close to the capsule ----------
         S.close = !F && ((flying && film.hit && S.tau > film.air - 16 && st !== 'back') || (st === 'sea' && L.stepId !== 'answer')); eye.aside = F; const e = ease(1.7, dt); eye.az += ((S.close ? -5 : AZ) - eye.az) * e; /* never lower than ~1 km: below that the world is drawn with a tighter curve (bend.js) and the sea would sink away under the capsule */ eye.el += ((S.close ? Math.max(14, Math.asin(clamp((1.02 - dist * dist / 12) / dist, 0, 0.62)) / D) : EL) - eye.el) * e;

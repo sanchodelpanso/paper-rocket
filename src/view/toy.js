@@ -12,6 +12,8 @@ import { fieldsGround } from './fields.js';
 import { seaLook } from './sea.js';
 import { SHORE_GLSL } from './shoreGround.js';
 import { asiaGlsl } from './asiaGround.js';
+import { placeGlsl, PLACE_CLASSIC, placeUniforms } from './placeGround.js';
+import { rng } from '../sim/dice.js';
 import { COL, LOOK, R, WATER, TRAIL, trailWaves, heroPaths } from '../sim/planet.js';
 
 export const INK = {
@@ -21,11 +23,7 @@ export const INK = {
   ink: '#33323a', white: '#ffffff', sea: '#2f9be0', sand: '#f2dca0', snow: '#f4f8fb', rock: '#a3a9b5',
 };
 
-// Seeded random so the world is the same every visit.
-export function rng(seed) {
-  let a = seed >>> 0;
-  return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-}
+export { rng };   // seeded random (sim/dice.js)
 
 function canvasTex(size, draw) {
   const c = document.createElement('canvas'); c.width = c.height = size;
@@ -125,7 +123,7 @@ function facetedGround(map) {
   const painted = mountainTextures();
   const m = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, map });
   m.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, groundLook, mountainLook, tuftLook, painted, farUniforms);
+    Object.assign(sh.uniforms, groundLook, mountainLook, tuftLook, painted, farUniforms, placeUniforms);
     const decl = '#include <common>\nflat varying vec3 vFlatCol; flat varying float vFacet; varying vec3 vGW; varying vec4 vRock; varying vec4 vRelief; flat varying vec3 vFlatAt;';
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `${decl}\nattribute vec4 rockLook; attribute vec4 relief;`).replace('#include <color_vertex>', `#include <color_vertex>
       vFlatCol = color.rgb; vRock = rockLook; vRelief = relief; vFlatAt = position;   // one corner of the triangle
@@ -134,9 +132,9 @@ function facetedGround(map) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `${decl}
         uniform float uFacet, uFacetSteep, uFacetFar, uFacetCol, uFacetColSteep, uJitter, uJitterSteep, uRockShade, uRockBump, uTex, uPatch, uPatchSize, uRelief, uGrove, uWarm, uSat, uGain, uSandEdge, uSandH;
         uniform vec3 uSand, uWetSand;
-        ${MOUNTAIN_PARS}${GNOISE}${asiaGlsl('gNoise')}${ICE_PARS}${SHORE_GLSL}${TUFT_GLSL}${TRAIL_GLSL}${FAR_GLSL}`)
+        ${MOUNTAIN_PARS}${GNOISE}${placeGlsl('gHash', 'gNoise')}${asiaGlsl('gNoise')}${ICE_PARS}${SHORE_GLSL}${TUFT_GLSL}${TRAIL_GLSL}${FAR_GLSL}`)
       .replace('#include <lights_pars_begin>', `#include <lights_pars_begin>\n${HAZE_GLSL(R)}`)
-      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${MOUNTAIN_LIGHT}`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n        reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, diffuseColor.rgb * vec3(0.44, 0.52, 0.68) * planetSkyLevel(-vViewPosition), 0.85 * gPchalk);   // chalk in the shade (placeGround.js)\n${MOUNTAIN_LIGHT}`)
       .replace('#include <map_fragment>', `#ifdef USE_MAP
         diffuseColor.rgb *= mix(vec3(1.0), texture2D(map, vMapUv).rgb, uTex);
       #endif`)
@@ -152,14 +150,14 @@ function facetedGround(map) {
           vec3 c = diffuseColor.rgb * mix(vColor.rgb, vFlatCol, fc) * (1.0 - jt + 2.0 * jt * vFacet);
           { float t = clamp((white - 0.32) / 0.6, 0.0, 0.86); vec3 bareC = max((c - t * 0.93) / (1.0 - t), c * 0.3); c = mix(mix(c, bareC, smoothstep(0.08, 0.2, t)), mix(c, vec3(0.92, 0.94, 0.95), 0.85 * (1.0 - smoothstep(0.68, 0.76, white))), snowy); gIce = snowy;
             c *= mix(vec3(1.0), vec3(0.74, 0.83, 0.92), snowy * smoothstep(0.42, 0.66, gNoise(vGW * 0.021 + 4.0) * 0.6 + gNoise(vGW * 0.075 + 8.0) * 0.4)); }   // blue hollows in wide snow; beside the snow the land keeps its own colour instead of fading to white
-          ${MOUNTAIN_PAINT(R)}
+          ${MOUNTAIN_PAINT(R)}${PLACE_CLASSIC}
           {   // Beach, painted per pixel from the height: its upper edge wanders and grass creeps onto it in tufts;
               // darker wet sand at the waterline. None on snow and ice.
             float hF = length(vGW) - ${R.toFixed(1)}, fwS = length(fwidth(vGW)), nearS = 1.0 - smoothstep(1.5, 6.0, fwS);
             float bn = gNoise(vGW * 0.11) * 0.6 + gNoise(vGW * 0.37 + 3.0) * 0.4;
             float tf = gNoise(vGW * 1.4 + 7.0); vec3 shoreG = normalize(uGeoF * vGW), shoreK = shoreKind(shoreG); shoreK.x = mix(clamp(vRock.y, 0.0, 1.0), shoreK.x, shoreK.z);
             float edge = hF - (${WATER.toFixed(2)} + uSandH * (1.0 - 0.48 * mix(smoothstep(0.66, 0.78, shoreG.z), shoreK.x, shoreK.z))) + ((bn - 0.5) * uSandEdge + (tf - 0.5) * 0.4) * nearS;
-            float sandF = (1.0 - smoothstep(-0.05, 0.05, edge)) * (1.0 - snowy) * smoothstep(-80.0, -40.0, vRock.z);
+            float sandF = (1.0 - smoothstep(-0.05, 0.05, edge)) * (1.0 - snowy) * smoothstep(-80.0, -40.0, vRock.z) * (1.0 - placeBare());
             sandF *= 1.0 - smoothstep(0.74, 0.8, tf) * smoothstep(-0.45, -0.1, edge) * nearS;   // tufts on the upper sand
             float wetF = 1.0 - smoothstep(0.1, 0.32, hF - ${WATER.toFixed(2)} - 0.12 + (bn - 0.5) * 0.18 * nearS);
             vec3 sc = mix(uSand * (0.95 + 0.1 * gNoise(vGW * 0.5 + 1.0) * nearS), uWetSand, wetF);
@@ -224,7 +222,7 @@ function facetedGround(map) {
             float day = smoothstep(-0.05, 0.2, dot(upV, sunV)), ds = dot(fn, sunV);
             float rk = uRockShade * steep * (1.0 - smoothstep(uFacetFar * 1.5, uFacetFar * 5.0, dist)) * day;
             float shade = max(1.0 + rk * (ds - 0.4), 0.5);
-            diffuseColor.rgb *= mix(shade, 1.0, vRock.x);
+            diffuseColor.rgb *= mix(shade, 1.0, max(vRock.x, gPchalk));
           #endif
         }`);
     fieldsGround(sh);  // farm fields and forest canopy (fields.js)

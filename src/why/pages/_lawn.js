@@ -6,6 +6,7 @@ import { lathe, matte, mesh, paint } from '../../garage/things.js';
 import { Trail } from '../lines.js';
 import { metals } from '../props.js';
 import { clamp, smooth } from '../../sim/planet.js';
+import { AIR } from '../../sim/size.js';
 
 const PI = Math.PI, TAU = PI * 2, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rnd = i => { const x = Math.sin(i * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); };
 // The storm clouds of Mission 4 hang right over the lawn. They are out of the way while a page flies there, and back before the camera goes home (call it on arrival).
@@ -25,7 +26,7 @@ export const covered = L => innerHeight <= 500 && L.root.classList.contains('end
 export class Ride {
   constructor(L, land, view) { Object.assign(this, { L, land, view, H: 0, high: [], mine: null }); }
   get busy() { return !!this.mine; } stop() { this.mine = null; }
-  lift(h) { const H = this.H = Math.max(0, h), G = this.L.G; G.lift(H); G.heaven(smooth(520, 1000, H)); this.land.position.y = -H; for (const m of this.high) m.position.y = -H; }
+  lift(h) { const H = this.H = Math.max(0, h), G = this.L.G; G.lift(H); G.heaven(smooth(520 * AIR, 1000 * AIR, H)); this.land.position.y = -H; for (const m of this.high) m.position.y = -H; }
   ease(v, k) { const w = this.view; for (const n of ['w', 'h', 'az', 'el', 'fov']) w[n] += (v[n] - w[n]) * k; for (let i = 0; i < 3; i++) w.at[i] += (v.at[i] - w.at[i]) * k; }
   to(h, sec, v) { const my = this.mine = {}, w = this.view, a = this.H, from = { ...w, at: [...w.at] }, goal = typeof v === 'function' ? v : () => v; return this.L.tween(sec, k => { if (this.mine !== my) return; const e = k * k * k * (k * (k * 6 - 15) + 10), q = goal(); if (h !== a) this.lift(a + (h - a) * e); for (const n of ['w', 'h', 'az', 'el', 'fov']) w[n] = from[n] + (q[n] - from[n]) * e; for (let i = 0; i < 3; i++) w.at[i] = from.at[i] + (q.at[i] - from.at[i]) * e; }).then(() => { if (this.mine !== my) return false; this.mine = null; return true; }); }
 }

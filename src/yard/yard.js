@@ -1,6 +1,7 @@
 // The rocket yard: the player builds the rocket right at the launch pad. A toy train brings the parts (train.js), a crane stacks them (crane.js, work.js)
 // on the pad (stack.js), signs on the hull show what the rocket will do (signs.js), a wind machine tests it (wind.js). The logic is
 // sim/workshop.js, the same as in the paper workshop before it. Frame: metres from the middle of the pad, x east (the sea), y up, z south (to the camera).
+import { t as tongue } from '../story/lang.js';
 import * as THREE from 'three';
 import { Stage } from '../garage/stage.js';
 import { Rig } from '../garage/rig.js';
@@ -32,7 +33,7 @@ const low = s => s.replace(/on the tray/g, 'on the train').replace(/the mat\b/g,
 
 export class Yard extends Stage {
   constructor(parts) {
-    super(parts); this.rig = new Rig(this.camera, this.M); this.rig.low = -1e9; this.rig.limit = [34, 7, 30]; this.ray.layers.enable(29); this.focus = V(); this.box = 26; this.time = 0; this.way = 'Back'; this.t = 0; this.mode = 'off'; this.root = new THREE.Group(); this.root.matrixAutoUpdate = false; this.last = null; this.drift = 0;
+    super(parts); this.speaker = 'beto'; this.rig = new Rig(this.camera, this.M); this.rig.low = -1e9; this.rig.limit = [34, 7, 30]; this.ray.layers.enable(29); this.focus = V(); this.box = 26; this.time = 0; this.way = 'Back'; this.t = 0; this.mode = 'off'; this.root = new THREE.Group(); this.root.matrixAutoUpdate = false; this.last = null; this.drift = 0;
   }
   get view() { return this.game.view; }
   get near() { return clamp((this.rig.dist || 50) * 0.03, 0.15, 6); }
@@ -99,11 +100,11 @@ export class Yard extends Stage {
   warn() {
     const L = this.page, n = this.mode === 'build' || this.mode === 'intro' ? this.noteNow() : null; L.untag('note'); this.wrong = n; if (!n || !this.X.ids.length || this.work?.busy && !this.work.held && this.helping) return; const full = this.free || this.stack.full || this.tipNote === n, list = full ? this.sorted : this.whole, c = n.part !== undefined ? list[n.part] : null, y = c ? () => A.set(-1.1, DECK + c.y + PARTS[this.stack.idOf(c)].h / 2, 1) : n.miss && n.where === 'bottom' ? () => A.set(-1.1, DECK + 0.6, 1) : n.miss ? () => A.set(-0.6, DECK + this.stack.h + 0.2, 1) : n.pin ? () => this.signs.ball.position : n.gauge ? null : () => A.set(-1.1, DECK + 1, 1); if (y) L.note('note', n.title, y);
   }
-  fixOf(n) { const first = n.text.match(/^.*?[.!?…](?=\s|$)/)?.[0] || n.text, a = `${n.text} ${n.fix || ''}`.trim(), b = `${first} ${n.fix || ''}`.trim(); return low(a.length > 128 || (a.match(/[.!?…](\s|$)/g) || []).length > 2 ? b : a).replace(/(\d+) (kN|m\/s|km\/h)/g, '<b>$1&nbsp;$2</b>'); }
+  fixOf(n) { const text = tongue(n.text), fix = tongue(n.fix || ''), first = text.match(/^.*?[.!?…](?=\s|$)/)?.[0] || text, a = `${text} ${fix}`.trim(), b = `${first} ${fix}`.trim(); return low(a.length > 128 || (a.match(/[.!?…](\s|$)/g) || []).length > 2 ? b : a).replace(/(\d+) (kN|m\/s|km\/h)/g, '<b>$1&nbsp;$2</b>'); }
   // What the caption says after a part has landed or come off.
   talk(item) {
     const L = this.page, S = this.stack, X = this.X, n = this.noteNow(), next = S.next; if (this.helping || this.moments.talks) return; if (n) return L.say(this.fixOf(n)); if (!X.ids.length) return L.say(this.free ? T.HELLO.own : T.HELLO[this.id]);
-    if (this.free) return L.say(item ? `<b>${T.NAME[item.id]}.</b> ${T.DID[item.id]}` : X.ready ? 'It will fly! Test it, or go straight to the <b>launch</b>.' : T.HELLO.own); if (next && X.ready) return L.say(`It would even fly like this! But the plan has room for the <b>${T.NAME[next.want].toLowerCase()}</b>.`); if (X.ready) return L.say(S.exact ? (this.tested ? 'Ready, and tested. Press <b>Launch</b>!' : 'Nothing is missing. Give it to the <b>wind machine</b> first, or launch it right away.') : 'Not the plan, but it will fly! <b>Test</b> it, or launch it right away.');
+    if (this.free) return L.say(item ? `<b>${tongue(T.NAME[item.id])}.</b> ${tongue(T.DID[item.id])}` : X.ready ? 'It will fly! Test it, or go straight to the <b>launch</b>.' : T.HELLO.own); if (next && X.ready) return L.say(`It would even fly like this! But the plan has room for the <b>${T.NAME[next.want].toLowerCase()}</b>.`); if (X.ready) return L.say(S.exact ? (this.tested ? 'Ready, and tested. Press <b>Launch</b>!' : 'Nothing is missing. Give it to the <b>wind machine</b> first, or launch it right away.') : 'Not the plan, but it will fly! <b>Test</b> it, or launch it right away.');
     if (next) { const t = this.nextWords(next.want); L.say(item ? `${this.didWords(item.id)} ${t}` : t); }
   }
   // The next words come a little later, so that the last ones can be read; not at all if something else was said by then.
@@ -130,7 +131,7 @@ export class Yard extends Stage {
   lookIn(id = this.train.wagons[this.train.mid]?.id, how) { if (this.mode !== 'build' || this.work.held || this.helping || !id) return; this.touched(); this.moments.stop(); this.work.settle(); this.mode = 'inside'; this.page.untag('note'); this.page.play('click', 0.5); this.insideView.open(id, how); this.handles(); }
   back(sec = 1.4) { this.mode = 'build'; this.page.root.classList.remove('yd-in', 'yd-test'); this.judge(); this.handles(); this.refit(sec); this.page.lay = 0; }
   launch() {
-    if (this.mode !== 'build' || this.work.held || this.helping) return; this.touched(); this.moments.stop(); this.work.settle(); this.judge(); const L = this.page, X = this.X; if (X.hold) { L.oops('Not yet!', low(X.hold.hold)); this.tipNote = null; this.warn(); return; } if (!X.ready && !this.warned) { const n = this.noteNow() || X.notes.find(q => !q.soft); this.warned = true; L.go.label('Launch anyway'); L.play('miss', 0.4); L.shout('Sure?', 'bad small', 1.2); L.say(n ? this.fixOf(n) : 'Something is still missing. You can launch it <b>anyway</b>.'); return; }
+    if (this.mode !== 'build' || this.work.held || this.helping) return; this.touched(); this.moments.stop(); this.work.settle(); this.judge(); const L = this.page, X = this.X; if (X.hold) { L.oops('Not yet!', low(tongue(X.hold.hold))); this.tipNote = null; this.warn(); return; } if (!X.ready && !this.warned) { const n = this.noteNow() || X.notes.find(q => !q.soft); this.warned = true; L.go.label('Launch anyway'); L.play('miss', 0.4); L.shout('Sure?', 'bad small', 1.2); L.say(n ? this.fixOf(n) : 'Something is still missing. You can launch it <b>anyway</b>.'); return; }
     this.mode = 'launch'; L.untag(); this.progress?.build?.(this.id, X.ids); this.handles(); this.launcher.start(X.ids);
   }
 

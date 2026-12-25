@@ -1,0 +1,153 @@
+/* The quiet flight screen (ui/quiet.js) and its pause card (ui/pause.js). body.quiet: a flight that uses it; .easy, .pilot, .ace: the way of flying. */
+#qcount, #qsay, #qask, #qedge, #qdials, #qplace, #qfast { display: none; }
+body.quiet :is(#note, #gauges, #mlabel, #labels, #vario, #compass, #route, #keys, #aim, #stall, #board) { display: none !important; }
+body.quiet:not(.exploring, .cinema) #tools > :not(#bPause) { display: none !important; }
+body.quiet #hud .top { justify-content: flex-end; }
+body.quiet #tools { display: flex; width: auto; margin-left: auto; order: 9; }
+body.quiet:not(.cinema) #tools #bPause { width: 48px; height: 48px; border-radius: 50%; padding: 0; background: #fffdf6; border: 0; }
+body.easy :is(#lever, #config) { display: none !important; }
+@media (pointer: fine) { body.quiet #pad { display: none !important; } }
+/* Flown as a pilot, the switches stay: two small rows; what is only a number stays away until it is a warning. */
+body.quiet #config .meter:not(.warn, .hot), body.quiet #bHelp { display: none; }
+
+body.quiet:not(.exploring, .replay) :is(#qcount, #qsay, #qask, #qedge, #qdials) { display: flex; }
+body.quiet:has(.bk) :is(#qsay, #qask) { display: none !important; } /* the book has a subtitle of its own */
+body.quiet #qcount[hidden] { display: none !important; }
+#qcount { position: absolute; right: calc(max(12px, env(safe-area-inset-right)) + 60px); top: calc(max(10px, env(safe-area-inset-top)) + 4px); align-items: center; gap: 7px; height: 40px; padding: 0 15px 0 10px; border-radius: 20px; background: #26304ab8; color: #fff; font: 600 19px/1 var(--round); font-variant-numeric: tabular-nums; }
+#qcount svg { width: 24px; height: 24px; fill: none; stroke: #ff8570; stroke-width: 4; } #qcount.beat svg { animation: qbeat .7s ease-out; stroke: #ffd257; }
+@keyframes qbeat { 0% { scale: 1; } 30% { scale: 1.7; } 100% { scale: 1; } }
+
+/* What somebody says. */
+#qsay, #qask { position: absolute; left: 50%; bottom: calc(max(22px, env(safe-area-inset-bottom)) + 3dvh); width: max-content; max-width: min(720px, 74vw); translate: -50% 0; align-items: center; opacity: 0; transform: translateY(10px); transition: opacity .22s, transform .22s; pointer-events: none; }
+#qsay.on, #qask.on { opacity: 1; transform: none; }
+#qsay { gap: 13px; padding: 7px 24px 7px 8px; border-radius: 40px; background: #26304ac4; color: #fff; }
+#qsay > i { flex: none; } #qsay .face, #qsay .face img { width: 58px; height: 58px; } #qsay .face { display: block; margin: 0; }
+#qsay p { margin: 0; font: 500 clamp(18px, 1vw + 9px, 25px)/1.22 var(--round); text-wrap: balance; }
+
+/* While the movie camera films, what somebody says is a subtitle, and a prompt only its words. */
+body.cinema.quiet:not(.replay) :is(#qsay, #qask) { display: flex !important; bottom: calc(clamp(34px, 10.5dvh, 116px) + 12px); } body.cinema #qsay { background: none; padding: 0; } body.cinema #qsay > i, body.cinema #qask :is(.pic, .q-bar) { display: none; } body.cinema #qsay p { text-shadow: 0 1px 2px #000c, 0 0 10px #000a; }
+
+/* What to do now: a picture and a few words. */
+#qask { flex-direction: column; gap: 9px; }
+#qask .pic { display: grid; place-items: center; min-height: 54px; } #qask .pic:empty { display: none; }
+#qask p { margin: 0; padding: 5px 20px 6px; border-radius: 22px; background: #26304ad0; color: #fff; font: 600 clamp(21px, 1.2vw + 10px, 29px)/1.15 var(--round); white-space: nowrap; }
+#qask kbd, .qp kbd { display: grid; place-items: center; min-width: 50px; height: 48px; padding: 0 12px; border-radius: 11px; background: #fffdf6; color: #38405a; font: 600 19px/1 var(--round); box-shadow: 0 5px 0 #c3bfb2, 0 8px 16px #1420446b; }
+#qask kbd svg, .qp kbd svg { width: 26px; height: 26px; fill: #38405a; } kbd.left svg { rotate: -90deg; } kbd.right svg { rotate: 90deg; } kbd.down svg { rotate: 180deg; }
+#qask kbd.wide { min-width: 210px; font-size: 21px; } #qask kbd.round { border-radius: 50%; min-width: 54px; height: 54px; }
+#qask kbd.hold, #qask .q-cross kbd.on { background: #ffc533; color: #4a3204; box-shadow: 0 5px 0 #c98f12, 0 8px 16px #1420446b; animation: qkey 1.25s ease-in-out infinite; } #qask .q-cross kbd.on svg { fill: #4a3204; }
+#qask .q-cross kbd:not(.on) { opacity: .5; }
+@keyframes qkey { 0%, 22% { transform: none; box-shadow: 0 5px 0 #c98f12, 0 8px 16px #1420446b; } 38%, 78% { transform: translateY(5px); box-shadow: 0 0 0 #c98f12, 0 0 0 7px #ffdf8a99; } 100% { transform: none; box-shadow: 0 5px 0 #c98f12, 0 8px 16px #1420446b; } }
+.q-cross { display: grid; grid-template: "a u b" auto "l d r" auto / auto auto auto; gap: 8px 7px; } .q-cross .up { grid-area: u; } .q-cross .left { grid-area: l; } .q-cross .down { grid-area: d; } .q-cross .right { grid-area: r; }
+/* The thumb's move on the stick, and on the throttle. */
+.q-stick { position: relative; width: 84px; height: 84px; border-radius: 50%; background: #fffdf6d9; border: 3px solid #fff; box-shadow: 0 6px 16px #14204466; }
+.q-stick i { position: absolute; left: 50%; top: 50%; width: 38px; height: 38px; margin: -19px; border-radius: 50%; background: #ffc533; box-shadow: 0 3px 0 #c98f12; animation: qpush 1.25s ease-in-out infinite; }
+.q-stick.left i { --x: -27px; } .q-stick.right i { --x: 27px; } .q-stick.up i { --y: -27px; } .q-stick.down i { --y: 27px; }
+@keyframes qpush { 0%, 18% { translate: 0 0; } 45%, 82% { translate: var(--x, 0) var(--y, 0); } 100% { translate: 0 0; } }
+.q-lever { position: relative; width: 40px; height: 84px; border-radius: 12px; background: #fffdf6d9; border: 3px solid #fff; box-shadow: 0 6px 16px #14204466; } .q-lever i { position: absolute; left: 3px; right: 3px; top: 50%; height: 20px; margin-top: -10px; border-radius: 5px; background: #ffc533; box-shadow: 0 3px 0 #c98f12; animation: qpush 1.25s ease-in-out infinite; } .q-lever.up i { --y: -25px; } .q-lever.down i { --y: 25px; }
+.q-press { width: 62px; height: 62px; border-radius: 50%; background: #ffc533; border: 4px solid #fff; box-shadow: 0 5px 0 #c98f12, 0 8px 16px #14204466; animation: qkey 1.25s ease-in-out infinite; }
+.q-way { display: flex; flex-direction: column-reverse; gap: 1px; } .q-way i { width: 58px; height: 23px; background: #ffc533; clip-path: polygon(50% 0, 100% 62%, 100% 100%, 50% 40%, 0 100%, 0 62%); filter: drop-shadow(0 2px 0 #fff); animation: qrun 1.05s linear infinite; } .q-way i:nth-child(2) { animation-delay: .16s; } .q-way i:nth-child(3) { animation-delay: .32s; }
+@keyframes qrun { 0%, 60%, 100% { opacity: .5; } 25% { opacity: 1; background: #fff3b8; } }
+.q-bar { position: relative; display: none; width: min(330px, 60vw); height: 15px; margin-top: 11px; border-radius: 8px; border: 3px solid #fff; background: #fff; } #qask.speed .q-bar { display: flex; }
+.q-bar i { display: block; height: 100%; opacity: .5; transition: opacity .15s; } .q-bar i:nth-child(1) { background: #6fa8dc; border-radius: 5px 0 0 5px; } .q-bar i:nth-child(2) { background: #57b356; } .q-bar i:nth-child(3) { background: #ee7b45; border-radius: 0 5px 5px 0; } .q-bar i.on { opacity: 1; }
+.q-bar b { position: absolute; top: -21px; width: 26px; height: 26px; margin-left: -13px; } .q-bar b svg { width: 26px; height: 26px; fill: #fff; stroke: #26304a; stroke-width: 1.6; }
+
+#qedge { position: absolute; width: 96px; height: 96px; margin: -48px; opacity: 0; transition: opacity .2s; pointer-events: none; } #qedge.on { opacity: 1; animation: qnudge .7s ease-in-out infinite alternate; } #qedge svg { width: 100%; height: 100%; fill: #ffc533; stroke: #fff; stroke-width: 4.500; stroke-linejoin: round; filter: drop-shadow(0 3px 7px #14204480); }
+@keyframes qnudge { from { scale: .92; } to { scale: 1.08; } }
+/* How high, how fast, how much fuel (ui/dials.js). */
+#qdials { position: absolute; left: max(12px, env(safe-area-inset-left)); top: max(10px, env(safe-area-inset-top)); gap: 8px; pointer-events: none; }
+#qdials .d { position: relative; width: 98px; height: 98px; color: #fff; text-align: center; } #qdials .d > svg { width: 100%; height: 100%; overflow: visible; }
+#qdials .face { fill: #26304ac9; } #qdials .ic { fill: #fff; opacity: .82; } #qdials .hand { fill: #fff; stroke: #26304a; stroke-width: 1.6; stroke-linejoin: round; paint-order: stroke; }
+#qdials .z { fill: none; stroke-width: 7; } #qdials :is(.ok, .air) { stroke: #63c25a; } #qdials .slow { stroke: #64a5e3; } #qdials .fast { stroke: #f2964a; } #qdials .z.bad { stroke: #e4574a; } #qdials .back { stroke: #ffffff33; } #qdials .tank { stroke: #63c25a; } #qdials .low .tank { stroke: #ffc02e; } #qdials .bad .tank { stroke: #ff5a48; }
+#qdials .goal { fill: #ffd02e; stroke: #26304a; stroke-width: 2; stroke-linejoin: round; } #qdials .goal.there { fill: #a5f78f; }
+#qdials b { position: absolute; left: 0; right: 0; top: 41%; font: 700 25px/1 var(--round); font-variant-numeric: tabular-nums; } #qdials small { position: absolute; left: 0; right: 0; top: 69%; font: 600 13px/1 var(--round); opacity: .85; }
+#qdials .d.bad .face { fill: #b9362bdd; } #qdials .d.bad { animation: qnudge .5s ease-in-out infinite alternate; } #qdials .d.bad .tank { stroke: #fff; } #qdials .d.bad .z.bad { stroke: #ffb3a8; }
+/* The plane from the side, beside every word about the nose. */
+.q-nose { width: 1.75em; height: 1.1em; margin: 0 .42em 0 -.1em; vertical-align: -.14em; overflow: visible; fill: #ff7a63; } .q-nose .c { fill: #cfe8f7; } .q-nose .w { fill: none; stroke: #fff; stroke-width: 4; stroke-linecap: round; } .q-nose g { transform-origin: 34px 22px; animation: qtip 1.25s ease-in-out infinite; } .q-nose.up g { --t: -24deg; } .q-nose.down g { --t: 24deg; }
+@keyframes qtip { 0%, 18% { transform: none; } 45%, 82% { transform: rotate(var(--t)); } 100% { transform: none; } }
+body.quiet:not(.exploring) #qplace { display: block; } #qplace { position: absolute; left: 50%; top: calc(max(12px, env(safe-area-inset-top)) + 3dvh); translate: -50% 0; opacity: 0; color: #fff; font: 600 clamp(23px, 2.2vw, 38px)/1.1 var(--round); letter-spacing: .02em; white-space: nowrap; text-shadow: 0 1px 2px #14204499, 0 2px 14px #14204480; pointer-events: none; } #qplace.show { animation: qplace 4.6s ease-in-out; }
+@keyframes qplace { 0% { opacity: 0; transform: translateY(-8px); } 10%, 72% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+
+/* How far the tank reaches: a line from the little plane, amber while it ends before the flag. */
+#qreach { position: absolute; display: none; left: max(50% - min(215px, 19vw), max(12px, env(safe-area-inset-left)) + 340px); top: calc(max(12px, env(safe-area-inset-top)) + 12px); width: min(430px, 38vw); height: 14px; border-radius: 9px; background: #26304a96; opacity: 0; transition: opacity .3s; } body.quiet:not(.exploring, .replay, .cinema) #qreach.on { display: block; opacity: 1; }
+#qreach > i { position: absolute; top: 3px; bottom: 3px; border-radius: 6px; background: #ffb338; transition: background .3s; } #qreach.ok > i { background: #6fd45a; } #qreach > b { position: absolute; top: 50%; width: 32px; height: 32px; margin: -16px; } #qreach > u { position: absolute; right: -15px; bottom: 1px; width: 30px; height: 34px; }
+#qreach svg { width: 100%; height: 100%; fill: #fff; stroke: #26304a; stroke-width: 1.3; stroke-linejoin: round; overflow: visible; } #qreach.ok > u svg { fill: #9bea85; } body:has(#qreach.on) #qplace { margin-top: 34px; }
+@media (max-height: 460px) { #qreach { left: calc(max(12px, env(safe-area-inset-left)) + 230px); right: calc(max(12px, env(safe-area-inset-right)) + 182px); width: auto; } }   /* between the dials and the count */
+/* Hands off: the four arrows fly away from the stick. And rocking the wings: left, right, left. */
+.q-free { position: relative; width: 78px; height: 78px; border-radius: 50%; background: #fffdf6d9; border: 3px solid #fff; box-shadow: 0 6px 16px #14204466; } .q-free i { position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px; border-radius: 50%; background: #ffc533; animation: qfree 1.6s ease-out infinite; } .q-free i:nth-child(n+2) { display: none; }
+@keyframes qfree { 0%, 25% { scale: 1.25; opacity: 1; translate: 22px 0; } 45%, 100% { scale: .8; opacity: .55; translate: 0 0; } }
+.q-rock .q-cross kbd.left, .q-rock .q-cross kbd.right { opacity: 1 !important; background: #ffc533; color: #4a3204; animation: qkey 1s ease-in-out infinite; } .q-rock .q-cross kbd.right { animation-delay: .5s; } @media (pointer: coarse) { body.quiet[data-ask=rock] #padknob { animation: qrock 1.1s ease-in-out infinite; background: #ffc533; } }
+@keyframes qrock { 0%, 100% { translate: -80% 0; } 50% { translate: 80% 0; } }
+body.quiet #clocks, body.quiet #labels { display: none !important; }
+
+/* Easy flying with a thumb: one button on the left, the stick on the right. */
+#qfast { position: absolute; left: max(18px, env(safe-area-inset-left)); bottom: max(18px, env(safe-area-inset-bottom)); width: clamp(104px, 30dvh, 140px); aspect-ratio: 1; border-radius: 50%; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0; background: #ffc533; color: #4a3204; border: 5px solid #fff; box-shadow: 0 6px 0 #c98f12, 0 10px 22px #14204459; touch-action: none; pointer-events: auto; } #qfast svg { width: 38%; fill: #4a3204; } #qfast b { font: 700 17px/1 var(--round); }
+#qfast:active { transform: translateY(5px); box-shadow: 0 1px 0 #c98f12, 0 3px 8px #14204459; }
+@media (pointer: coarse) { body.easy:not(.exploring, .replay) #qfast { display: flex; } body.quiet[data-ask=go] #qfast { animation: qcall .8s ease-in-out infinite alternate; } body.quiet:is([data-ask=left], [data-ask=right], [data-ask=up], [data-ask=down]) #pad { animation: qcall .8s ease-in-out infinite alternate; } }
+@keyframes qcall { to { box-shadow: 0 0 0 10px #ffe08aa8, 0 10px 22px #14204459; } }
+/* The stick's ends show what they do to the nose. */
+#pad { --dive: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -6 64 52'%3E%3Cg transform='rotate(24 34 22)' fill='%238a8170'%3E%3Cpath d='M4 9l7-1 6 10 28-1c8 0 14 2 14 6s-7 6-15 6H20C10 29 6 20 4 9z'/%3E%3Cpath d='M61 14v18' stroke='%238a8170' stroke-width='4' stroke-linecap='round'/%3E%3C/g%3E%3C/svg%3E"); --rise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -6 64 52'%3E%3Cg transform='rotate(-24 34 22)' fill='%238a8170'%3E%3Cpath d='M4 9l7-1 6 10 28-1c8 0 14 2 14 6s-7 6-15 6H20C10 29 6 20 4 9z'/%3E%3Cpath d='M61 14v18' stroke='%238a8170' stroke-width='4' stroke-linecap='round'/%3E%3C/g%3E%3C/svg%3E"); }
+body.easy #pad { background: radial-gradient(circle, #fffdf6d9 0 38%, #fffdf6b8 39% 100%); border: 3px solid #fff; } body.easy #pad .lab { color: #8a8170; } body.easy #pad .lab i { display: none; } body.easy #pad .t::after, body.easy #pad .b::after { content: ''; display: block; width: 34px; height: 24px; background: center/contain no-repeat var(--dive); } body.easy #pad .b::after, body.easy.flipped #pad .t::after { background-image: var(--rise); } body.easy.flipped #pad .b::after { background-image: var(--dive); } body.easy #pad #padknob { background: #ffc533; box-shadow: 0 3px 0 #c98f12, 0 6px 10px #00000040; }
+
+/* On a touch screen the words stand beside what the thumb has to move, and that shows the move: the button glows, the stick's knob or the lever's goes there and back. */
+@media (pointer: coarse) {
+  #qask[data-by=left], #qask[data-by=right] { translate: none; align-items: flex-start; max-width: none; left: calc(max(18px, env(safe-area-inset-left)) + clamp(104px, 30dvh, 140px) + 16px); bottom: calc(max(18px, env(safe-area-inset-bottom)) + clamp(104px, 30dvh, 140px) * .5 - 20px); } body:is(.pilot, .ace) #qask[data-by=left] { left: calc(max(12px, env(safe-area-inset-left)) + 232px); }
+  #qask[data-by=right] { left: auto; right: calc(max(14px, env(safe-area-inset-right)) + clamp(128px, 34dvh, 168px) + 16px); align-items: flex-end; } #qask.speed[data-by] { bottom: calc(max(18px, env(safe-area-inset-bottom)) + clamp(104px, 30dvh, 140px) * .5 - 42px); }
+  #qask[data-by=left] p, #qask[data-by=right] p { position: relative; } #qask[data-by=left] p::before, #qask[data-by=right] p::before { content: ''; position: absolute; top: 50%; width: 11px; height: 20px; margin-top: -10px; background: #26304ad0; clip-path: polygon(100% 0, 100% 100%, 0 50%); left: -10px; } #qask[data-by=right] p::before { left: auto; right: -10px; clip-path: polygon(0 0, 0 100%, 100% 50%); }
+  body.quiet:is([data-ask=left], [data-ask=right], [data-ask=up], [data-ask=down]) #pad:not(:active) #padknob { animation: qpush 1.25s ease-in-out infinite; background: #ffc533; } body.quiet[data-ask=left] #padknob { --x: -80%; } body.quiet[data-ask=right] #padknob { --x: 80%; } body.quiet[data-ask=up] #padknob { --y: -80%; } body.quiet[data-ask=down] #padknob { --y: 80%; }
+  body.quiet[data-ask=go] #lever, body.quiet[data-ask=slow] #lever { animation: qcall .8s ease-in-out infinite alternate; }
+}
+
+/* A visit's button lies where the prompts are; the subtitle steps above it. */
+body.quiet #bRelight { bottom: calc(max(20px, env(safe-area-inset-bottom)) + 2dvh); } body.quiet #hud:has(#bRelight:not([hidden])) #qsay { bottom: calc(max(20px, env(safe-area-inset-bottom)) + 2dvh + 146px); }
+body.cinema :is(#qcount, #qdials, #qplace, #qedge) { display: none !important; } body.cinema #qfast { opacity: .5; }
+
+@media (max-height: 460px) {
+  #qsay .face, #qsay .face img { width: 42px; height: 42px; } #qsay { gap: 9px; padding: 5px 17px 5px 6px; max-width: calc(100vw - 330px); } #qsay p { font-size: 17px; } #qsay, #qask { bottom: max(12px, env(safe-area-inset-bottom)); }
+  #qask { gap: 6px; max-width: calc(100vw - 300px); } #qask p { font-size: 19px; padding: 4px 15px 5px; } #qask .pic { min-height: 40px; } .q-stick { width: 62px; height: 62px; } .q-stick i { width: 28px; height: 28px; margin: -14px; } .q-stick.left i { --x: -20px; } .q-stick.right i { --x: 20px; } .q-stick.up i { --y: -20px; } .q-stick.down i { --y: 20px; } .q-press { width: 46px; height: 46px; } .q-lever { height: 62px; } .q-lever.up i { --y: -17px; } .q-lever.down i { --y: 17px; } .q-bar { width: min(230px, 34vw); height: 13px; }
+  #qask kbd { height: 38px; min-width: 40px; } #qask kbd.wide { min-width: 160px; } .q-way i { width: 46px; height: 18px; } #qcount { height: 36px; font-size: 17px; } #qdials { gap: 5px; } #qdials .d { width: 66px; height: 66px; } #qdials b { font-size: 18px; } #qdials small { font-size: 10px; } #qedge { width: 70px; height: 70px; margin: -35px; }
+  body.quiet #hud:has(#bRelight:not([hidden])) #qsay { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 116px); } body.quiet #bRelight { bottom: max(10px, env(safe-area-inset-bottom)); }
+}
+
+/* ---------- The pause card of a quiet flight ---------- */
+#paused .qp { display: none; } #paused.quietly > .sheet:not(.qp) { display: none; } #paused.quietly .qp { display: block; }
+.qp { width: min(820px, 94vw); max-height: 96dvh; overflow: auto; padding: 20px 26px 22px; text-align: left; }
+.qp header { display: flex; align-items: center; gap: 14px; margin: 0 0 12px; } .qp header h1 { margin: 0; font: 700 25px/1.1 var(--round); flex: 1; } .qp header .icons { display: flex; gap: 7px; }
+.qp .icons button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 12px; background: #fff; border: 1px solid var(--edge); } .qp .icons svg { width: 24px; height: 24px; } .qp .icons button[aria-pressed=true] { background: #dbe9f6; } .qp .icons [data-a=sound][aria-pressed=true] .snd-off, .qp .icons [data-a=sound][aria-pressed=false] .snd-on { display: none; }
+.qp .modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 11px; } .qp .modes button { display: grid; grid-template-columns: 52px 1fr; column-gap: 9px; align-items: center; text-align: left; padding: 9px 11px; border-radius: 14px; background: #fff; border: 3px solid var(--edge); } .qp .modes svg { grid-row: span 2; width: 52px; height: 52px; } .qp .modes b { align-self: end; font: 700 20px/1 var(--round); } .qp .modes small { align-self: start; margin-top: 3px; font: 500 14px/1.15 var(--round); color: var(--soft); }
+.qp .modes button[aria-pressed=true] { border-color: #f0ad1c; background: #fff6d8; }
+.qp .hands { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px 26px; margin: 14px 0 16px; padding: 12px; border-radius: 14px; background: #e4edf3; } .qp .hands > span { display: grid; justify-items: center; gap: 7px; } .qp .hands em { font: 500 15px/1 var(--round); font-style: normal; color: #46506a; } .qp .hands .q-cross { gap: 7px 6px; } .qp .hands .row { display: flex; gap: 6px; align-items: center; } .qp .hands kbd { min-width: 38px; height: 34px; padding: 0 9px; font-size: 16px; box-shadow: 0 3px 0 #c3bfb2; } .qp .hands kbd svg { width: 19px; height: 19px; } .qp .hands i, .qp .hands .q-nose g { animation: none !important; } .qp .hands .q-nose g { transform: rotate(var(--t)); }
+.qp .flip { display: grid; justify-items: start; gap: 5px 0; padding: 8px 12px; border-radius: 12px; background: #fff; border: 2px solid var(--edge); } .qp .flip span { display: flex; align-items: center; gap: 9px; } .qp .flip .q-nose { width: 46px; height: 29px; margin: 0; } .qp .flip .q-nose .w { stroke: #46506a; } .qp .flip em { justify-self: center; } .qp .flip .q-stick { width: 32px; height: 32px; border-width: 2px; box-shadow: 0 0 0 1px var(--edge); } .qp .flip .q-stick i { width: 15px; height: 15px; margin: -7.500px; box-shadow: none; translate: 0 var(--y); } .qp .flip .q-stick.up i { --y: -8px; } .qp .flip .q-stick.down i { --y: 8px; }
+.qp nav { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; } .qp nav .go { flex: 1 1 200px; } .qp nav .lang { display: flex; margin-left: auto; border-radius: 12px; overflow: hidden; border: 1px solid var(--edge); } .qp nav .lang button { height: 44px; padding: 0 13px; background: #fff; border-radius: 0; } .qp nav .lang button[aria-pressed=true] { background: #dbe9f6; }
+@media (max-height: 460px) { .qp { padding: 11px 16px 12px; } .qp header { margin-bottom: 8px; } .qp header h1 { font-size: 20px; } .qp .icons button { width: 40px; height: 38px; } .qp .modes button { padding: 5px 8px; grid-template-columns: 36px 1fr; } .qp .modes svg { width: 36px; height: 36px; } .qp .modes b { font-size: 17px; } .qp .modes small { font-size: 12.5px; } .qp .hands { margin: 8px 0 9px; padding: 7px; gap: 6px 20px; } .qp .hands .q-stick { width: 56px; height: 56px; } .qp .hands em { font-size: 13.5px; } .qp nav button { height: 40px; padding-block: 0; } }
+@media (max-width: 720px) { .qp nav .lang button { padding: 0 9px; } }
+@media (prefers-reduced-motion: reduce) { #qplace.show { opacity: 1; } }
+
+/* A call in flight: in the corner that is empty here, small enough to leave the plane alone; the name of the place waits. */
+body.quiet .ph.ph.air { top: max(12px, env(safe-area-inset-top)); } body.quiet:has(.ph.air) #qplace, body.quiet:has(#qedge.on.up) #qplace { visibility: hidden; }   /* up there the call, or the arrow, comes first */
+@media (max-height: 460px) { body.quiet .ph.air { width: min(300px, 40vw); } body.quiet .ph.air .ph-line { min-height: 0; } }
+
+/* The air gauge of the jet's leap: no card, only the strip of sky with the plane in it. */
+body.quiet #airgauge { zoom: 1; top: max(12px, env(safe-area-inset-top)); bottom: auto; left: max(14px, env(safe-area-inset-left)); width: 150px; padding: 0; background: none; border: 0; box-shadow: none; rotate: none; transform: none; color: #fff; text-align: left; filter: drop-shadow(0 1px 3px #1a2a4a99); }
+body.quiet #airgauge::before, body.quiet #airgauge::after { display: none; }
+body.quiet #airgauge .lab { font-size: 14px; text-transform: none; letter-spacing: 0; color: #fff; margin-left: 4px; } body.quiet #airgauge em, body.quiet #airgauge .num, body.quiet #airgauge .tick { display: none; } body.quiet #airgauge b { font-size: 17px; }
+body.quiet #airgauge svg { height: min(292px, 46dvh); margin: 3px 0 0 -22px; overflow: visible; }
+body.quiet #airgauge :is(.mark text, .space) { fill: #fff; font-size: 14px; } body.quiet #airgauge .mark { --c: #ff8a70; } body.quiet #airgauge .mark.good { --c: #a4f28e; } body.quiet #airgauge .mark.warn { --c: #ffd35c; }
+@media (max-height: 460px) { body.quiet #airgauge svg { height: 178px; } body.quiet #airgauge :is(.mark text, .space) { font-size: 17px; } }
+body.quiet:has(.ph.air) #airgauge { visibility: hidden; }
+body.quiet:has(#airgauge:not([hidden])) #qdials { left: calc(max(14px, env(safe-area-inset-left)) + 158px); } body:has(#airgauge:not([hidden])) #qedge.left { margin-left: 108px; }   /* clear of the gauge */
+/* In the finder of "Four Postcards" the plane flies itself: no dials, no lever, no switches. The left thumb takes pictures, the right one turns the camera. */
+body.quiet.us-finder :is(#qfast, #qdials, #lever, #config, #vario, #compass, #qedge, #qplace, #speed) { visibility: hidden; } body.us-finder #pad .lab { visibility: hidden; }
+body.quiet .us-card { top: calc(max(10px, env(safe-area-inset-top)) + 122px); } @media (max-height: 460px) { body.quiet .us-card { top: calc(max(10px, env(safe-area-inset-top)) + 86px); left: max(14px, env(safe-area-inset-left)); } }   /* her picture hangs under the dials */
+body.quiet.us-finder #qask { flex-direction: row; gap: 12px; } body.quiet.us-finder #qask .pic { min-height: 0; } body.quiet.us-finder #qask .q-cross { scale: .72; margin: -14px -12px; } body.quiet.us-finder #qask p { font-size: clamp(18px, .7vw + 11px, 23px); }
+@media (pointer: coarse) { body.quiet[data-ask=aim] #pad:not(:active) #padknob { animation: qpush 1.25s ease-in-out infinite; background: #ffc533; --x: 60%; } }
+@media (pointer: coarse) and (min-aspect-ratio: 1/1) { body.quiet.easy.us-finder #hud #bRelight { left: max(18px, env(safe-area-inset-left)); bottom: max(18px, env(safe-area-inset-bottom)); } }
+/* She stands somewhere and a little scene runs: nothing to steer, so no knobs. */
+body.quiet.easy.qstop :is(#qfast, #pad) { visibility: hidden; }
+/* Beside the throttle on low screens, not on it. */
+@media (max-height: 460px) { body.quiet:not(.easy) #airgauge { left: calc(max(14px, env(safe-area-inset-left)) + 78px); } body.quiet:not(.easy):has(#airgauge:not([hidden])) #qedge.left { margin-left: 180px; } body.quiet:not(.easy) #qsay { max-width: min(300px, calc(100vw - 340px)); }
+  body.quiet:not(.easy):has(#airgauge:not([hidden])) #qdials { left: calc(max(14px, env(safe-area-inset-left)) + 206px); }
+  body.quiet:has(#airgauge:not([hidden])) #qplace { top: calc(max(10px, env(safe-area-inset-top)) + 72px); left: calc(50% + 40px); }   /* under the dials, which reach into the middle here */
+  body.quiet:not(.easy) #hud #bRelight { left: calc(max(14px, env(safe-area-inset-left)) + 78px); right: auto; translate: none; margin-left: 0; }   /* beside the throttle, so the words have the bottom to themselves */
+  body.quiet:not(.easy) #hud:has(#bRelight:not([hidden])) #qsay { left: calc(50% + 32px); bottom: max(12px, env(safe-area-inset-bottom)); } }
+/* Whoever is on the phone has the word. */
+body.quiet:has(.ph.air) #qsay { opacity: 0; }

@@ -36,7 +36,7 @@ const PROP_VERT = /* glsl */`
     vPaint = vec4(color.rgb, 1.0); vWin = 0.0; vCard = vec3(0.0); vec3 metres = vec3(0.0);
     #ifdef USE_COLOR_ALPHA
       #ifdef USE_INSTANCING_COLOR
-        vec3 tint = instanceColor.rgb; metres = metresOf(tint); vPaint.rgb *= mix(vec3(1.0), tint, step(0.75, color.a));
+        vec3 tint = instanceColor.rgb; metres = metresOf(tint); vPaint.rgb *= mix(vec3(1.0), tint, step(0.9, color.a));   // (0.8: blossom, which keeps its own colour)
       #endif
       vPaint.a = step(0.75, color.a); vWin = 1.0 - step(0.2, abs(color.a - 0.5));
     #endif
@@ -87,18 +87,23 @@ const PROP_FRAG = /* glsl */`${FRAG_HEAD}
     grain(vGrain);
     vec3 up = normalize(vW); float h = length(vW) - RP, dist = length(vViewPosition), e = dot(up, uSun), px = 0.7 * length(fwidth(vW));
     vec3 Nv = normalize(vNormal), N = normalize((vec4(Nv, 0.0) * viewMatrix).xyz), key, shade; dayLight(e, key, shade); float inside = roomLight(vW, N, shade);
-    vec3 c = vPaint.rgb; float a = 1.0, leaf = 0.0, ink = 1.0;
+    vec3 c = vPaint.rgb; float a = 1.0, leaf = 0.0, fine = 0.0, ink = 1.0;
     float isLeaf = vPaint.a * uLeafy;
     #ifdef LEAFY
       if (vCard.z > 0.5) {
-        vec4 t = texture(uLeaf, vCard.xy); a = clamp((t.a - 0.5) / max(fwidth(t.a), 0.02) + 0.5, 0.0, 1.0); if (a < 0.04) discard; leaf = t.r - 0.5;
+        vec4 t = texture(uLeaf, vCard.xy); 
+        if (px < 0.055) { float nearK = 1.0 - smoothstep(0.018, 0.055, px); fine = (texture(uLeaf, 0.13 + 0.24 * abs(fract(vCard.xy * 7.0) * 2.0 - 1.0)).r - 0.5) * nearK; t.a += fine * 0.55 * (1.0 - smoothstep(0.55, 0.95, t.a)); }   // from close by: small leaves on the big ones
+        a = clamp((t.a - 0.5) / max(fwidth(t.a), 0.02) + 0.5, 0.0, 1.0); if (a < 0.04) discard; leaf = t.r - 0.5;
       }
     #endif
     float sunAt = min(roomSun(vW, getShadowMask()), max(vFar, inside)) * max(cloudSun(vW, 0.5), inside), nl = dot(N, uSun), sky = 0.5 + 0.5 * dot(N, up);
     vec3 o;
     if (isLeaf > 0.5) {
       // Foliage in three flat tones: sunlit, its own green, and a deep cool shade.
-      float t = (0.62 * nl + 0.38 * dot(N, up)) * 0.5 + 0.5 + leaf * 0.62; t = mix(t * 0.62, t, 0.35 + 0.65 * sunAt);
+      float t = (0.62 * nl + 0.38 * dot(N, up)) * 0.5 + 0.5 + leaf * 0.62 + fine * 0.42; t = mix(t * 0.62, t, 0.35 + 0.65 * sunAt);
+      #ifdef LEAFY
+        if (vCard.z < 0.5 && px < 0.055) { vec3 aw = abs(N); vec2 p = aw.y > max(aw.x, aw.z) ? vW.xz : aw.x > aw.z ? vW.yz : vW.xy; t += (texture(uLeaf, 0.13 + 0.24 * abs(fract(p * 0.42) * 2.0 - 1.0)).r - 0.5) * 0.8 * (1.0 - smoothstep(0.018, 0.055, px)); }   // the crown's core
+      #endif
       vec3 g = c; float gr = max(g.g, max(g.r, g.b)); g = mix(g, vec3(g.r * 0.92 + g.g * 0.10, g.g, g.b * 0.78), 0.8) * (0.86 + 0.28 * vSeed.x);
       vec3 dk = g * vec3(0.42, 0.56, 0.62), lt = g * vec3(1.50, 1.28, 1.00);
       // Half its own colour, half the same few tubes of green for every tree, so a wood hangs together.
@@ -136,7 +141,7 @@ const WRAP_PAINT = /* glsl */`
     vec3 key, shade; dayLight(e, key, shade); float inside = roomLight(vAW, N, shade); airless(N, up, key, shade); vec3 c = diffuseColor.rgb, V = normalize(vAW - uCam); float a = diffuseColor.a;
     float sunAt = roomSun(vAW, getShadowMask()) * max(farShade(vAW, up) * cloudSun(vAW, 0.5), inside), nl = dot(N, uSun), sky = mix(0.5 + 0.5 * dot(N, up), 0.42, uVac);
     // Things lying on the ground (strip, roads, paint): the brush shows, and their greens come from the meadow's tubes.
-    vec3 ax = normalize(cross(up, vec3(0.31, 0.2, 0.93))); vec2 gp = vec2(dot(vAW, ax), dot(vAW, cross(up, ax))); float gpx = 0.7 * length(fwidth(gp)), lies = smoothstep(0.90, 0.97, dot(N, up)) * (1.0 - uGloss) * (1.0 - uVac);
+    vec2 gp = gridAt(vAW); float gpx = 0.7 * length(fwidth(gp)), lies = smoothstep(0.90, 0.97, dot(N, up)) * (1.0 - uGloss) * (1.0 - uVac);
     c *= 1.0 + lies * ((texture(uBrush, gp / 13.0).r - 0.5) * 0.30 * (1.0 - smoothstep(0.08, 0.35, gpx)) + (texture(uBrush, gp / 34.0).r - 0.5) * 0.34 * (1.0 - smoothstep(0.25, 1.0, gpx)) + (texture(uBrush, gp.yx / 120.0).b - 0.5) * 0.36 * (1.0 - smoothstep(2.0, 9.0, gpx)));
     c = mix(c, c * vec3(0.74, 0.80, 0.98), lies * smoothstep(0.0, 0.12, c.g - max(c.r, c.b)));
     vec3 o;
@@ -218,7 +223,7 @@ export class Paints {
   // The original's own changes to its shader, then ours.
   wrap(mat) {
     const m = mat.clone(), own = mat.onBeforeCompile, ownKey = mat.customProgramCacheKey(), flat = mat.isMeshBasicMaterial, see = mat.transparent;
-    const u = { uSoft: { value: see && mat.isMeshLambertMaterial && !mat.map ? 1 : 0 }, uGloss: { value: mat.isMeshStandardMaterial && !(mat.userData.matt ?? (mat.roughness > 0.72 && mat.roughness < 1)) ? 1 : 0 }, uInkK: { value: 1 } };
+    const u = { uSoft: { value: see && mat.isMeshLambertMaterial && !mat.map ? 1 : 0 }, uGloss: { value: mat.isMeshStandardMaterial && !(mat.userData.matt ?? (mat.roughness > 0.72 && mat.roughness < 1)) ? 1 : 0 }, uInkK: { value: mat.userData.ink ?? 1 } };   // userData.ink: weaker outlines, for small things
     if (see) m.defines = { ...m.defines, USE_TRANSPARENT_A: 1 };
     m.onBeforeCompile = (sh, r) => {
       own?.call(mat, sh, r);

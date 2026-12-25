@@ -118,10 +118,10 @@ export class Cylinder {
       if (!open) for (let e = 0; e < c; e++) b[from[e]] -= sum * area[from[e]] / ar;
     }
     // Solve for the push between the cells (conjugate gradients with an incomplete Cholesky factor).
-    const Ai = k => type[k + 1] === 1 ? -au[k + 1] : 0, Aj = k => type[k + m] === 1 ? -av[k + m] : 0;
+    const sideL = this.sideL ||= new Float32Array(type.length), sideB = this.sideB ||= new Float32Array(type.length); for (let k = m; k < type.length; k++) { const on = type[k] === 1; sideL[k] = on && type[k - 1] === 1 ? au[k] : 0; sideB[k] = on && type[k - m] === 1 ? av[k] : 0; }   // how open the side to the left and the one below are, 0 where one of the two cells is no gas: asked for dozens of times below
     let rr = 0, bb = 0; for (let a = 0; a < na; a++) { const k = act[a]; if (ad[k] < 1e-6) { p[k] = 0; pre[k] = 0; r[k] = 0; continue; } const L = type[k - 1] === 1 ? au[k] : 0, B = type[k - m] === 1 ? av[k] : 0; const pl = pre[k - 1], pb = pre[k - m]; let e = ad[k] - (L * pl) ** 2 - (B * pb) ** 2 - 0.97 * (L * (type[k - 1 + m] === 1 ? av[k - 1 + m] : 0) * pl * pl + B * (type[k - m + 1] === 1 ? au[k - m + 1] : 0) * pb * pb); if (e < 0.25 * ad[k]) e = ad[k]; pre[k] = 1 / Math.sqrt(e); }
-    const mul = (o, v) => { for (let a = 0; a < na; a++) { const k = act[a]; let t = ad[k] * v[k]; if (type[k - 1] === 1) t -= au[k] * v[k - 1]; if (type[k + 1] === 1) t -= au[k + 1] * v[k + 1]; if (type[k - m] === 1) t -= av[k] * v[k - m]; if (type[k + m] === 1) t -= av[k + m] * v[k + m]; o[k] = t; } };
-    const solve = () => { for (let a = 0; a < na; a++) { const k = act[a], t = r[k] + (type[k - 1] === 1 ? au[k] * pre[k - 1] * z[k - 1] : 0) + (type[k - m] === 1 ? av[k] * pre[k - m] * z[k - m] : 0); z[k] = t * pre[k]; } for (let a = na - 1; a >= 0; a--) { const k = act[a], t = z[k] + (type[k + 1] === 1 ? au[k + 1] * pre[k] * z[k + 1] : 0) + (type[k + m] === 1 ? av[k + m] * pre[k] * z[k + m] : 0); z[k] = t * pre[k]; } };
+    const mul = (o, v) => { for (let a = 0; a < na; a++) { const k = act[a]; o[k] = ad[k] * v[k] - sideL[k] * v[k - 1] - sideL[k + 1] * v[k + 1] - sideB[k] * v[k - m] - sideB[k + m] * v[k + m]; } };
+    const solve = () => { for (let a = 0; a < na; a++) { const k = act[a]; z[k] = (r[k] + sideL[k] * pre[k - 1] * z[k - 1] + sideB[k] * pre[k - m] * z[k - m]) * pre[k]; } for (let a = na - 1; a >= 0; a--) { const k = act[a], e = pre[k]; z[k] = (z[k] + sideL[k + 1] * e * z[k + 1] + sideB[k + m] * e * z[k + m]) * e; } };
     for (let k = 0; k < p.length; k++) if (type[k] !== 1) { p[k] = 0; z[k] = 0; s[k] = 0; }
     mul(q, p); for (let a = 0; a < na; a++) { const k = act[a]; r[k] = ad[k] < 1e-6 ? 0 : b[k] - q[k]; rr += r[k] * r[k]; bb += b[k] * b[k]; } const tol = Math.max(bb, 1e-7) * 2e-5; let it = 0, sig = 0;
     if (rr > tol) { solve(); for (let a = 0; a < na; a++) { const k = act[a]; s[k] = z[k]; sig += z[k] * r[k]; }
@@ -130,7 +130,7 @@ export class Cylinder {
     // Correct the wind, and spread it a little way into the walls so that it can be read there.
     for (let j = 0; j < ny; j++) for (let i = 0; i <= nx; i++) { const k = j * m + i; okU[k] = 0; if (i > 0 && i < nx && au[k] > 0 && type[k] && type[k - 1]) { U[k] = U1[k] - (p[k] - p[k - 1]); okU[k] = 1; } else U[k] = 0; }
     for (let j = 0; j <= ny; j++) for (let i = 0; i < nx; i++) { const k = j * m + i; okV[k] = 0; if (j > 0 && j < ny && av[k] > 0 && type[k] && type[k - m]) { V[k] = V1[k] - (p[k] - p[k - m]); okV[k] = 1; } else V[k] = 0; }
-    for (const [A, ok] of [[U, okU], [V, okV]]) for (let pass = 1; pass <= 2; pass++) for (let j = 1; j < ny; j++) for (let i = 1; i < nx; i++) { const k = j * m + i; if (ok[k]) continue; let t = 0, c = 0; for (const e of [k - 1, k + 1, k - m, k + m]) if (ok[e] && ok[e] <= pass) { t += A[e]; c++; } if (c) { A[k] = t / c; ok[k] = pass + 1; } }
+    for (const [A, ok] of [[U, okU], [V, okV]]) for (let pass = 1; pass <= 2; pass++) for (let j = 1; j < ny; j++) for (let i = 1; i < nx; i++) { const k = j * m + i; if (ok[k]) continue; const a = ok[k - 1], b = ok[k + 1], d = ok[k - m], e = ok[k + m]; if (!(a | b | d | e)) continue; let t = 0, c = 0; if (a && a <= pass) { t += A[k - 1]; c++; } if (b && b <= pass) { t += A[k + 1]; c++; } if (d && d <= pass) { t += A[k - m]; c++; } if (e && e <= pass) { t += A[k + m]; c++; } if (c) { A[k] = t / c; ok[k] = pass + 1; } }
   }
 
   // ---------- Pressure ----------

@@ -6,7 +6,7 @@
 //           camera. Its things stand in the world itself: sun, shadows, wind. lift(h) carries the whole stage h metres up into the sky.
 //   orbit   kilometres. Origin in the middle of the Earth; y up through the launch pad, x east, z toward the camera (which looks from the
 //           south): flying east goes to the right. Its things are drawn in the second scene, over the world (rocketGame.js, over).
-//   high    metres. Origin def.h metres above the launch pad (1500 if not given), axes as orbit: for close-ups in space over the real Earth.
+//   high    metres. Origin def.h metres above the launch pad (a low orbit if not given), axes as orbit: for close-ups in space over the real Earth.
 //   moon    metres. Origin on the Moon's ground at a sunny place (or def.spot); y up, sun from the left, the Earth over the horizon behind.
 //   round   kilometres. Origin in the middle of the Moon; z toward the camera, sun from the left.
 import * as THREE from 'three';
@@ -15,6 +15,8 @@ import { Rig, smoother } from '../garage/rig.js';
 import { EAST, SOUTH } from '../view/pad.js';
 import { LAUNCH } from '../sim/launchSite.js';
 import { R, WATER, clamp, heightDir } from '../sim/planet.js';
+import { AIR } from '../sim/size.js';
+import { LOW_ORBIT } from '../sim/orbit.js';
 import { DAY, homeHours, moonFrame, moonPos, space, sunDir } from '../sim/celestial.js';
 import { meshHeightDir } from '../sim/tiles.js';
 import { RM, moonHeight, moonInWorld } from '../sim/moon.js';
@@ -30,7 +32,7 @@ export class WhyStage extends Stage {
   // ---------- Open, next, back ----------
   // pages: [{ id, load }] of this flight, i: the one to begin with
   async open(pages, i = 0) {
-    const c = this.camera; this.pages = pages; this.active = true; this.leaving = false; const ship = this.game.fr.pos; this.home = { P: c.position.clone(), A: ship.clone(), U: c.up.clone(), fov: c.fov, t: this.game.f.k.s.t }; const ahead = c.getWorldDirection(V()); this.home.A = c.position.clone().addScaledVector(ahead, clamp(c.position.distanceTo(ship), 10, 400));
+    const c = this.camera; this.speaker = this.game.f.who; this.pages = pages; this.active = true; this.leaving = false; const ship = this.game.fr.pos; this.home = { P: c.position.clone(), A: ship.clone(), U: c.up.clone(), fov: c.fov, t: this.game.f.k.s.t }; const ahead = c.getWorldDirection(V()); this.home.A = c.position.clone().addScaledVector(ahead, clamp(c.position.distanceTo(ship), 10, 400));
     document.body.classList.add('in-why'); this.time = this.home.t; await this.show(i, 2.6);
   }
   async show(i, sec = 2.2) {
@@ -51,7 +53,7 @@ export class WhyStage extends Stage {
     this.heaven(0); const G = this.game, kind = this.kind = def.frame || 'pad', m = new THREE.Matrix4(); this.space = kind !== 'pad'; this.scene = this.space ? G.over : this.main; this.hub.set(0, 0, 0); this.big = R; this.risen = 0; this.box = def.box || 45; this.moonBack();
     if (kind === 'pad') { const [x, z] = def.at || LAWN, o = G.pad.at(x, G.pad.ground(x, z), z); this.ground0 = o.clone(); const y = o.clone().normalize(), ex = EAST.clone().addScaledVector(y, -EAST.dot(y)).normalize(), ez = V().crossVectors(ex, y); m.makeBasis(ex, y, ez).setPosition(o); this.focus.copy(o); }
     if (kind === 'orbit') { m.makeBasis(EAST.clone().multiplyScalar(KM), UP.clone().multiplyScalar(KM), V().crossVectors(EAST, UP).multiplyScalar(KM)); this.focus.copy(UP).multiplyScalar(R); }
-    if (kind === 'high') { m.makeBasis(EAST, UP, V().crossVectors(EAST, UP)).setPosition(W.copy(UP).multiplyScalar(R + (def.h ?? 1500))); this.focus.setFromMatrixPosition(m); }
+    if (kind === 'high') { m.makeBasis(EAST, UP, V().crossVectors(EAST, UP)).setPosition(W.copy(UP).multiplyScalar(R + (def.h ?? LOW_ORBIT))); this.focus.setFromMatrixPosition(m); }
     if (kind === 'moon' || kind === 'round') this.moonPlace(def, m); this.frameOf(m);
   }
   // Carry a pad page h metres up into the sky.
@@ -59,7 +61,7 @@ export class WhyStage extends Stage {
   moved() { const L = this.lesson; if (L) { L.set.matrix.copy(this.M); L.set.matrixWorldNeedsUpdate = true; L.fx.root.matrix.copy(this.M); L.fx.root.matrixWorldNeedsUpdate = true; } this.focus.setFromMatrixPosition(this.M); this.stale = true; }
   // Near plane and sky for a pad page: close enough for things a metre away, and space where the air ends (sky: how much of it, 0 … 1).
   get near() { return this.space ? null : clamp(this.camera.position.distanceTo(this.focus) * 0.03, 0.15, 12); }
-  heaven(k) { this.sky = k; const d = this.looks.anime?.dome; if (d) d.up = k * 2500; }
+  heaven(k) { this.sky = k; const d = this.looks.anime?.dome; if (d) d.up = k * 2500 * AIR; }
   // How high the drawn ground lies at x, z of a page on the pad or on the Moon.
   ground(x, z) { const p = W.set(x, 0, z).applyMatrix4(this.M); if (this.moonView) { const q = p.sub(this.hub), l = q.length(), M = this.MW; return this.moonView.ground([M.x, M.y, M.z].map(a => (a[0] * q.x + a[1] * q.y + a[2] * q.z) / l)) - (l - RM); } const l = p.length(); return meshHeightDir(p.x / l, p.y / l, p.z / l) + R - l; }
   // On the Moon: at def.spot (a direction in its own axes), or where the sun stands 27° high and the Earth is over the horizon.

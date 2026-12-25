@@ -1,6 +1,6 @@
 // How do you stop where there is no air? A small ship has to park in a frame of lamps, high over the Earth. One push, and it drifts right through and on
 // and on: it rings the bell of every buoy it passes, and the beat never changes. To stop, turn round and push just as long the other way.
-// Frame: high (metres), 1200 m up, above the air. Everything in real time and by one law only: a push changes the speed, without a push nothing changes.
+// Frame: high (metres), just above the air. Everything in real time and by one law only: a push changes the speed, without a push nothing changes.
 // The engine is throttled far down (1 m/s² instead of 8), and its gas is drawn 40 times slower than it flies, or nobody could see it.
 import * as THREE from 'three';
 import { Grains, Wash } from '../../garage/air.js';
@@ -10,6 +10,7 @@ import { GAS_TONE } from '../../garage/stream.js';
 import { Arrow, mesh, paint } from '../../garage/things.js';
 import { Ship } from '../ship.js';
 import { Eye, Line, V, clamp, ease, flat, pill, smooth, tall } from './_orbit.js';
+import { SPACE } from '../../sim/orbit.js';
 
 const PUSH = 1, FAST = 2.6, X0 = -6.4, PX = 3.2, GAP = 2.4, H = 2.95, PI = Math.PI, GOLD = '#ffd24a', kmh = v => (Math.abs(v) * 3.6).toFixed(1).replace('.0', '') + ' km/h';
 
@@ -17,7 +18,7 @@ const PUSH = 1, FAST = 2.6, X0 = -6.4, PX = 3.2, GAP = 2.4, H = 2.95, PI = Math.
 function tennis(r = 0.24) { const g = new THREE.Group(), P = Array.from({ length: 60 }, (_, i) => { const t = i / 60 * PI * 2; return V(0.75 * Math.cos(t) + 0.25 * Math.cos(3 * t), 0.75 * Math.sin(t) - 0.25 * Math.sin(3 * t), 0.866 * Math.sin(2 * t)).multiplyScalar(r); }); mesh(new THREE.SphereGeometry(r, 26, 18), paint('#d6ee3c', { roughness: 0.75, emissive: '#d6ee3c', emissiveIntensity: 0.18 }), g); mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P, true), 90, r * 0.075, 6, true), paint('#ffffff', { roughness: 0.7 }), g); return g; }
 
 export default {
-  frame: 'high', h: 1200, hour: 7.2, title: 'How do you stop where there is no air?', limit: [40, 12, 30],
+  frame: 'high', h: SPACE + 200, hour: 7.2, title: 'How do you stop where there is no air?', limit: [40, 12, 30],
   view: { at: [-1.1, 0.4, 0], w: 18, h: 9.4, az: -22, el: 21, fov: 36 },
   take: 'With no air, nothing slows you down. <b>Turn round, and push just as long the other way.</b>',
   build(L) {

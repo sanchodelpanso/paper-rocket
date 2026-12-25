@@ -1,6 +1,6 @@
 // The game's store on the device (PWA), so that it plays without a network. Ignored where service workers are not allowed.
 // One store is one version: old and new code never mix. `npm run offline` stamps the name from the contents of all files, and a new name is how an installed game notices a new version.
-const CACHE = 'paper-rocket-079dfc77';
+const CACHE = 'paper-rocket-3038e316';
 const ours = name => name.startsWith('paper-rocket-');
 async function keep(c, url) { if (await c.match(url, { ignoreVary: true })) return; const r = await fetch(url, { cache: 'no-cache' }); if (r.ok) await c.put(url, r); }
 

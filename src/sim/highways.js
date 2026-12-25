@@ -12,14 +12,17 @@
 // the network), and the others only when they are not a detour and the network does not already offer a way that is
 // almost as short. Towns that no road can reach (islands) get their own small network, or none: reach() finds out
 // first, by growing both towns' land outwards together, so a search never floods a continent looking for an island.
+import { PER_DEG, GROWN } from './size.js';
 import { nearLaunch } from './launchSite.js';
+import { onLane } from './airstrips.js';
+import { inPlace, placesNear, hold, uvOf } from './places.js';
 import { R, WATER, heightDir, geoOfDir, dirOfGeo, snowLine, inlandDir, rockAround, sOfDir, wOfDir } from './planet.js';
 
 const D2R = Math.PI / 180;
 const MOVES = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1],
   [2, 1], [2, -1], [-2, 1], [-2, -1], [1, 2], [1, -2], [-1, 2], [-1, -2]];
 
-const KING = MOVES.slice(0, 8);
+const KING = MOVES.slice(0, 8), BACK = MOVES.map(([r, c]) => MOVES.findIndex(m => m[0] === -r && m[1] === -c));
 
 class Heap {
   constructor() { this.k = []; this.v = []; }
@@ -47,9 +50,11 @@ class Heap {
 }
 
 // The ground as a routing grid over a lat/lon box, sampled on demand. res in degrees (0.25° ≈ 26 m).
+const deepIn = (d, la, lo) => { for (const p of placesNear(la, lo) || []) { if (p.open || p.through || p.city && !p.city.roads && !p.road || d[0] * p.c[0] + d[1] * p.c[1] + d[2] * p.c[2] < 0.99) continue; const [u, v] = uvOf(p, d); if (!p.city?.roads?.(u, v) && hold(p, u, v) > 0.4) return true; } return false; };   // well inside a place that lets no road in (see inPlace)
 export class RouteGrid {
-  constructor(box, res = 0.25) {
-    this.b = box; this.res = res;
+  // hard: for what would stay cut off otherwise (joinRest): along the rims of the places and over snowy passes, too, but only where nothing else goes.
+  constructor(box, res = 0.25, hard = false) {
+    this.b = box; this.res = res; this.hard = hard;
     this.cols = Math.ceil((box.lon1 - box.lon0) / res) + 1; this.rows = Math.ceil((box.lat1 - box.lat0) / res) + 1;
     const n = this.cols * this.rows;
     this.h = new Float32Array(n).fill(NaN);
@@ -58,6 +63,7 @@ export class RouteGrid {
     // The search's own numbers, reused by every search: a cell counts only when its stamp is the search's number.
     this.g = new Float32Array(n); this.from = new Int32Array(n); this.seen = new Uint16Array(n); this.done = new Uint16Array(n); this.run = 0;
     this.land = new Int32Array(n); this.lands = [null];
+    this.mids = new Map(); this.kx = Float64Array.from({ length: this.rows * 2 }, (_, k) => Math.cos((this.b.lat0 + k * this.res / 2) * D2R)); this.used = null;       // used: cells with a road already (see buildNetwork), where the next one runs along with it
   }
   // Can a road get from cell a to cell b at all? Each town's land is grown outwards in turns (and remembered) until
   // the two meet or one of them is closed off by the sea or the snow.
@@ -93,15 +99,24 @@ export class RouteGrid {
     const h = heightDir(d[0], d[1], d[2]);
     this.h[i] = h;
     const s = sOfDir(d[0], d[1], d[2]), w = wOfDir(d[0], d[1], d[2]);
-    if (h < WATER + 0.6 || h > snowLine(la) - 6 || (la > 65 && this.lon(c) < -10)) this.flag[i] = 1;     // (no roads over the Canadian Arctic and Greenland)
-    else if (Math.abs(w) < 70 && s > -480 && s < 1050 || nearLaunch(d, 14)) this.flag[i] = 1;     // the home strip, its approach and climb-out; the launch pad
-    else { const iw = inlandDir(d[0], d[1], d[2]); if (iw && iw.d < 4) this.flag[i] = 2; else if (rockAround(d, 16, 16)) this.flag[i] = 3; }
+    const lo = this.lon(c), cold = h > snowLine(la) - 6, hard = this.hard;
+    if (h < WATER + 0.6 || (hard ? h > snowLine(la) + 30 : cold) || (la > 65 && lo < -10)) this.flag[i] = 1;     // (no roads over the Canadian Arctic and Greenland)
+    else if (Math.abs(w) < 70 && s > (hard ? -330 : -480) && s < (hard ? 560 : 1050) || nearLaunch(d, 14) || onLane(d, 14, 8) || (hard ? deepIn(d, la, lo) : inPlace(d, la, lo, 3, 'road'))) this.flag[i] = 1;     // the home strip, its approach and climb-out; the launch pad; places built by hand
+    else { const iw = inlandDir(d[0], d[1], d[2]); if (iw && iw.d < 4) this.flag[i] = 2; else if (hard && cold || rockAround(d, 16, 16)) this.flag[i] = 3; }
   }
   H(i) { this.sample(i); return this.h[i]; }
+  // The steepest half of the step from cell i to cell j, on rough ground: a ridge narrower than the grid would hide between two cells.
+  steep(i, j, dist, move) {
+    const hi = this.H(i), hj = this.H(j), g = Math.abs(hj - hi) / dist;
+    if (this.rough(i) < 0.16 && this.rough(j) < 0.16) return g;
+    const key = i < j ? i * 16 + move : j * 16 + BACK[move]; let m = this.mids.get(key);
+    if (m === undefined) { const r = Math.floor(i / this.cols), c = i % this.cols, r2 = Math.floor(j / this.cols), c2 = j % this.cols, d = dirOfGeo((this.lat(r) + this.lat(r2)) / 2, (this.lon(c) + this.lon(c2)) / 2); this.mids.set(key, m = heightDir(d[0], d[1], d[2])); }
+    return Math.max(g, Math.abs(m - hi) * 2 / dist, Math.abs(hj - m) * 2 / dist);
+  }
   // Rough ground: the biggest height step to the four neighbours, per metre.
   rough(i) {
     if (this.rg[i] === this.rg[i]) return this.rg[i];
-    const r = Math.floor(i / this.cols), c = i % this.cols, h = this.H(i), m = this.res * 105;
+    const r = Math.floor(i / this.cols), c = i % this.cols, h = this.H(i), m = this.res * PER_DEG;
     let g = 0;
     for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       if (!this.inside(r + dr, c + dc)) continue;
@@ -113,14 +128,14 @@ export class RouteGrid {
 }
 
 // A* from (lat, lon) to (lat, lon). Returns [[lat, lon], ...] or null.
-export function route(G, a, b, maxNodes = 400000) {
+export function route(G, a, b, maxNodes = 900000) {
   const [r0, c0] = G.rc(a[0], a[1]), [r1, c1] = G.rc(b[0], b[1]);
   if (!G.inside(r0, c0) || !G.inside(r1, c1)) return null;
-  const s = r0 * G.cols + c0, t = r1 * G.cols + c1, m = G.res * 105;
+  const s = r0 * G.cols + c0, t = r1 * G.cols + c1, m = G.res * PER_DEG;
   if (!G.reach(s, t)) return null;
-  const metres = (r, c, r2, c2) => { const k = Math.cos(G.lat((r + r2) / 2) * D2R), y = (r2 - r) * m, x = (c2 - c) * m * k; return Math.sqrt(x * x + y * y); };
+  const metres = (r, c, r2, c2) => { const y = (r2 - r) * m, x = (c2 - c) * m * G.kx[r + r2]; return Math.sqrt(x * x + y * y); };
   // Even flat ground costs a little over 1 per metre, so the straight distance is raised to match: fewer cells to try.
-  const heur = i => 1.12 * metres(Math.floor(i / G.cols), i % G.cols, r1, c1);
+  const used = G.used, heur = i => (used ? 0.9 : 1.12) * metres(Math.floor(i / G.cols), i % G.cols, r1, c1);
   const { g, from, seen, done } = G, heap = new Heap(), run = ++G.run; let tried = 0;
   if (run === 1 || run % 65536 === 0) { seen.fill(0); done.fill(0); }
   g[s] = 0; seen[s] = run; from[s] = -1;
@@ -133,8 +148,9 @@ export function route(G, a, b, maxNodes = 400000) {
     if (done[i] === run) continue;
     done[i] = run;
     if (++tried > maxNodes) return null;
-    const r = Math.floor(i / G.cols), c = i % G.cols, hi = G.H(i), gi = g[i];
-    for (const [dr, dc] of MOVES) {
+    const r = Math.floor(i / G.cols), c = i % G.cols, gi = g[i];
+    for (let v = 0; v < MOVES.length; v++) {
+      const dr = MOVES[v][0], dc = MOVES[v][1];
       const r2 = r + dr, c2 = c + dc;
       if (!G.inside(r2, c2)) continue;
       const j = r2 * G.cols + c2;
@@ -145,11 +161,12 @@ export function route(G, a, b, maxNodes = 400000) {
           ? [[r, c + Math.sign(dc)], [r + dr, c + Math.sign(dc)]] : [[r + Math.sign(dr), c], [r + Math.sign(dr), c + dc]];
         if (!open(a1[0] * G.cols + a1[1]) || !open(a2[0] * G.cols + a2[1])) continue;
       }
-      const dist = metres(r, c, r2, c2), hj = G.H(j), grade = Math.abs(hj - hi) / dist;
+      const dist = metres(r, c, r2, c2), hj = G.H(j), grade = G.steep(i, j, dist, v);
       let k = 1 + 60 * grade * grade + 4 * G.rough(j) + Math.max(0, hj - 12) / 30;
       if (grade > 0.25) k += 20;                         // a cliff: only if there is no other way
       if (G.flag[j] === 2) k += 6;                       // a bridge
       if (G.flag[j] === 3) k += 30;                      // against a rock wall: only if there is no pass
+      if (used && used[i] && used[j]) k *= 0.55;         // along a road that is there already
       const ng = gi + dist * k;
       if (seen[j] !== run || ng < g[j]) { seen[j] = run; g[j] = ng; from[j] = i; heap.push(j, ng + heur(j)); }
     }
@@ -162,38 +179,41 @@ export function route(G, a, b, maxNodes = 400000) {
   return { path, cost: g[t] };
 }
 
-// Straighten a grid path where the straight line stays on open, gentle ground; then round the corners (Chaikin).
+// Straighten a grid path where the straight line stays on open, gentle ground and crosses no more water than the path did; then round the
+// corners, as wide as the ground allows.
 function tidy(G, path) {
-  const ok = (p, q) => {
-    const n = Math.max(2, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / (G.res * 0.5)));
-    let hp = null;
-    for (let k = 0; k <= n; k++) {
-      const la = p[0] + (q[0] - p[0]) * k / n, lo = p[1] + (q[1] - p[1]) * k / n, [r, c] = G.rc(la, lo);
-      if (!G.inside(r, c)) return false;
-      const i = r * G.cols + c; G.sample(i);
-      if ((G.flag[i] === 1 || G.flag[i] === 3) && k > 0 && k < n) return false;
-      const h = G.h[i];
-      if (hp !== null && Math.abs(h - hp) / (Math.hypot(q[0] - p[0], q[1] - p[1]) * 105 / n) > 0.12) return false;
+  const cell = (la, lo) => { const [r, c] = G.rc(la, lo); if (!G.inside(r, c)) return -1; const i = r * G.cols + c; G.sample(i); return i; };
+  const wetCells = []; path.forEach(([la, lo], i) => { const c = cell(la, lo); wetCells.push((wetCells[i - 1] || 0) + (c >= 0 && G.flag[c] === 2 ? 1 : 0)); });
+  const ok = (i, k) => {
+    const p = path[i], q = path[k], n = Math.max(2, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / (G.res * 0.5)));
+    let hp = null, wet = 0, last = -1;
+    for (let j = 0; j <= n; j++) {
+      const la = p[0] + (q[0] - p[0]) * j / n, lo = p[1] + (q[1] - p[1]) * j / n, c = cell(la, lo);
+      if (c < 0 || (G.flag[c] === 1 || G.flag[c] === 3) && j > 0 && j < n) return false;
+      if (c !== last && G.flag[c] === 2) wet++; last = c;
+      const h = G.h[c];
+      if (hp !== null && Math.abs(h - hp) / (Math.hypot(q[0] - p[0], q[1] - p[1]) * PER_DEG / n) > 0.12) return false;
       hp = h;
     }
-    return true;
+    return wet <= wetCells[k] - (wetCells[i - 1] || 0) + 1;
   };
   const out = [path[0]];
   for (let i = 0; i < path.length - 1;) {
     let k = Math.min(path.length - 1, i + 40);
-    while (k > i + 1 && !ok(path[i], path[k])) k--;
+    while (k > i + 1 && !ok(i, k)) k--;
     out.push(path[k]); i = k;
   }
-  let p = out;
-  for (let it = 0; it < 3; it++) {
-    const q = [p[0]];
-    for (let i = 0; i < p.length - 1; i++) {
-      const a = p[i], b = p[i + 1];
-      q.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]);
-    }
-    q.push(p[p.length - 1]); p = q;
+  // A corner becomes a curve that starts and ends t metres from it.
+  const res = [out[0]];
+  for (let i = 1; i < out.length - 1; i++) {
+    const a = out[i - 1], b = out[i], c = out[i + 1], kx = Math.cos(b[0] * D2R), len = (p, q) => Math.hypot(q[0] - p[0], (q[1] - p[1]) * kx) * PER_DEG, l1 = len(a, b), l2 = len(b, c);
+    const curve = t => { const u = t / l1, v = t / l2, p = [b[0] + (a[0] - b[0]) * u, b[1] + (a[1] - b[1]) * u], q = [b[0] + (c[0] - b[0]) * v, b[1] + (c[1] - b[1]) * v], n = Math.max(4, Math.min(12, Math.round(t / 9)));
+      return Array.from({ length: n + 1 }, (_, j) => { const s = j / n, x = (1 - s) * (1 - s), y = 2 * s * (1 - s), z = s * s; return [p[0] * x + b[0] * y + q[0] * z, p[1] * x + b[1] * y + q[1] * z]; }); };
+    const most = Math.min(l1, l2) * 0.48; let best = null;
+    for (const t of [150, 90, 50]) if (t < most * 1.3) { const q = curve(Math.min(t, most)); if (q.every(p => { const c2 = cell(p[0], p[1]); return c2 >= 0 && !G.flag[c2] && G.rough(c2) < 0.14; })) { best = q; break; } }
+    res.push(...(best || curve(Math.min(26, most))));
   }
-  return p;
+  res.push(out[out.length - 1]); return res;
 }
 
 const arc = (a, b) => {
@@ -201,9 +221,71 @@ const arc = (a, b) => {
   return Math.acos(Math.max(-1, Math.min(1, p[0] * q[0] + p[1] * q[1] + p[2] * q[2]))) * R;
 };
 
-// nodes: [{ lat, lon }]. Returns { edges: [{ a, b, pts: [[lat, lon]...], len }], ms }.
+// A polyline of unit directions with a point at least every `gap` metres.
+export function densify(pts, gap) {
+  const out = [pts[0]];
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i], n = Math.max(1, Math.ceil(gone(a, b) / gap));
+    for (let k = 1; k <= n; k++) { const t = k / n, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t, z = a[2] + (b[2] - a[2]) * t, l = Math.hypot(x, y, z); out.push([x / l, y / l, z / l]); }
+  }
+  return out;
+}
+const gone = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * R;
+
+// The roads laid so far, as points in cells of 32 m.
+const SIDE = 26, CLOSE = 15;           // m: a road that comes this close to another (CLOSE) runs along with it until it is SIDE away
+class Laid {
+  constructor() { this.cells = new Map(); }
+  key(d, x = 0, y = 0, z = 0) { return ((Math.floor(d[0] * R / 32) + x + 1024) * 2048 + Math.floor(d[1] * R / 32) + y + 1024) * 2048 + Math.floor(d[2] * R / 32) + z + 1024; }
+  add(pts) { for (const p of pts) { const k = this.key(p), c = this.cells.get(k); if (c) c.push(p); else this.cells.set(k, [p]); } }
+  close(d) {      // [metres, point] of the nearest one within SIDE, or null
+    let best = SIDE, at = null;
+    for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) for (let z = -1; z < 2; z++) for (const p of this.cells.get(this.key(d, x, y, z)) || []) { const m = gone(p, d); if (m < best) { best = m; at = p; } }
+    return at && [best, at];
+  }
+  // A few places on the roads round a spot, one from each direction, nearest first.
+  nearest(d, reach, most = 4, apart = 160, ok = null) {
+    const by = []; for (const c of this.cells.values()) { const m = gone(c[0], d); if (m < reach) by.push([m, c[0]]); }
+    const out = []; for (const [, p] of by.sort((a, b) => a[0] - b[0])) { if (out.every(q => gone(q, p) > apart) && (!ok || ok(p))) out.push(p); if (out.length >= most) break; }
+    return out;
+  }
+  // The parts of a new road that do not run along with one that is there. Each ends on it.
+  merge(pts) {
+    const n = pts.length, by = pts.map(p => this.close(p)), along = new Uint8Array(n); let on = false;
+    for (let i = 0; i < n; i++) { on = by[i] ? on || by[i][0] < CLOSE : false; along[i] = on ? 1 : 0; }
+    for (let i = n - 1, back = false; i >= 0; i--) { back = by[i] ? back || by[i][0] < CLOSE : false; if (back) along[i] = 1; }
+    for (let i = 0; i < n;) {         // only passing, or only leaving the town: no reason to cut it
+      let j = i; while (j < n && along[j] === along[i]) j++;
+      if (along[i] && (j - i) * 8 < (i === 0 || j === n ? 64 : 72)) along.fill(0, i, j);
+      i = j;
+    }
+    const out = [];
+    for (let i = 0; i < n;) {
+      let j = i; while (j < n && along[j] === along[i]) j++;
+      if (!along[i] && (j - i) * 8 > 40) {
+        let part = pts.slice(i, j); if (i > 0) part = this.join(part, by[i - 1][1]); if (j < n) part = this.join(part.reverse(), by[j][1]).reverse(); out.push(part);
+      }
+      i = j;
+    }
+    return out;
+  }
+  // The same for a way that has to arrive: merge leaves out pieces under 40 m, and a road that ends so close to another would stay loose. Then it goes straight across.
+  whole(d, pts) {
+    const parts = this.merge(pts); if (parts.length) return parts;
+    const by = this.close(d) || this.nearest(d, 90, 1).map(p => [gone(p, d), p])[0]; return by && by[0] > 1 ? [densify([d, by[1]], 8)] : [];
+  }
+  // Its first stretch becomes a curve that leaves the other road (at the point `on`) at an angle and swings round into its own way.
+  join(part, on) {
+    const k = Math.min(8, part.length - 2), P = part[Math.max(0, k)], Q = part[Math.max(0, k) + 1] || P, far = gone(P, on), way = P.map((v, x) => v - Q[x]), l = Math.hypot(...way) || 1, C = P.map((v, x) => v + way[x] / l * far * 0.5 / R), curve = [];
+    for (let i = 0; i <= 10; i++) { const s = i / 10, q = P.map((v, x) => (1 - s) * (1 - s) * on[x] + 2 * s * (1 - s) * C[x] + s * s * v), m = Math.hypot(...q); curve.push(q.map(v => v / m)); }
+    return [...densify(curve, 8), ...part.slice(Math.max(0, k) + 1)];
+  }
+}
+
+// nodes: [{ lat, lon }]. Returns { edges: which towns are joined, roads: [{ a, b, dirs: unit directions every 8 m }], ms }.
+// o.stops: places without a town that want a road, [{ id, lat, lon, kind, w, reach }].
 export function buildNetwork(nodes, box, o = {}) {
-  const t0 = Date.now(), maxEdge = o.maxEdge ?? 1500, res = o.res ?? 0.25;
+  const t0 = Date.now(), maxEdge = o.maxEdge ?? 1500 * GROWN, res = o.res ?? 0.25 / GROWN;
   const G = new RouteGrid(box, res), n = nodes.length;
   const D = nodes.map(q => dirOfGeo(q.lat, q.lon)), cosTo = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
   // Gabriel graph by straight distance.
@@ -272,7 +354,69 @@ export function buildNetwork(nodes, box, o = {}) {
     }
     if (!joined) break;
   }
-  return { edges, ms: Date.now() - t0, candidates: cand.length, routed: routed.length };
+  const t1 = Date.now();
+  // Now that it is known which towns are joined, lay the roads one after the other, each along the ones that are there already where that
+  // is no long way round, and let it end where it meets them: two roads leave a town as one and part at a junction.
+  G.used = new Uint8Array(G.cols * G.rows);
+  const laid = new Laid(), roads = [];
+  for (const e of edges.sort((x, y) => x.cost - y.cost)) {
+    const rt = route(G, [nodes[e.a].lat, nodes[e.a].lon], [nodes[e.b].lat, nodes[e.b].lon]), pts = rt ? tidy(G, rt.path) : e.pts;
+    const D = densify(pts.map(([la, lo]) => dirOfGeo(la, lo)), 8);
+    for (const part of laid.merge(D)) { laid.add(part); roads.push({ a: e.a, b: e.b, dirs: part }); }
+    for (const d of D) { const [la, lo] = geoOfDir(d[0], d[1], d[2]), [r, c] = G.rc(la, lo); if (G.inside(r, c)) G.used[r * G.cols + c] = 1; }
+  }
+  // Places without a town (o.stops) get a road of their own to the nearest road they can reach.
+  const alone = []; for (const q of o.stops || []) {
+    const d = dirOfGeo(q.lat, q.lon), near = laid.nearest(d, q.reach || 600 * GROWN); let best = null;
+    for (const p of near) { const [la, lo] = geoOfDir(p[0], p[1], p[2]), rt = route(G, [q.lat, q.lon], [la, lo], 60000); if (rt && (!best || rt.cost < best.cost)) best = rt; }
+    if (!best) { alone.push({ q, d }); continue; }
+    const by = laid.close(d); if (by) { const part = densify([d, by[1]], 8); laid.add(part); roads.push({ stop: q.id, dirs: part, kind: q.kind, w: q.w }); continue; }   // a road passes by just there
+    for (const part of laid.whole(d, densify(tidy(G, best.path).map(([la, lo]) => dirOfGeo(la, lo)), 8))) { laid.add(part); roads.push({ stop: q.id, dirs: part, kind: q.kind, w: q.w }); }
+  }
+  // Two places so close that no road fits between them (places keep other roads out): their ends meet straight across, or reach the nearest road, over dry ground that is not steep.
+  const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * R, dry = L => L.every((p, i) => { const h = heightDir(...p); return h > WATER + 0.6 && (!i || Math.abs(h - heightDir(...L[i - 1])) < 2.4); });
+  const joined = new Set(); for (const { q, d } of alone) {
+    let best = null, len = 260; for (const c of [...alone.filter(e => e.q !== q).map(e => e.d), ...laid.nearest(d, len)]) { const l = far(c, d); if (l < len && l > 1) { const L = densify([d, c], 8); if (dry(L)) { best = L; len = l; } } }
+    if (best) { laid.add(best); roads.push({ stop: q.id, dirs: best, kind: q.kind, w: q.w }); joined.add(q); }
+  }
+  // Still alone: a longer way, along the rims of the places and over snowy passes if need be, to the nearest road or to another end that is alone.
+  const left = alone.filter(e => !joined.has(e.q)); if (left.length) {
+    const H = new RouteGrid(box, res, true);
+    for (const e of left) {
+      if (joined.has(e.q)) continue; const aims = [...left.filter(x => x !== e && x.q.id !== e.q.id && !joined.has(x.q) && far(x.d, e.d) < 1000 * GROWN).map(x => ({ d: x.d, x })), ...laid.nearest(e.d, 700 * GROWN, 5, 90).map(d => ({ d }))].sort((a, b) => far(a.d, e.d) - far(b.d, e.d)).slice(0, 6); let best = null, aim = null;
+      for (const a of aims) { const rt = route(H, [e.q.lat, e.q.lon], geoOfDir(...a.d).slice(0, 2), 60000); if (rt && rt.cost < 16000 && (!best || rt.cost < best.cost)) { best = rt; aim = a; } }
+      if (!best) continue; joined.add(e.q); if (aim.x) joined.add(aim.x.q);
+      for (const part of laid.whole(e.d, densify(tidy(H, best.path).map(([la, lo]) => dirOfGeo(la, lo)), 8))) { laid.add(part); roads.push({ stop: e.q.id, dirs: part, kind: e.q.kind, w: e.q.w }); }
+    }
+  }
+  return { edges, roads, ms: Date.now() - t0, ms1: t1 - t0, candidates: cand.length, routed: routed.length };
+}
+
+// What still hangs together with nothing else, once every road is laid (the places' own ones, too): the smaller piece gets a road to the nearest bigger one it can reach over land, if need be along the rim of a
+// place or over a pass. roads: [{ pts, kind }], towns: [{ d, r }] (a town joins the roads that come within r metres), ends: [{ d, kind, w }] where a piece may go on. Gives back the new roads.
+export function joinRest(roads, towns, ends, box, res = 0.25 / GROWN) {
+  const C = 16, key = p => p.map(v => Math.floor(v * R / C)).join(), cells = new Map(), par = [...roads, ...towns].map((_, i) => i), f = i => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; }, one = (a, b) => { par[f(a)] = f(b); };
+  const near = (p, r) => { const c = p.map(v => Math.floor(v * R / C)), n = Math.ceil(r / C), out = []; for (let x = -n; x <= n; x++) for (let y = -n; y <= n; y++) for (let z = -n; z <= n; z++) for (const e of cells.get([c[0] + x, c[1] + y, c[2] + z].join()) || []) if (gone(e[1], p) < r) out.push(e); return out; };
+  const put = (i, pts) => { for (const p of pts) { for (const [j] of near(p, 10)) one(i, j); const k = key(p); (cells.get(k) || cells.set(k, []).get(k)).push([i, p]); } };
+  roads.forEach((l, i) => { if (l.kind !== 'rail' && l.kind !== 'foot') put(i, l.pts); });
+  towns.forEach((t, k) => { for (const [j] of near(t.d, t.r)) one(roads.length + k, j); });
+  const G = new RouteGrid(box, res, true), out = [], ll = d => geoOfDir(d[0], d[1], d[2]).slice(0, 2), cell = d => { const [r, c] = G.rc(...ll(d)); return r * G.cols + c; }, can = (a, b) => G.reach(cell(a), cell(b));
+  const from = [...ends.map(e => ({ ...e, i: near(e.d, 14)[0]?.[0] })), ...towns.map((t, k) => ({ d: t.d, kind: 'road', w: 7, i: roads.length + k }))].filter(e => e.i !== undefined);
+  for (let pass = 0; pass < 3; pass++) {
+    const size = new Map(); par.forEach((_, i) => size.set(f(i), (size.get(f(i)) || 0) + 1)); let some = false;
+    for (const c of [...size.keys()].sort((a, b) => size.get(a) - size.get(b))) {
+      if (f(c) !== c || size.get(c) > 60) continue; let best = null, laid = null;
+      for (const e of from) {
+        if (f(e.i) !== c) continue; const others = new Laid(); for (const l of cells.values()) for (const [j, p] of l) if (f(j) !== c && gone(p, e.d) < 1000) others.add([p]);
+        for (const p of others.nearest(e.d, e.kind === 'road' ? 900 : 420, 5, 90, p => can(e.d, p))) { const rt = route(G, ll(e.d), ll(p), 60000); if (rt && rt.cost < 14000 && (!best || rt.cost < best.cost)) { best = { ...rt, e }; laid = others; } }
+      }
+      if (!best) continue;
+      for (const part of laid.whole(best.e.d, densify(tidy(G, best.path).map(([la, lo]) => dirOfGeo(la, lo)), 8))) { const i = par.length; par.push(i); put(i, part); out.push({ pts: part, kind: best.e.kind, w: best.e.w }); one(i, best.e.i); }
+      some = true;
+    }
+    if (!some) break;
+  }
+  return out;
 }
 
 export const WORLD = { lat0: -56.5, lat1: 73, lon0: -180, lon1: 180 };

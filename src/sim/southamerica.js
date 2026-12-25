@@ -5,30 +5,31 @@
 //   guide   a rough line along the shore with the sea on its right; `shoreLine` finds the water's edge beside it. avenue: a street that many metres inland of it
 //   areas   parts of town with houses of their own (zones in townstyles.js) · voids: no streets, no houses [x, y, width, depth, turn]
 //   square  where the main square should be · slots: landmarks between the houses, near a wished place · sets: things at an exact place, see citySets.js
+import { PER_DEG, GROWN } from './size.js';
 import { smooth, clamp, noise } from './ridges.js';
 
-const D2R = Math.PI / 180, M = 6000 * D2R, WATER = -1.6;   // the Earth's radius and the sea's level, as in planet.js
+const D2R = Math.PI / 180, M = PER_DEG, WATER = -1.6;   // the Earth's radius and the sea's level, as in planet.js
 
 export const CITIES_SA = [
-  { id: 'ba', name: 'Buenos Aires', at: [-38.03, -58.818], size: 1.75, seed: 4102, style: 'ba', metro: true, yaw: 0.26,
-    guide: [[-104, -122], [-62, -95], [25, -85], [58, -58], [108, -35], [152, 35]], avenue: 33, square: [8, -14], monument: ['ba_obelisk', 1],
+  { id: 'ba', name: 'Buenos Aires', at: [-38.317, -58.457], size: 1.75, seed: 4102, style: 'ba', metro: true, yaw: 0.26,
+    guide: [[-117, -97], [-18, -98], [25, -85], [50, -46], [107, -34], [157, 32]], avenue: 33, square: [8, -14], monument: ['ba_obelisk', 1],
     areas: [{ x: -78, y: -72, r: 34, zone: 'boca' }],
     slots: [{ at: 'head', kind: 'ba_casa_rosada', near: [40, 14] }, { at: 'left', kind: 'ba_hotel', near: [62, -18] }, { at: 'right', kind: 'church', near: [-40, 40] }],
     sets: { quay: { from: 0.04, to: 0.93, wide: 26, boca: 0.36, cranes: [0.46, 0.6, 0.77] } } },
-  { id: 'boca', name: 'La Boca', at: [-37.79, -63.24], size: 1.1, seed: 77, style: 'boca', metro: false, yaw: 1.18, level: true, stadium: true, slots: [{ at: 'left', kind: 'church', near: [-20, 30] }] },
-  { id: 'rio', name: 'Rio de Janeiro', at: [-22.27, -43.15], size: 1.8, seed: 2207, style: 'rio', metro: true, yaw: 0.02, firm: 1.5,
-    guide: [[-150, -81], [-125, -78], [0, -78], [70, -78], [104, -74]], avenue: 32, square: [0, 26],
+  { id: 'boca', name: 'La Boca', at: [-36.281, -61.282], size: 1.1, seed: 77, style: 'boca', metro: false, yaw: 1.18, level: true, stadium: true, slots: [{ at: 'left', kind: 'church', near: [-20, 30] }] },
+  { id: 'rio', name: 'Rio de Janeiro', at: [-22.661, -42.84], size: 1.8, seed: 2207, style: 'rio', metro: true, yaw: 0.02, firm: 1.5,
+    guide: [[-150, -80], [0, -80], [105, -81]], avenue: 32, square: [0, 26],
     areas: [{ x: 0, y: -28, w: 330, d: 56, zone: 'beach' }],
     hills: [['peak', -72, 150, 80, 94], ['wood', -146, 58, 58, 44], ['wood', -170, 150, 70, 62], ['wood', 8, 178, 58, 50], ['wood', 84, 158, 62, 64], ['wood', 156, 104, 52, 40], ['dome', 134, -60, 36, 36], ['dome', 190, -88, 33, 70, 1.25, 0.3]],
     voids: [[118, 36, 92, 14, -0.35]],
     slots: [{ at: 'head', kind: 'church', near: [44, 48] }],
     sets: { promenade: { from: 0.06, to: 0.9, at: 21 }, arches: { x: 118, y: 36, n: 5, turn: -0.35 }, statue: { kind: 'rio_christ', hill: 0, face: 160 }, cable: [[[102, -44], [134, -60], 'rio'], [[134, -60], [190, -88], 'rio']], favela: [1, 5] } },
-  { id: 'sp', name: 'São Paulo', at: [-23.35, -46.6], size: 2, seed: 1554, style: 'sp', metro: true, yaw: 0.42,
-    guide: [[-118, -190], [-88, -140], [-42, -112], [0, -108], [34, -78], [100, -75], [156, -18]], avenue: 30, square: [6, 20],
+  { id: 'sp', name: 'São Paulo', at: [-23.684, -46.278], size: 2, seed: 1554, style: 'sp', metro: true, yaw: 0.42,
+    guide: [[-117, -190], [-80, -148], [5, -119], [36, -82], [107, -91], [177, -39]], avenue: 30, square: [6, 20],
     voids: [[-24, -64, 140, 34, 0.42]],
     slots: [{ at: 'head', kind: 'sp_altino', near: [-30, 22] }, { at: 'left', kind: 'sp_copan', near: [52, 26] }, { at: 'right', kind: 'sp_masp', near: [22, -8] }, { at: 'foot', kind: 'sp_pavilion', near: [-88, -30] }, { at: 'gate', kind: 'church', near: [10, 90] }],
     sets: { things: [['sp_bridge', -24, -64, 0.42, 1]] } },
-  { id: 'ccs', name: 'Caracas', at: [8.92, -66.9], size: 1.9, seed: 1567, style: 'ccs', metro: true, yaw: 0.05, square: [-14, 6],
+  { id: 'ccs', name: 'Caracas', at: [9.564, -66.755], size: 1.9, seed: 1567, style: 'ccs', metro: true, yaw: 0.05, square: [-14, 6],
     areas: [{ x: -28, y: 0, r: 62, zone: 'colonial' }],
     hills: [['ridge', [[-330, 150], [-150, 176], [0, 172], [130, 164], [330, 132]], 68, 118], ['wood', -176, 22, 50, 34], ['wood', 172, 30, 50, 36], ['wood', -168, -78, 44, 26], ['wood', 176, -70, 46, 28]],
     slots: [{ at: 'head', kind: 'ccs_pantheon', near: [-20, 50] }, { at: 'left', kind: 'ccs_podium', near: [62, 2] }, { at: 'gate', kind: 'church', near: [-50, 0] }],
@@ -37,7 +38,7 @@ export const CITIES_SA = [
   { id: 'bog', name: 'Bogotá', at: [4.0, -71.9], size: 2, seed: 1538, style: 'bog', metro: true, yaw: 0.36, square: [-22, 14],
     areas: [{ x: -78, y: -44, r: 66, zone: 'colonial' }],
     hills: [['wood', -160, 112, 82, 100, 1.4], ['wood', -236, 30, 88, 78, 1.2], ['wood', -214, -72, 80, 70], ['wood', -196, -160, 74, 58], ['wood', -118, 206, 82, 74], ['wood', -246, 134, 96, 104], ['wood', -40, 246, 70, 52]],
-    slots: [{ at: 'head', kind: 'bog_cathedral', near: [-48, 18] }, { at: 'left', kind: 'bog_capitol', near: [-24, -16] }, { at: 'right', kind: 'bog_patio', near: [-70, 0] }, { at: 'foot', kind: 'bog_torre_a', near: [40, 66] }, { at: 'gate', kind: 'bog_torre_b', near: [58, 58] }, { at: 'east', kind: 'bog_torre_a', near: [50, 84] }],
+    slots: [{ at: 'head', kind: 'bog_cathedral', near: [-48, 18] }, { at: 'left', kind: 'bog_capitol', near: [-24, -16] }, { at: 'right', kind: 'bog_patio', near: [-70, 0] }, { at: 'foot', kind: 'bog_torre_a', near: [40, 66] }, { at: 'gate', kind: 'bog_torre_b', near: [58, 58] }, { at: 'east', kind: 'bog_torre_a', near: [84, 62] }],
     sets: { statue: { kind: 'bog_monserrate', hill: 0, face: 110 }, funicular: [[-94, 74], [-152, 108]], cable: [[[-100, 96], [-160, 118], 'bog']] } },
 ];
 for (const c of CITIES_SA) c.k = M * Math.cos(c.at[0] * D2R);
@@ -96,7 +97,7 @@ export function inCitySA(lat, lon) {
 const BOG = CITIES_SA.find(c => c.id === 'bog');
 export function cloudForest(lat, lon) {
   if (lat < -7 || lat > 15 || lon > -61 || lon < -83) return 0;
-  return 1 - smooth(700, 1100, Math.hypot((lon - BOG.at[1]) * BOG.k, (lat - BOG.at[0]) * M));
+  return 1 - smooth(700 * GROWN, 1100 * GROWN, Math.hypot((lon - BOG.at[1]) * BOG.k, (lat - BOG.at[0]) * M));
 }
 
 // The trees on the hills, one at a time: tree(lat, lon, kind, size). Small ones close together, so a hill reads as a wood and not as a lawn with a few giants on it.

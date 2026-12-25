@@ -3,7 +3,6 @@
 // handle stands. Ten lamps and a bell belong to the game. Everything hangs together, so that a balloon can carry the whole thing into the sky.
 //
 //   new Stand(parent)   .y: how high it is lifted · place(a): the engine's place at a swing of a radians · pose({ a, handle, … }) every frame
-//   new Cart(parent)    the low trolley on which the engine's parts wait
 //   new Rush(fx)        streaks of wind that shoot past something fast
 //   new Glint(fx)       the golden light that runs along the shaft
 // Angles on the dial: 0 straight down, more to the left. Metres, the garage's frame.
@@ -42,9 +41,6 @@ export class Stand {
     // the board's two legs, and the bell at the far end
     this.legs = mesh(join([box(0.11, 1.16, 0.08, -0.22, -4.86, -0.02), box(0.11, 1.9, 0.08, -2.4, -4.5, -0.02), box(0.5, 0.09, 0.5, -0.22, -5.40, 0), box(0.5, 0.09, 0.5, -2.4, -5.40, 0)]), wood, d);
     this.bell = new THREE.Group(); this.bell.position.copy(onDial(BAND[0] - 0.06, hi + 0.085, 0.14)); d.add(this.bell); const b = bell(0.17, '#f0b93a'); b.position.y = -0.24; this.bell.add(b); mesh(sector(BAND[0] - 0.35, BAND[0] + 0.05, hi + 0.115, hi + 0.14, 0.05, 0.008), iron, d).position.z = 0.05; this.bellV = this.bellA = 0;
-    // ---- the golden field ----
-    const f = this.field = new THREE.Group(); f.position.z = 0.078; d.add(f); this.fieldM = matte(COL.gold, { emissive: '#ffb21a', emissiveIntensity: 0.4 * EM }); this.fieldG = mesh(new THREE.BufferGeometry(), this.fieldM, f, false); this.half = 0; 
-    this.chev = [-1, 1].map(s => { const q = new THREE.Group(); f.add(q); for (let i = 0; i < 3; i++) { const sh = new THREE.Shape([[0, 0.085], [0.055, 0.085], [0.13, 0], [0.055, -0.085], [0, -0.085], [0.075, 0]].map(p => new THREE.Vector2(p[0], p[1]))), m = mesh(new THREE.ShapeGeometry(sh), matte(i ? '#ffd968' : '#fff2c4', { emissive: '#ffcf4a', emissiveIntensity: 0.5 * EM, side: THREE.DoubleSide }), q, false); m.position.x = i * 0.12; } q.userData.s = s; q.visible = false; return q; }); this.setField(0);
     // ---- lamps ----
     this.lampOff = matte('#8c8672'); this.lampOn = matte('#ffe27a', { emissive: '#ffcb3a', emissiveIntensity: 0.6 * EM }); this.halo = matte('#ffd95c', { emissive: '#ffbf2a', emissiveIntensity: 0.5 * EM, transparent: true, opacity: 0.45, depthWrite: false }); const lg = new THREE.SphereGeometry(0.066, 16, 12), hg = new THREE.SphereGeometry(0.15, 16, 12), cg = new THREE.TorusGeometry(0.074, 0.016, 8, 20);
     this.lamps = Array.from({ length: 10 }, (_, i) => { const a = lo + (hi - lo) * (i + 0.5) / 10, p = onDial((STRIP[0] + STRIP[1]) / 2, a, 0.085), m = mesh(lg, this.lampOff, d, false), h = mesh(hg, this.halo, d, false), c = mesh(cg, brass, d, false); m.position.copy(p); h.position.copy(p); c.position.copy(p); h.visible = false; return { m, h, k: 0 }; }); this.lit = 0;
@@ -64,22 +60,12 @@ export class Stand {
   place(a, out = V(0, 0, 0)) { return out.set(-Math.sin(a) * CHAIN, TOP - Math.cos(a) * CHAIN - 0.82, Z).add(this.g.position); }
   on(r, a, z = 0.1, out = V(0, 0, 0)) { return out.set(-Math.sin(a) * r, TOP - Math.cos(a) * r, BACK + 0.15 + z).add(this.g.position); }     // a place on the dial, in the garage's frame
   tip(out) { return this.on(REACH, this.a, 0.12, out); } knob(a, out) { return this.on(RAIL + 0.17, a, 0.1, out); }
-  setField(half) { if (half === this.half) return; this.half = half; this.field.visible = half > 0; if (!half) return; this.fieldG.geometry.dispose(); this.fieldG.geometry = sector(BAND[0] + 0.012, BAND[1] - 0.012, -half, half, 0.012, 0.006); for (const q of this.chev) { const s = q.userData.s, m = (BAND[0] + BAND[1]) / 2; q.position.copy(onDial(m, s * (half + 0.012), 0.03)); q.rotation.z = -s * half; q.scale.x = -s; } }
   ding(v = 5) { this.bellV += v; }
-  // a: swing · handle: where the handle stands · field: { at, dir, in } or null · lit: lamps that are on (with a fraction) · stow 0…1: dial and pointer turned away over the top
-  pose({ a = 0, handle = null, field = null, lit = 0, free = false }, dt) {
+  // a: swing · handle: where the handle stands · lit: lamps that are on (with a fraction) · stow 0…1: dial and pointer turned away over the top
+  pose({ a = 0, handle = null, lit = 0, free = false }, dt) {
     this.t += dt; this.a = a; const st = this.stow; this.dial.rotation.z = st * 2.9; this.pointer.rotation.z = -a + st * 2.9; this.dial.visible = this.pointer.visible = st < 0.98; for (const c of this.chains) { c.rotation.z += ((free ? 0.05 * Math.sin(this.t * 2.2) : -a) - c.rotation.z) * (free ? Math.min(1, dt * 5) : 1); }
     if (handle != null) this.handle.rotation.z = -handle; this.bellV += (-this.bellA * 90 - this.bellV * 2.4) * dt; this.bellA += this.bellV * dt; this.bell.rotation.z = clamp(this.bellA, -0.7, 0.7);
-    if (field) { this.setField(field.half); this.field.rotation.z = -field.at; const pu = 0.5 + 0.5 * Math.sin(this.t * 9); this.fieldM.emissiveIntensity = EM * (field.in ? 0.42 + 0.12 * pu : 0.08); this.fieldM.color.set(field.in ? '#ffe066' : '#f2b53a'); for (const q of this.chev) { const on = field.dir === q.userData.s; q.visible = on; if (on) q.children.forEach((c, i) => { c.visible = (this.t * 7 - i) % 3 > 0.8 || field.phase === 'go'; }); } } else if (this.half) this.setField(0);
     for (let i = 0; i < 10; i++) { const L = this.lamps[i], on = clamp(lit - i, 0, 1) >= 1 ? 1 : 0; if (on !== L.on) { L.on = on; L.m.material = on ? this.lampOn : this.lampOff; L.k = on ? 1 : 0; } L.k = Math.max(0, L.k - dt * 1.6); L.h.visible = on > 0; L.m.scale.setScalar(1 + 0.8 * L.k); L.h.scale.setScalar(1 + 0.9 * L.k); }
-  }
-}
-
-// ---------- The trolley ----------
-export class Cart {
-  constructor(parent, w = 5.9) {
-    const g = this.g = new THREE.Group(); parent.add(g); mesh(join([box(w, 0.09, 1.05, 0, 0.24, 0, { r: 0.03 })]), matte('#c98f52'), g); mesh(join([box(w + 0.12, 0.13, 0.07, 0, 0.25, 0.55), box(w + 0.12, 0.13, 0.07, 0, 0.25, -0.55), box(0.07, 0.13, 1.1, w / 2 + 0.03, 0.25, 0), box(0.07, 0.13, 1.1, -w / 2 - 0.03, 0.25, 0)]), paint('#d8402f', { roughness: 0.5 }), g);
-    const wh = []; for (const x of [-1, 1]) for (const z of [-1, 1]) wh.push(new THREE.CylinderGeometry(0.15, 0.15, 0.10, 20).rotateX(PI / 2).translate(x * (w / 2 - 0.5), 0.04, z * 0.5)); mesh(join(wh), paint('#3b4550', { roughness: 0.7 }), g); this.w = w;
   }
 }
 

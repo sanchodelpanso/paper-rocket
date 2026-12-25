@@ -24,14 +24,22 @@ const MARCH = /* glsl */`
   ${PAINT}
   ${VOLUME}
   ${DEPTH}
-  uniform mat4 uInvProj, uCamWorld; uniform vec3 uToSun, uCloudLit, uCloudMid, uCloudShade, uMove; uniform float uFade, uJit, uBendK, uPix, uLumps, uFine, uSharp, uThick, uReach;
+  uniform mat4 uInvProj, uCamWorld; uniform vec3 uToSun, uCloudLit, uCloudMid, uCloudShade, uMove; uniform float uFade, uJit, uBendK, uPix, uLumps, uFine, uSharp, uThick, uReach, uDark, uTop, uTall; uniform vec4 uGloom; float gDark = 0.0;   // gDark: how much of a thunderhead the cloud at this place is: only those of the storm itself (uGloom: its middle and how far it reaches), not the fair ones beside it
+  uniform vec3 uStormDeep, uStormMid, uStormPale, uStormGlow; uniform float uStormThick, uStormSoft; uniform vec4 uFlash[4];
+  // How much light goes on in the direction it came (g > 0) or is thrown back (g < 0), after Henyey and Greenstein: clouds do both.
+  float hg(float mu, float g) { float g2 = g * g; return (1.0 - g2) / max(12.5663706 * pow(max(1.0 + g2 - 2.0 * g * mu, 0.001), 1.5), 1e-4); }
+  float dualHG(float mu) { return mix(hg(mu, -0.25), hg(mu, 0.72), 0.72); }
   // Metres to go until height H, for a ray at height h that climbs m a metre and curves away from the ground by c.
   float upTo(float dh, float m, float c) { return (-m + sqrt(max(m * m + 4.0 * c * dh, 0.0))) / (2.0 * c); }
-  // How many metres of cloud the lumps eat away here.
-  float eaten(vec3 p, float t, float lod, bool all, out float crease) {
-    vec4 n = textureLod(tNoise, (p + uMove) / 250.0, lod); float a = clamp((0.90 - n.r) * 1.75, 0.0, 1.0), e = uLumps * a + (n.g - 0.5) * 8.0; crease = a;
-    if (t < 1300.0) { vec4 q = textureLod(tNoise, (p + uMove * 1.7) / 71.0 + 0.37, lod + 1.0); float k = 1.0 - smoothstep(700.0, 1300.0, t), b = clamp((0.88 - q.r) * 1.8, 0.0, 1.0); e += uFine * b * k; crease = mix(crease, crease * 0.55 + 0.45 * b, k); }
-    if (all && t < 420.0) { float k = 1.0 - smoothstep(160.0, 420.0, t), b = clamp((0.88 - textureLod(tNoise, (p + uMove * 2.6) / 23.0 + 0.71, lod + 0.8).r) * 1.8, 0.0, 1.0); e += uFine * 0.36 * b * k; crease = mix(crease, crease * 0.75 + 0.25 * b, k); }
+  // How many metres of cloud the lumps eat away here. A thunderhead has bigger lumps, and a smooth heavy foot.
+  float eaten(vec3 p, vec3 pu, float h, float t, float lod, bool all, out float crease) {
+    float baseK = gDark * (1.0 - smoothstep(H0 + 10.0, H0 + 0.25 * uTall, h));
+    vec3 sp = p;
+    float wide = mix(1.0, sqrt(uTall / 540.0), gDark), big = (1.0 + 0.55 * gDark) * wide, bite = 1.0 - 0.22 * baseK;
+    vec4 n = textureLod(tNoise, (sp + uMove) / (250.0 * big), lod); float a = clamp((0.90 - n.r) * 1.75, 0.0, 1.0);
+    float e = uLumps * bite * a + (n.g - 0.5) * 8.0; crease = a;
+    if (t < 1300.0) { vec4 q = textureLod(tNoise, (sp + uMove * 1.7) / ((71.0 + 18.0 * gDark) * wide) + 0.37, lod + 1.0); float k = 1.0 - smoothstep(700.0, 1300.0, t), b = clamp((0.88 - q.r) * 1.8, 0.0, 1.0); e += uFine * (1.0 - 0.10 * gDark) * b * k; crease = mix(crease, mix(crease * 0.55 + 0.45 * b, crease * 0.80 + 0.20 * b, gDark), k); }
+    if (all && t < 420.0) { float k = 1.0 - smoothstep(160.0, 420.0, t), b = clamp((0.88 - textureLod(tNoise, (sp + uMove * 2.6) / 23.0 + 0.71, lod + 0.8).r) * 1.8, 0.0, 1.0); e += uFine * 0.36 * b * k; crease = mix(crease, crease * 0.75 + 0.25 * b, k); }
     return e;
   }
   float depthIn(vec2 s, float e) { return s.x - max(s.y + 6.0, 0.0) * 1.25 + 5.0 * exp(-(s.y + 11.0) * (s.y + 11.0) / 50.0) - e; }   // metres inside what is left; a hole pushes a rim up around itself
@@ -40,29 +48,54 @@ const MARCH = /* glsl */`
     vec2 q = uNear.zw * 0.5; float D = max(max(texture(tDepth, vS + q).r, texture(tDepth, vS - q).r), max(texture(tDepth, vS + vec2(q.x, -q.y)).r, texture(tDepth, vS + vec2(-q.x, q.y)).r));
     float seen = D >= 1.0 ? 1e5 : away(D) / max(-v.z, 0.05), end = min(seen, uReach * 1.25);
     vec3 ro = cloudSpin(uCam), rd = cloudSpin(rw), up = normalize(ro), sunAt = cloudSpin(uSun), C = vec3(0.0); float mu = dot(rd, up), B = uBendK * (1.0 - mu * mu), T = 1.0, sum = 0.0, wsum = 0.0, t = 0.0;
-    float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))) + uJit), toward = max(dot(rd, uToSun), 0.0), silver = pow(toward, 10.0); bool fresh = true;
+    float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))) + uJit), cosS = dot(rd, uToSun), toward = max(cosS, 0.0), silver = pow(toward, 8.0), phase = dualHG(cosS); bool fresh = true;
     for (int i = 0; i < 96; i++) {
       if (t > end || T < 0.03) break;
       vec3 p = ro + rd * t + up * (B * t * t); float r = length(p), h = r - ER; vec3 pu = p / r; float m = dot(rd + up * (2.0 * B * t), pu), c = B + 0.5 * (1.0 - m * m) / r + 1e-7;
       if (h < H0) { t += upTo(H0 - h, m, c) + 0.4; fresh = true; continue; }
-      if (h > H1) { float dd = m * m - 4.0 * c * (h - H1); if (m >= 0.0 || dd < 0.0) break; t += 2.0 * (h - H1) / (-m + sqrt(dd)) + 0.4; fresh = true; continue; }
+      if (h > uTop) { float dd = m * m - 4.0 * c * (h - uTop); if (m >= 0.0 || dd < 0.0) break; t += 2.0 * (h - uTop) / (-m + sqrt(dd)) + 0.4; fresh = true; continue; }
+      if (uDark > 0.0) gDark = uDark * (1.0 - smoothstep(uGloom.w, uGloom.w + 500.0, distance(p, uGloom.xyz)));
       vec3 k = toChart(p); float edge = edgeOf(k.xy); if (edge > 1.0) break; j = fract(j + 0.61803399);
-      int lv = levelOf(k.xy, j); vec2 s = shapeAt(k, lv); float least = clamp(t * 0.0075, 1.6, 24.0);
+      float lw; int lv = levelIn(k.xy, lw); vec2 s = shapeIn(k, lv, lw); float least = clamp(t * 0.0075, 1.6, 24.0);
       if (fresh) { fresh = false; if (s.x > -least) { t += least * j; continue; } }
       if (s.x < -4.0) { t += max(-s.x * 0.90, least); continue; }                                        // clear air: as far as the next cloud
-      float lod = max(log2(t * uPix / 1.95), 0.0) + 0.4, crease, other, dn = depthIn(s, eaten(p, t, lod, true, crease));
+      float lod = max(log2(t * uPix / 1.95), 0.0) + 0.4, crease, other, dn = depthIn(s, eaten(p, pu, h, t, lod, true, crease));
       if (dn <= 0.0) { t += max(-dn * 0.45, least * (0.6 + 0.8 * j)); continue; }
-      float step_ = least * (0.7 + 0.6 * j) * (1.0 + smoothstep(8.0, 24.0, dn)), near = smoothstep(4.0, 75.0, t);
-      float a = 1.0 - exp(-uThick * mix(0.10, 1.0 + 1.1 * smoothstep(1100.0, 150.0, t), near) * smoothstep(0.0, clamp(t * 0.011, 2.0, uSharp), dn) * (1.0 - smoothstep(0.80, 1.0, edge)) * step_);
-      // Light: how much sun and sky gets this deep (glow), and which way this lump faces (is there less cloud a little closer to the sun?).
-      vec2 g = glowAt(k, lv); float dl = 4.5 + t * 0.005; vec3 pl = p + normalize(uToSun + pu * 0.55) * dl; float facing = clamp((dn - depthIn(shapeAt(toChart(pl), lv), eaten(pl, t, lod, false, other))) / dl, -1.0, 1.0);
-      vec3 key, shade; dayLight(dot(pu, sunAt), key, shade); float sky = (g.y * 0.70 + 0.34 * smoothstep(-0.7, 0.8, facing)) * (1.0 - 0.52 * crease) + 0.13 * (1.0 - crease) * (1.0 - g.y), sun = g.x * smoothstep(-0.80, 1.0, facing) * (1.0 - 0.42 * crease);
-      vec3 col = mix(uCloudShade * mix(shade * 1.60, key, 0.42), uCloudMid * mix(shade * 1.45, key, 0.70), smoothstep(0.04, 0.80, sky + 0.25 * sun));
-      col = mix(col, uCloudLit * key, smoothstep(0.06, 0.82, sun)); col += uCloudLit * key * silver * 0.30 * g.x * (1.0 - smoothstep(0.0, 14.0, dn));    // thin edges glow around the sun
+      float step_ = least * (0.7 + 0.6 * j) * (1.0 + smoothstep(8.0, 24.0, dn)) * (1.0 + 0.5 * gDark), near = smoothstep(4.0, 75.0, t);
+      float a = 1.0 - exp(-mix(uThick * mix(0.10, 1.0 + 1.1 * smoothstep(1100.0, 150.0, t), near) * smoothstep(0.0, clamp(t * 0.008, 1.8, uSharp), dn), uStormThick * mix(0.25, 1.0, near) * smoothstep(0.0, uStormSoft * mix(0.17, 1.0, smoothstep(90.0, 1100.0, t)), dn) * mix(3.0, 1.0, smoothstep(90.0, 900.0, t)), gDark) * (1.0 - smoothstep(0.80, 1.0, edge)) * step_);
+      // Light: what the sun still sends this deep, also after a few turns inside the cloud, and which way this lump and the whole tower face.
+      vec2 g = glowIn(k, lv, lw); float dl = mix(4.5 + t * 0.005, 8.0 + min(t * 0.012, 16.0), gDark); vec3 pl = p + normalize(uToSun + pu * 0.55) * dl; float rl = length(pl);
+      float facing = clamp((dn - depthIn(shapeIn(toChart(pl), lv, lw), eaten(pl, pl / rl, rl - ER, t, lod, false, other))) / dl, -1.0, 1.0);
+      float eC = dot(pu, sunAt), tw = smoothstep(-0.18, -0.02, eC) * (1.0 - smoothstep(-0.02, 0.12, eC));
+      vec3 key, shade; dayLight(eC, key, shade);
+      // Painted in tones: white where the sun falls on a head, blue-grey on the sides turned away and under the base, one soft step between. big: how the whole tower faces, not only this lump.
+      vec3 L = normalize(uToSun + pu * 0.30); float big = clamp((s.x - shapeIn(toChart(p + L * 30.0), lv, lw).x) / 30.0, -1.0, 1.0), turned = 0.52 * facing + 0.48 * big;
+      float ms2 = pow(max(g.x, 1e-4), 0.32), msSun = mix(g.x, ms2, 0.28 + 0.14 * clamp(phase * 0.38, 0.0, 1.0));
+      float powder = mix(1.0 - 0.34 * exp(-max(dn, 0.0) * 0.095), 1.0, smoothstep(0.25, 0.85, toward));
+      float lump = smoothstep(-0.65, 0.75, facing) * (1.0 - 0.50 * crease), sky = (0.30 + 0.70 * g.y) * (0.22 + 0.78 * lump), sun = msSun * powder * smoothstep(-0.38, 0.62, turned) * (1.0 - 0.34 * crease);
+      vec3 half_ = uCloudMid * mix(shade * 1.45, key, 0.80), col = mix(uCloudShade * mix(shade * 1.60, key, 0.45), half_, smoothstep(0.08, 0.60, sky + sun * 0.35 + tw * 0.35 * g.y));
+      col = mix(col, mix(half_ * 1.04, uCloudLit * key * 1.06, smoothstep(0.30, 0.66, lump)), smoothstep(0.17, 0.46, sun + tw * 0.22 * g.y));   // even in full sun a head has its softer, cooler side; at twilight the upper tops still catch warm dusk glow
+      // Thin edges with the sun behind them shine.
+      float edgeThin = exp(-max(dn, 0.0) * 0.075) * (0.28 + 0.72 * ms2);
+      float rimGlow = (silver * 0.85 + clamp(phase - 0.10, 0.0, 1.5) * 0.22) * edgeThin * smoothstep(-0.08, 0.16, eC) * (1.0 - 0.35 * crease);
+      vec3 rimTint = mix(vec3(1.24, 0.86, 0.54), vec3(0.96, 0.99, 1.06), smoothstep(0.06, 0.38, eC));
+      col += key * rimTint * rimGlow * (0.48 - 0.14 * gDark);
+      // Thunderheads (view/standing.js). How bright a place would be decides its tone, and the tone its colour: slate, steel, pale blue. Only high up, where the sun reaches, a head is white.
+      if (gDark > 0.0) {
+        // They are lit like something deep and soft, not like a wall: how much light has found its way in from the sun and from the sky, and how the big round heads turn to it.
+        // Small folds only breathe a little. (With every small bump outlined in dark a cloud looks like rock.)
+        const vec3 EYE = vec3(0.30, 0.59, 0.11); float hN = clamp((h - H0) / uTall, 0.0, 1.0), wide = sqrt(uTall / 540.0), sunny = max(dot(key, EYE), 0.02);
+        float round_ = smoothstep(-0.75, 0.85, facing), tall = smoothstep(-0.55, 0.75, big), inSun = pow(max(g.x, 1e-4), 0.36), inSky = pow(max(g.y, 1e-4), 0.55);
+        float close_ = 1.0 - smoothstep(200.0, 900.0, t), tone = inSun * (0.22 + (0.38 + 0.16 * close_) * round_ + (0.40 - 0.16 * close_) * tall) * 0.70 + inSky * (0.50 + 0.50 * round_) * 0.28 + 0.22 * (hN - 0.50) - (0.07 + 0.13 * close_) * crease - 0.07 * close_;
+        tone = clamp(tone, 0.0, 1.0) * mix(0.34, 1.0, smoothstep(0.0, 0.62, hN));
+        vec3 soft = mix(uStormDeep, uStormMid, smoothstep(0.02, 0.26, tone)); soft = mix(soft, uStormPale, smoothstep(0.22, 0.54, tone)); soft = mix(soft, uCloudLit, smoothstep(0.54, 0.98, tone));
+        col = mix(col, soft * mix(key, vec3(sunny), 0.35), gDark) + key * rimTint * rimGlow * 0.40 * gDark;
+        for (int n = 0; n < 4; n++) if (uFlash[n].w > 0.0) { float fd = distance(p, uFlash[n].xyz); col = mix(col, uStormGlow * (0.70 + 0.55 * exp(-fd / 60.0)), min(uFlash[n].w * (0.70 * exp(-fd / wide / 80.0) + 0.40 * exp(-fd / wide / 190.0)) * (1.15 - 0.75 * crease), 0.86)); }   // lightning inside: the folds stay dark, so one sees them
+      }
       C += col * a * T; sum += t * a * T; wsum += a * T; T *= 1.0 - a; t += step_;
     }
     float far = wsum > 0.0 ? sum / wsum : 6000.0; T = max(T - 0.03, 0.0) / 0.97;
-    if (wsum > 0.0) { vec3 w = uCam + rw * far; vec3 add = inAir(vec3(0.0), w, far * 0.55, 300.0); float mul = inAir(vec3(1.0), w, far * 0.55, 300.0).g - add.g; C = C * mul + add * (1.0 - T); }
+    if (wsum > 0.0) { vec3 w = uCam + rw * far; vec3 add = inAir(vec3(0.0), w, far * 0.42, 300.0); float mul = inAir(vec3(1.0), w, far * 0.42, 300.0).g - add.g; C = C * mul + add * (1.0 - T); }
     gl_FragColor = vec4(C * uFade, mix(1.0, T, uFade)); oFar = vec4(far, min(seen, 6e4), 0.0, 1.0);
   }`;
 
@@ -116,7 +149,8 @@ export class CloudPass {
     const o = { depthTest: false, depthWrite: false, toneMapped: false, vertexShader: VERT }, V = () => ({ value: null }), M = () => ({ value: new THREE.Matrix4() });
     const view = this.view = { uInvProj: M(), uCamWorld: M(), uNear: { value: new THREE.Vector4() }, tDepth: V(), uPx: { value: new THREE.Vector2() } };
     this.march = new THREE.ShaderMaterial({ ...o, fragmentShader: MARCH, uniforms: { ...paintUniforms, ...dials, uCloudLit: air.uCloudLit, uCloudMid: air.uCloudMid, uCloudShade: air.uCloudShade, ...view,
-      uToSun: { value: new THREE.Vector3() }, uMove: { value: new THREE.Vector3() }, uFade: { value: 1 }, uJit: { value: 0 }, uBendK: { value: 0 }, uPix: { value: 0.001 }, uReach: { value: 4000 } } });
+      uToSun: { value: new THREE.Vector3() }, uMove: { value: new THREE.Vector3() }, uFade: { value: 1 }, uJit: { value: 0 }, uBendK: { value: 0 }, uPix: { value: 0.001 }, uReach: { value: 4000 }, uDark: { value: 0 }, uGloom: { value: new THREE.Vector4() }, uTop: { value: 340 }, uTall: { value: 540 },   // above uTop there is no cloud at the moment · uTall: how high thunderheads are, from dark foot to white head
+      uFlash: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] } } });
     this.settle = new THREE.ShaderMaterial({ ...o, fragmentShader: SETTLE, uniforms: { ...view, tNew: V(), tNewFar: V(), tOld: V(), tOldFar: V(), uWas: M(), uKeep: { value: 0 } } });
     this.join = new THREE.ShaderMaterial({ ...o, depthTest: true, depthWrite: true, depthFunc: THREE.AlwaysDepth, fragmentShader: JOIN, uniforms: { ...view, tCol: V(), tInfo: V(), tCloud: V(), tFar: V() } });
     const g = this.geo = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));

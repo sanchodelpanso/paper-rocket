@@ -1,13 +1,14 @@
 // Asia: its own fine map of the coast, the shape of its shores, its limestone towers and sand seas, its climate, farm land, woods and plants. Pure
 // maths, no three.js (also runs in Node). Asia here is everything east of Europe's border (europe.js, inEurope), from the Red Sea to New Guinea and the
 // Bering Strait. Mountains and volcanoes are in ranges.js, rivers and lakes in inlandAsia.js and inlandSiberia.js (made by tools/inlandasia.mjs).
+import { PER_DEG, GROWN } from './size.js';
 import { smooth, clamp, noise } from './ridges.js';
 import { mapOf, mapCoast, most, boxesNear, soft, euroShare, inEurope } from './europe.js';
 
-const M = 6000 * Math.PI / 180, D2R = Math.PI / 180;   // metres per degree
+const M = PER_DEG, D2R = Math.PI / 180;   // metres per degree
 
 // The coast map (last in assets/earth.json, made by tools/earth.mjs), like Europe's: signed metres to the sea, 10 m a cell from north to south.
-export const COAST_AS = mapOf({ lat0: -12, lat1: 66, lon0: 32, lon1: 164.02, dlat: 0.1, dlon: 0.14, far: 400 });
+export const COAST_AS = mapOf({ lat0: -12, lat1: 66, lon0: 32, lon1: 164.02, dlat: 0.1 / GROWN, dlon: 0.14 / GROWN, far: 400 });
 export const asiaShare = (lat, lon) => (lat < -12 || lat > 66 || lon < 32 || lon > 164 ? 0 : smooth(-12, -10.8, lat) * (1 - smooth(64, 66, lat)) * smooth(32, 33.2, lon) * (1 - smooth(162.4, 164, lon)));
 export const asiaCoast = (A, lat, lon) => mapCoast(COAST_AS, A, lat, lon);
 
@@ -77,7 +78,7 @@ function wander(lat, lon) {
 }
 
 // The largest box a place lies in, as `most` gives it, but with wandering edges: up to `k` of the way for boxes over 7 degrees wide, less for small ones, or Bali's rice would slide into the sea.
-function roam(list, lat, lon, e, k, turn = false) {
+export function roam(list, lat, lon, e, k, turn = false) {   // (Africa uses it, too)
   const near = boxesNear(list, lat, lon, 6); if (!near.length) return 0; const w = wander(lat, lon), wa = turn ? w[1] : w[0], wb = turn ? -w[0] : w[1]; let m = 0;
   for (const [a, b, c, d, q = 1] of near) {
     if (q <= m) continue; const s = k * Math.min(1, Math.min(b - a, d - c) / 7), x = lat + wa * s, y = lon + wb * s;
@@ -96,8 +97,8 @@ export const dryAsia = (lat, lon, edge = 1, wa = 0, wb = 0) => (lon < 33 || lon 
 // Seas of sand among them: dunes as tall as a house, with a long back and a steep, sharp-edged front.
 export const DUNES = [[17, 23.4, 45.2, 56], [26.4, 29.6, 38.4, 43.6, 0.8], [36.9, 40.6, 77.6, 88.6], [37.7, 41.4, 56, 62.4, 0.8], [41.6, 44.4, 60.6, 66.4, 0.7], [25.2, 28.6, 69.2, 73, 0.75], [38.8, 41.6, 99.4, 105.6, 0.9], [29.4, 31.6, 57.6, 60, 0.8]];
 export const sandSea = (lat, lon) => (lon < 37 || lon > 107 || lat < 16 || lat > 45.5 ? 0 : roam(DUNES, lat, lon, 0.9, 0.9));
-export function duneAt(lat, lon) {   // m over the plain
-  const s = sandSea(lat, lon); if (s <= 0) return 0;
+export function duneAt(lat, lon, s = sandSea(lat, lon)) {   // m over the plain; s: how much of a sand sea the place is
+  if (s <= 0) return 0;
   const x = lon * M * Math.cos(lat * D2R), y = lat * M, u = 0.88 * x + 0.47 * y + 26 * noise(x / 210, y / 210, 61), v = 0.88 * y - 0.47 * x;
   const saw = (p, k) => { const f = p - Math.floor(p); return f < k ? smooth(0, 1, f / k) * 0.55 + 0.45 * f / k : 1 - Math.pow((f - k) / (1 - k), 0.8); };   // up the long back, over a sharp crest, down the front
   const big = saw(u / 92 + 0.5 * noise(u / 150, v / 88, 62) + 0.2 * noise(u / 70, v / 40, 63), 0.7), small = saw(u / 41 + 0.5 * noise(u / 74, v / 42, 64) + 0.3, 0.68);
@@ -111,7 +112,7 @@ export const mildAsia = (lat, lon) => (lat < 50 || (lon < 60 && lon > -168) ? 0 
 const STEPPE_AS = [
   [46, 51.4, 49, 84, 0.95], [44.4, 50.4, 88, 120], [30, 38.4, 45.5, 61.4, 0.9], [30, 37.4, 61, 70, 0.9], [31, 37, 35.8, 44, 0.75],     // Kazakhstan, Mongolia, Iran, Afghanistan, Syria and Jordan
   [24.6, 33, 61, 72.6, 0.85], [23, 28.8, 71, 76.4, 0.7], [14.4, 21, 74.6, 79, 0.62], [35.4, 40.4, 104, 111.6, 0.7], [36, 39.6, 96, 103, 0.8],   // the Indus, Rajasthan, the Deccan, the loess land, Gansu
-  [42.6, 45.6, 68, 82, 0.8], [13, 17.4, 43.4, 45.6, 0.6], [20, 22.6, 94.4, 96, 0.5],                                             // the Seven Rivers, Yemen, the dry middle of Burma
+  [42.6, 45.6, 68, 82, 0.8], [13, 17.4, 43.4, 45.6, 0.6], [19, 24.4, 92.2, 97],                                             // the Seven Rivers, Yemen, the dry middle of Burma
 ];
 export const steppeAsia = (lat, lon) => (lon < 34 || lon > 122 || lat < 12 || lat > 53 ? 0 : roam(STEPPE_AS, lat, lon, 1.3, -1));
 // The high plain of Tibet and the bare valleys round it: short golden grass.

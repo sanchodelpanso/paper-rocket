@@ -2,12 +2,13 @@
 // South: Antarctica's ice sheet, thin at its edge and rising like a flattened drop of honey toward the middle, and the ice
 // shelves, flat tongues of it that float on the sea (the coast map counts them as land: tools/earth.mjs fills SHELVES in).
 // North: the sea ice that closes the Arctic Ocean round the pole, a white plate a metre above the water with a ragged edge.
+import { PER_DEG } from './size.js';
 import { smooth, clamp, noise } from './ridges.js';
 
-const D2R = Math.PI / 180, M = 6000 * D2R;
+const D2R = Math.PI / 180, M = PER_DEG;
 
 // The coast maps round the poles in assets/earth.json: squares of n cells, cell metres each, with the pole in the middle.
-export const POLAR = { n: 280, cell: 24 };
+export const POLAR = { n: 560, cell: 24 };
 // Signed metres to the coast in one of them (+ land). A: its bytes, up: +1 for the north, -1 for the south.
 export function polarCoast(A, up, lat, lon) {
   const r = (90 - up * lat) * M, a = lon * D2R, { n, cell } = POLAR, fx = clamp(r * Math.sin(a) / cell + n / 2 - 0.5, 0, n - 1.001), fy = clamp(r * Math.cos(a) / cell + n / 2 - 0.5, 0, n - 1.001);
@@ -33,7 +34,7 @@ const polar = (lat, lon) => { const r = (90 + lat) * M, a = lon * D2R; return [r
 
 // A map round the South Pole, 36 m a cell: how far inland the ice stands on ground (m from where it starts to float or meets
 // the sea), and how much a place is shelf.
-const N = 188, CELL = 36, HALF = N * CELL / 2; let inland = null, shelf = null;
+const N = 376, CELL = 36, HALF = N * CELL / 2; let inland = null, shelf = null;
 export function buildIce(coast) {
   const on = new Uint8Array(N * N), sh = new Float32Array(N * N), D = new Float32Array(N * N), rings = Object.values(SHELVES);
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
@@ -43,7 +44,8 @@ export function buildIce(coast) {
   // Distance by sweeping back and forth (steps to the 8 neighbours and the knight's moves: true within 3%).
   const NB = [[-1, 0, 1], [0, -1, 1], [-1, -1, Math.SQRT2], [1, -1, Math.SQRT2], [-2, -1, Math.sqrt(5)], [-1, -2, Math.sqrt(5)], [1, -2, Math.sqrt(5)], [2, -1, Math.sqrt(5)]];
   for (let k = 0; k < N * N; k++) D[k] = on[k] ? 1e6 : 0;
-  const relax = (i, j, s) => { const k = j * N + i; let v = D[k]; for (const [a, b, w] of NB) { const p = i + a * s, q = j + b * s; if (p >= 0 && q >= 0 && p < N && q < N) v = Math.min(v, D[q * N + p] + w); } D[k] = v; };
+  const A = NB.map(n => n[0]), B = NB.map(n => n[1]), L = NB.map(n => n[2]);
+  const relax = (i, j, s) => { const k = j * N + i; let v = D[k]; if (!v) return; for (let e = 0; e < 8; e++) { const p = i + A[e] * s, q = j + B[e] * s; if (p >= 0 && q >= 0 && p < N && q < N) v = Math.min(v, D[q * N + p] + L[e]); } D[k] = v; };
   for (let pass = 0; pass < 2; pass++) { for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) relax(i, j, 1); for (let j = N - 1; j >= 0; j--) for (let i = N - 1; i >= 0; i--) relax(i, j, -1); }
   const soft = A => { const B = new Float32Array(N * N); for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) { const k = j * N + i; B[k] = (4 * A[k] + 2 * (A[k - 1] + A[k + 1] + A[k - N] + A[k + N]) + A[k - N - 1] + A[k - N + 1] + A[k + N - 1] + A[k + N + 1]) / 16; } return B; };
   inland = soft(soft(soft(D))).map(v => v * CELL); shelf = soft(soft(sh));

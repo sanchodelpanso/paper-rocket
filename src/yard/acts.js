@@ -8,6 +8,7 @@ import { CONTOUR, G0, G1, LEN } from '../garage/solidMotorView.js';
 import { Burner } from '../garage/liquidRig.js';
 import { MEDIUM, WIDE } from '../garage/liquidShape.js';
 import { SEP, SHAKE, airAt } from '../garage/vacuumRace.js';
+import { AIR } from '../sim/size.js';
 import { Flutter, shell, spread as fan } from '../garage/vacuumRig.js';
 import { HOT, Stream } from '../garage/stream.js';
 import { Arrow, matte, mesh, paint } from '../garage/things.js';
@@ -66,7 +67,7 @@ function burner(I, M, wide) {
   return {
     core, top, B, begin() { if (wide) light(true); }, press(on) { st.hold = on; if (!wide) light(on); else if (on) L.play('servo', 0.2, 0.8); },
     update(dt) {
-      if (wide) { st.h = clamp(st.h + (st.hold && B.lit ? 340 : -300) * dt, 0, 1300); B.pa = Math.max(0.004, airAt(st.h)); I.space = soft(260, 950, st.h); L.tag('act', st.h > 990 ? 'space' : `${Math.round(st.h / 20) * 20} m up`, () => I.point(-1.15, top - 1.1, 0.4), { side: 'l', col: '#9fdcff' }); if (st.h > 1150 && !I.told) { L.shout('It fits!', 'good small', 1.6); L.play('checkpoint', 0.45); I.learn(0.5); } }
+      if (wide) { st.h = clamp(st.h + (st.hold && B.lit ? 340 : -300) * AIR * dt, 0, 1300 * AIR); B.pa = Math.max(0.004, airAt(st.h)); I.space = soft(260 * AIR, 950 * AIR, st.h); L.tag('act', st.h > 990 * AIR ? 'space' : `${Math.round(st.h / 50) * 50} m up`, () => I.point(-1.15, top - 1.1, 0.4), { side: 'l', col: '#9fdcff' }); if (st.h > 1150 * AIR && !I.told) { L.shout('It fits!', 'good small', 1.6); L.play('checkpoint', 0.45); I.learn(0.5); } }
       if (B.lit && !st.was) { L.play('ignition', 0.5, 1.1); L.rig.shake = 0.5; } st.was = B.lit; st.on = B.lit ? st.on + dt : 0; if (!wide && st.on > 0.9) I.learn(0.1); if (B.wantF && !B.lit && B.pile > 0.35) B.spark(); const up = 0.5 * B.push * (1 - 0.35 * +wide); st.v += ((up - I.lift) * 120 - st.v * 9) * dt; I.lift += st.v * dt; I.x = 0.012 * B.k * Math.sin(L.t * 53); B.S.at.copy(I.point(0, yt)); flap?.step(dt, !!B.info?.off && B.k > 0.4, B.info?.xs || 0); B.step(dt); L.loop('rocket', 0.5 * Math.min(1, B.k * 1.2) * (wide ? 0.25 + 0.75 * B.pa : 1), 0.95, 0.08); if (B.k > 0.4) L.rig.shake = Math.max(L.rig.shake, 0.08);
     }, end() { for (const x of [B.S.g, B.S.body, B.S.blaze]) L.fx.remove(x); L.loop('rocket', 0, 1, 0.2); drop(core); } };
 }

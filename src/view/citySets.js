@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { R, WATER, dirOfGeo, geoOfDir, heightDir } from '../sim/planet.js';
 import { meshHeightDir, tileOfDir } from '../sim/tiles.js';
+import { PLACES, townOf } from '../sim/places.js';
 import { CITIES_SA, geoIn, hillAt, shoreLine, inland } from '../sim/southamerica.js';
 import { townRadius } from '../sim/townplan.js';
 import { STADIUM } from '../sim/stadium.js';
@@ -17,7 +18,7 @@ const Y = new THREE.Vector3(0, 1, 0), V3 = a => new THREE.Vector3(a[0], a[1], a[
 // kinds, byTile, clears: decor's. addMover(obj, dir, run, range): something shown and moved while the camera is near.
 export function addCitySets({ kinds, byTile, clears, models, addMover, plans }) {
   const r = rng(6151);
-  for (const c of CITIES_SA) {
+  for (const c of [...CITIES_SA, ...PLACES.map(townOf).filter(Boolean)]) {
     const dirAt = (x, y) => dirOfGeo(...geoIn(c, x, y)), at = (x, y) => V3(dirAt(x, y)), F = { dir: dirAt }, up = (x, y) => { const d = dirAt(x, y); return meshHeightDir(d[0], d[1], d[2]); }, land = (x, y) => { const d = dirAt(x, y); return heightDir(d[0], d[1], d[2]); };
     const facing = (d, x, y, fx, fy) => { const q = at(x + fx, y + fy).sub(d); return yawFor(d, [q.x, q.y, q.z]); };
     // One model at (x, y), its front toward (fx, fy). h: the height its foot stands on (else the ground there).
@@ -111,23 +112,25 @@ export function addCitySets({ kinds, byTile, clears, models, addMover, plans }) 
       near.push(B => {
         const step = 0.9, n = Math.floor(len / step), G = [], hs = i => (G[i] ||= [IN, IN + W].map(o => { const [x, y] = on(i * step, o); return up(x, y); })), h = (i, o) => { const [a, b] = hs(i); return Math.max(a, b - 0.6) + (b - a) * (o - IN) / W * 0.5; };
         const band = (f, g, lift, color) => { const rows = []; for (let i = 0; i <= n; i++) { const a = f(i * step), b = g(i * step), p = on(i * step, a), q = on(i * step, b); rows.push([p[0], p[1], h(i, a), q[0], q[1], h(i, b)]); } B.strip(F, rows, lift, color); };
-        band(() => IN, () => IN + W, 0.4, col.white); band(() => IN - 0.02, () => IN, 0.4, col.kerb);
+        band(() => IN, () => IN + W, 0.4, Q.plain ? col.brick : col.white); band(() => IN - 0.02, () => IN, 0.4, col.kerb);
         { const rows = []; for (let i = 0; i <= n; i++) { const p = on(i * step, IN - 0.05), q = on(i * step, IN); rows.push([p[0], p[1], h(i, IN) - 1.4, q[0], q[1], h(i, IN) + 0.4]); } B.strip(F, rows, 0, col.kerb); }
+        if (Q.plain) { for (const o of [0.5, W - 0.9]) band(() => IN + o, () => IN + o + 0.4, 0.43, col.white); return; }   // a plain one of warm stone with pale edges: the waves belong to Rio
         for (let k = 0; k < 3; k++) { const m = IN + 0.95 + k * 1.75, wave = (s, d) => m + d + 0.52 * Math.sin(s * 0.92) + 0.12 * Math.sin(s * 1.84); band(s => wave(s, -0.42), s => wave(s, 0.42), 0.43, col.black); }
       });
     }
 
     // ---------- Ropes and rails ----------
-    for (const [a, b, look] of S.cable || []) {
+    for (const [a, b, look, o = {}] of S.cable || []) {   // o, for lines given whole: via [[x, y]…] the pylons between the ends, stations [first, last]: a station stands there instead of a pylon
       const ends = [a, b].map(([x, y], i) => { const near = S.statue?.at && Math.hypot(S.statue.at[0] - x, S.statue.at[1] - y) < 26; return look === 'rio' ? top(x, y, i || Math.hypot(x - 134, y + 60) < 5 ? 10 : 0) : near ? [x, y, up(x, y)] : [x, y, up(x, y)]; });
       const [A, Z] = ends, dx = Z[0] - A[0], dy = Z[1] - A[1], L = Math.hypot(dx, dy), fx = dx / L, fy = dy / L, posts = [A];
-      if (look !== 'rio') { const n = Math.max(1, Math.round(L / 34)); for (let k = 1; k < n; k++) { const x = A[0] + dx * k / n, y = A[1] + dy * k / n; posts.push([x, y, up(x, y)]); } }
-      posts.push(Z); for (const [x, y, h] of posts) set('cable_pylon', x, y, fx, fy, { h, sink: 0.5, room: 6 });
-      const way = u => { const f = u * (posts.length - 1), i = Math.min(posts.length - 2, Math.floor(f)), k = f - i, P = posts[i], N = posts[i + 1], l = Math.hypot(N[0] - P[0], N[1] - P[1], N[2] - P[2]); return [P[0] + (N[0] - P[0]) * k, P[1] + (N[1] - P[1]) * k, P[2] + (N[2] - P[2]) * k + 12.5 - 4 * k * (1 - k) * l * 0.05]; };
+      if (o.via) for (const [x, y] of o.via) posts.push([x, y, up(x, y)]); else if (look !== 'rio') { const n = Math.max(1, Math.round(L / 34)); for (let k = 1; k < n; k++) { const x = A[0] + dx * k / n, y = A[1] + dy * k / n; posts.push([x, y, up(x, y)]); } }
+      posts.push(Z); const last = posts.length - 1, tops = posts.map((_, i) => (o.stations && (i === 0 && o.stations[0] || i === last && o.stations[1]) ? 4.9 : 12.5));
+      posts.forEach(([x, y, h], i) => (tops[i] < 5 ? set('lpb_station', x, y, fy, -fx, { h, sink: 0.1, room: 9 }) : set('cable_pylon', x, y, fx, fy, { h, sink: 0.5, room: 6 })));
+      const way = u => { const f = u * (posts.length - 1), i = Math.min(posts.length - 2, Math.floor(f)), k = f - i, P = posts[i], N = posts[i + 1], l = Math.hypot(N[0] - P[0], N[1] - P[1], N[2] - P[2]); return [P[0] + (N[0] - P[0]) * k, P[1] + (N[1] - P[1]) * k, P[2] + (N[2] - P[2]) * k + tops[i] + (tops[i + 1] - tops[i]) * k - 4 * k * (1 - k) * l * 0.05]; };
       near.push(B => { for (const side of [-2.3, 2.3]) { const n = 14 * (posts.length - 1), P = []; for (let i = 0; i <= n; i++) { const [x, y, h] = way(i / n); P.push([x + fy * side, y - fx * side, h]); } B.rope(F, P, 0.09, col.rope); } });
-      const kind = { rio: 'cable_car', ccs: 'cable_car_b', bog: 'cable_car_c' }[look], m = models[kind], n = Math.max(2, Math.round(L / 45)), speed = 7;
+      const cabs = ({ rio: ['cable_car'], ccs: ['cable_car_b'], bog: ['cable_car_c'], lpb: ['cable_car_d', 'cable_car_e'] }[look] || []).map(k => models[k]).filter(Boolean), m = cabs[0], n = Math.max(2, Math.round(L / 45)), speed = 7;
       if (m) {
-        const g = new THREE.Group(), cars = Array.from({ length: n }, () => { const q = new THREE.Mesh(m.geo, m.mat); q.castShadow = true; g.add(q); return q; }), all = Math.hypot(L, Z[2] - A[2]);
+        const g = new THREE.Group(), cars = Array.from({ length: n }, (_, i) => { const k = cabs[i % cabs.length], q = new THREE.Mesh(k.geo, k.mat); q.castShadow = true; g.add(q); return q; }), all = Math.hypot(L, Z[2] - A[2]);
         addMover(g, at((A[0] + Z[0]) / 2, (A[1] + Z[1]) / 2), t => cars.forEach((q, i) => { const w = ((t * speed / all + i * 2 / n) % 2 + 2) % 2, u = w < 1 ? w : 2 - w, side = w < 1 ? 2.3 : -2.3, [x, y, h] = way(u), d = at(x + fy * side, y - fx * side); q.position.copy(d).multiplyScalar(R + h); q.quaternion.setFromUnitVectors(Y, d).multiply(new THREE.Quaternion().setFromAxisAngle(Y, facing(d, x + fy * side, y - fx * side, fx, fy))); }), 1400);
       }
     }
@@ -152,7 +155,7 @@ export function addCitySets({ kinds, byTile, clears, models, addMover, plans }) 
 }
 
 // Ribbons with the light that falls on their own slope, posts and ropes.
-class SetStrips extends Strips {
+export class SetStrips extends Strips {
   tri(a, b, c) { this.idx.push(a, b, c); }
   point(F, x, y, h, n, color) { const d = F.dir(x, y), q = R + h; this.pos.push(d[0] * q, d[1] * q, d[2] * q); this.nor.push(...n); this.col.push(color.r, color.g, color.b); return this.pos.length / 3 - 1; }
   // A ribbon through rows of two points, its light side away from the planet (or, where it stands upright, on both sides).

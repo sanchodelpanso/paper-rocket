@@ -1,16 +1,16 @@
-// Speed up to catch up? Two ships on the same circle, the blue one 40° ahead. Speeding up lifts the other side of the path: a longer way round, slower up
+// Speed up to catch up? Two ships on the same circle, the blue one 22° ahead. Speeding up lifts the other side of the path: a longer way round, slower up
 // there, and after one lap the gap has more than doubled. Braking a little drops it: a shorter, faster way round, and after one lap the two meet.
-// Frame: orbit (km). Everything flies by Kepler's laws (Lap in _orbit.js), so it can also run backwards; one lap of 285 s takes ~9 s, and time stands
-// still while the engine burns. True numbers: 3 km up, 198 m/s; +9 m/s: 6 km become 15; −8.3 m/s: they meet; −12.8 m/s: into the air.
+// Frame: orbit (km). Everything flies by Kepler's laws (Lap in _orbit.js), so it can also run backwards; one lap of 338 s takes ~9 s, and time stands
+// still while the engine burns. True numbers: 4 km up, 297 m/s; +9 m/s: 6 km become 16; −6.5 m/s: they meet; −9.8 m/s: into the air.
 import * as THREE from 'three';
 import { Confetti } from '../../garage/fair.js';
 import { Halo } from '../../garage/solidAir.js';
 import { lathe, mesh, paint } from '../../garage/things.js';
 import { Flame } from '../../view/flame.js';
 import { circle } from '../lines.js';
-import { AIR, Bits, Comet, Craft, Eye, Lap, Line, RE, TAU, Trail, V, Way, clamp, ease, flat, lapOf, onCircle, pill, GM, smooth, speedAt, tall, wrap } from './_orbit.js';
+import { AIR, Bits, Comet, Craft, Eye, Lap, Line, RE, SKY, TAU, Trail, V, Way, clamp, ease, flat, lapOf, onCircle, pill, GM, smooth, speedAt, tall, wrap } from './_orbit.js';
 
-const RC = RE + 3, T0 = lapOf(RC), PI = Math.PI, AHEAD = 40 * PI / 180, MINE = '#ff9a3c', BLUE = '#4f9cf0', PALE = '#8cc4ff', GREEN = '#8bea6a', AMBER = '#ffc94d', CORAL = '#ff8267', CREAM = '#fff1c4', COLORS = ['#4f9cf0', '#5cc46a', '#b07cf0', '#f05c7c'];
+const RC = RE + 4, T0 = lapOf(RC), PI = Math.PI, AHEAD = 22 * PI / 180, MINE = '#ff9a3c', BLUE = '#4f9cf0', PALE = '#8cc4ff', GREEN = '#8bea6a', AMBER = '#ffc94d', CORAL = '#ff8267', CREAM = '#fff1c4', COLORS = ['#4f9cf0', '#5cc46a', '#b07cf0', '#f05c7c'];
 const km = a => (Math.abs(a) * RC).toFixed(1) + ' km';
 
 // A small round ship, its nose toward +y: a fat body, a window, two short wings and a lamp on the nose.
@@ -25,7 +25,7 @@ const SHAPE = [[0, 1.95], [0.3, 1.62], [0.72, 1], [0.87, 0.35], [1.9, 0.35], [1.
 
 export default {
   frame: 'orbit', hour: 6.6, title: 'Speed up to catch up?', limit: [60, 14, 44],
-  view: { at: [0, -0.6, 0], w: 21, h: 21, az: -20, el: 15, fov: 34 },
+  view: { at: [0, -0.6, 0], w: 36, h: 36, az: -20, el: 15, fov: 34 },
   take: '<b>Brake to catch up!</b> You drop onto a lower path, and that way round is shorter and faster.',
   build(L) {
     const S = { t: 0, t0: 0, state: 'see', pace: 15, dv: 0, flip: 0, face: 1, side: 0, heat: 0, flash: 0, wins: 0, best: 1e9, tone: 0, tries: 0, col: 0 }, eye = new Eye(L, { az: -20, el: 15 }), u = V(), me = {}, it = {}, m1 = {}, i1 = {};
@@ -36,13 +36,13 @@ export default {
     const gap = () => wrap(me.th - it.th), place = () => { mine.at(S.t - S.t0, me); blue.at(S.t, it); };
     // Where the two are when I have been round once more. g > 0: it is still ahead.
     function later() { mine.at(mine.T, m1); blue.at(S.t0 + mine.T, i1); return S.g = wrap(m1.th - i1.th); }
-    function burn(dv) { const o = mine.at(S.t - S.t0), k = (o.v + dv) / o.v; mine.from({ x: o.x, y: o.y, vx: o.vx * k, vy: o.vy * k }); S.t0 = S.t; S.dv += dv; L.hinted = true; later(); if (mine.P.lo < RE + 0.42 || mine.P.hi > (S.free ? 14 : 12)) { S.cut = true; L.play('tick', 0.5); } }
+    function burn(dv) { const o = mine.at(S.t - S.t0), k = (o.v + dv) / o.v; mine.from({ x: o.x, y: o.y, vx: o.vx * k, vy: o.vy * k }); S.t0 = S.t; S.dv += dv; L.hinted = true; later(); if (mine.P.lo < RE + 0.42 * SKY || mine.P.hi > RC + (S.free ? 6.5 : 4)) { S.cut = true; L.play('tick', 0.5); } }
     function rewind(say) { S.state = 'back'; S.k = 0; S.from = S.t; if (say) L.say(say); L.play('servo', 0.3, 1.7); S.face = 1; }
     function ready() { S.state = 'wait'; S.o0 = mine.at(S.t - S.t0, {}); mine.from(S.o0); S.t0 = S.tr = S.t; S.dv = 0; S.gave = false; S.idle = 0; later(); }
     // The exact push: with this one they meet to the metre. (The hand only has to be right within 600 m.)
     function exact() { const T = T0 * (1 - wrap(me.th - it.th) / TAU), a = Math.cbrt(GM * (T / TAU) ** 2) / 1000; mine.from(onCircle(RC, me.th, speedAt(RC, a))); S.t0 = S.t; later(); }
     function caught() { S.state = 'met'; if (!S.free) { L.show(slow, false); keep(GREEN); } S.met = 0; S.wins++; S.flash = 2.6; L.play('win', 0.5); L.shout(S.wins > 1 ? `Caught! ×${S.wins}` : 'Caught!', 'good', 1.6); const D = L.rig.dist; paper.burst(u.set(it.x, it.y, 0), 90, { up: D * 0.06, wide: D * 0.07, size: D * 2.4, floor: -99 }); if (S.free) pill(L, `Caught: <b style="color:${AMBER}">${S.wins}</b>`); }
-    function newOne() { S.col = (S.col + 1) % COLORS.length; b.paint(COLORS[S.col]); const back = Math.random() < 0.4, g = (back ? -(18 + Math.random() * 16) : 24 + Math.random() * 34) * PI / 180; blue.from(onCircle(RC, me.th - g)); S.t = 0; mine.from(onCircle(RC, me.th)); S.t0 = 0; other.pop = 0; S.state = 'roam'; S.seen = 0; S.dv = 0; L.play('pop', 0.5, 1.2); }
+    function newOne() { S.col = (S.col + 1) % COLORS.length; b.paint(COLORS[S.col]); const back = Math.random() < 0.4, g = (back ? -(14 + Math.random() * 12) : 18 + Math.random() * 26) * PI / 180; blue.from(onCircle(RC, me.th - g)); S.t = 0; mine.from(onCircle(RC, me.th)); S.t0 = 0; other.pop = 0; S.state = 'roam'; S.seen = 0; S.dv = 0; L.play('pop', 0.5, 1.2); }
     // Free play: when do the two come nearest to each other on the next round?
     function nearest() { const T = Math.max(mine.T, T0) * 1.2, t1 = S.t - S.t0, N = 90; let best = 1e9, at = 0, was = 1e9; for (let i = 1; i <= N; i++) { const h = T * i / N; mine.at(t1 + h, m1); blue.at(S.t + h, i1); const d = Math.hypot(m1.x - i1.x, m1.y - i1.y); if (d < best) { best = d; at = h; } else if (best < 0.45 && d > was) break; was = d; } let w = T / N; for (let i = 0; i < 9; i++) { w *= 0.6; for (const h of [at - w, at + w]) { mine.at(t1 + h, m1); blue.at(S.t + h, i1); const d = Math.hypot(m1.x - i1.x, m1.y - i1.y); if (d < best) { best = d; at = h; } } } mine.at(t1 + at, m1); blue.at(S.t + at, i1); return best; }
     const dashed = (line, o, k, c) => { line.alpha = k; if (k < 0.01) return; const f = craft.k, ca = Math.cos(o.a - PI / 2), sa = Math.sin(o.a - PI / 2); line.clear(); for (const [x, y] of RIM) line.add(o.x + (x * ca - y * sa) * f, o.y + (x * sa + y * ca) * f, 0); if (c) line.color(c); };
@@ -73,16 +73,16 @@ export default {
         const goal = push ? 0.3 : S.state === 'see' ? L.stepId === 'see' ? 15 : 1.4 : S.state === 'wait' ? 0.2 : S.state === 'fly' ? T / 8.6 * (S.zone === 2 ? smooth(1, 0.94, (S.t - S.t0) / T) * 0.55 + 0.45 : 1) : S.state === 'end' ? 1.2 : S.state === 'met' ? S.free ? 13 : 3.2 : S.state === 'low' ? 2 : 26; S.pace += (goal - S.pace) * ease(goal < S.pace ? 10 : 2.2, dt); if (S.state !== 'back') S.t += dt * S.pace;
         if (S.state === 'fly') {
           const tau = S.t - S.t0; if (!S.told && tau > T * 0.46) { S.told = 1; const v = Math.round(me.v * 3.6 / 10) * 10; L.pop(S.dv > 0 ? `Only ${v} km/h up here` : `${v} km/h down here!`, u.set(me.x, me.y - 0.7, 0), S.dv > 0 ? 'bad' : ''); L.play('hoop', 0.35, S.dv > 0 ? 0.8 : 1.2); }
-          if (S.zone === 3 && (me.r < RE + 0.62 || (tau > T * 0.5 && me.r < AIR))) { S.state = 'low'; S.wait = 0; L.shout('Too low!', 'bad', 1.2); L.play('miss', 0.5); }
+          if (S.zone === 3 && (me.r < RE + 0.62 * SKY || (tau > T * 0.5 && me.r < AIR))) { S.state = 'low'; S.wait = 0; L.shout('Too low!', 'bad', 1.2); L.play('miss', 0.5); }
           else if (tau >= T) { S.t = S.t0 + T; place(); if (S.quick) { S.state = 'end'; } else { const g = gap(); if (Math.abs(g) * RC < 0.7) caught(); else if (g > 0) { S.tries++; ready(); L.say(Math.abs(S.g) * RC < 0.62 ? `Closer: only <b>${km(g)}</b> now. Stay on this path for <b>one more lap</b>!` : `Closer: only <b>${km(g)}</b> now. Brake a little more, or just fly on.`); L.play('hoop', 0.4); } else { S.tries++; rewind('Too much: you came out <b>in front</b>. Back, and brake a little less!'); L.shout('Too far!', 'bad', 1.2); } } }
         } else if (S.state === 'low') { S.wait += dt; if (S.wait > 1.1) rewind('Too low: that path scrapes <b>the air</b>. Brake a little less!'); }
         else if (S.state === 'back') { S.k = Math.min(1, S.k + dt / 1.15); S.t = S.from + (S.tr - S.from) * smooth(0, 1, S.k); if (S.k >= 1) { S.t0 = S.t; mine.from(S.o0); way.color(MINE); S.tone = 0; ready(); } }
         else if (S.state === 'met') { S.met += dt; if (S.met > 1 && !S.pushed) { S.pushed = true; S.puff = 0.55; if (!S.free) L.say('A little push forward again, and now you fly <b>side by side</b>.'); } mine.from(onCircle(RC, blue.at(S.t, it).th)); S.t0 = S.t; if (S.free && S.met > 3) { S.pushed = false; newOne(); } }
-        place(); const D = Math.hypot(me.x - it.x, me.y - it.y); if (roam) { S.near = mine.P.e > 0.002 ? nearest() : 9; if (D < 0.4 && other.pop > 0.8 && !push) caught(); if (mine.P.lo < AIR && (me.r < RE + 0.6 || (me.r < AIR && me.x * me.vx + me.y * me.vy > 0))) { if (!S.gone) { S.gone = 1; L.shout('Too low!', 'bad', 1.2); L.play('miss', 0.5); } } if (S.gone && (S.gone += dt) > 2) { S.gone = 0; mine.from(onCircle(RC, me.th)); S.t0 = S.t; craft.pop = 0; L.play('pop', 0.5); } }
+        place(); const D = Math.hypot(me.x - it.x, me.y - it.y); if (roam) { S.near = mine.P.e > 0.002 ? nearest() : 9; if (D < 0.4 && other.pop > 0.8 && !push) caught(); if (mine.P.lo < AIR && (me.r < RE + 0.6 * SKY || (me.r < AIR && me.x * me.vx + me.y * me.vy > 0))) { if (!S.gone) { S.gone = 1; L.shout('Too low!', 'bad', 1.2); L.play('miss', 0.5); } } if (S.gone && (S.gone += dt) > 2) { S.gone = 0; mine.from(onCircle(RC, me.th)); S.t0 = S.t; craft.pop = 0; L.play('pop', 0.5); } }
         // The ships. Side by side when they are together.
         S.side += ((S.state === 'met' ? 1 : smooth(1.5, 0.3, D)) - S.side) * ease(7, dt); craft.pop += (1 - craft.pop) * ease(8, dt); other.pop += ((S.free && S.state === 'met' && S.met > 2.5 ? 0 : 1) - other.pop) * ease(8, dt); const q = S.side * craft.size * 0.42 || 0; craft.set(me.x - Math.cos(me.th) * q, me.y - Math.sin(me.th) * q, me.a, S.flip); other.set(it.x + Math.cos(it.th) * q, it.y + Math.sin(it.th) * q, it.a); a.g.position.z = q * 0.6; b.g.position.z = -q * 0.6;
         S.puff = Math.max(0, (S.puff || 0) - dt); const roar = on || S.puff > 0; a.flame.set(roar ? 1 : 0, 0, t); b.flame.set(0, 0, t); if (roar && dt) { bits.jet(craft.at(-1.9, u), craft.a + PI, Math.random() < dt * 80 ? 2 : 1, { speed: L.rig.dist * 0.075, r: L.rig.dist * 1.1, life: 0.55 }); L.rig.shake = Math.max(L.rig.shake, 0.1); } if (!!roar !== !!S.roar) { S.roar = !!roar; L.loop('rocket', roar ? 0.3 : 0, 1.15); if (roar) L.play('ignition', 0.22, 1.4); }
-        const hot = smooth(RE + 1.02, RE + 0.5, me.r) * (S.state === 'back' ? 0 : 1); S.heat += (hot - S.heat) * ease(8, dt); if (S.state === 'back') fire.clear(); else if (S.heat > 0.02) fire.add(me.x, me.y, S.heat, craft.size); if (S.heat > 0.03 || S.hot) { S.hot = S.heat > 0.03; L.loop('plasma', S.hot ? 0.3 * S.heat : 0, 1); }
+        const hot = smooth(RE + 1.02 * SKY, RE + 0.5 * SKY, me.r) * (S.state === 'back' ? 0 : 1); S.heat += (hot - S.heat) * ease(8, dt); if (S.state === 'back') fire.clear(); else if (S.heat > 0.02) fire.add(me.x, me.y, S.heat, craft.size); if (S.heat > 0.03 || S.hot) { S.hot = S.heat > 0.03; L.loop('plasma', S.hot ? 0.3 * S.heat : 0, 1); }
         S.flash = Math.max(0, S.flash - dt); lamps.forEach((h, i) => { const c = i ? other : craft, s = i ? b : a, f = S.flash > 0 ? ((t * 3.2 + i * 0.5) % 1 < 0.5 ? 1 : 0.05) : 0.35 + 0.65 * Math.max(0, Math.sin(t * 2.6 + i * 2)) ** 4; c.at(1.8, h.at); h.at.z = s.g.position.z; h.k = f * c.pop; h.r = c.size * (S.flash > 0 ? 620 : 380); s.bulb.emissiveIntensity = 0.2 + f * 1.1; if (S.flash > 0) { const w = Math.floor(t * 3.2 + i * 0.5); if (w !== S['w' + i]) { S['w' + i] = w; if ((t * 3.2 + i * 0.5) % 1 < 0.5) L.chime(i ? 1175 : 880, 0.07, 0.35); } } });
         // Lines: my path, the gap between us as a rope along the circle, and where we shall be one lap later.
         way.set({ x: me.x, y: me.y, vx: me.vx, vy: me.vy }); way.update(dt); const g = gap(), show = S.state !== 'met' && !S.gone; if (roam) way.color(mine.P.lo < AIR ? CORAL : S.near < 0.4 ? GREEN : MINE); ring.color(roam ? COLORS[S.col] : PALE); rope.alpha = show ? 1 : 0; tie.alpha = 0; if (show) { const n = Math.max(3, Math.round(Math.abs(g) * 30)); rope.clear(); for (let i = 0; i <= n; i++) { const th = me.th - g * i / n; rope.add(Math.cos(th) * RC, Math.sin(th) * RC, 0); } if (Math.abs(me.r - RC) > 0.35) { tie.set([[me.x, me.y, 0], [Math.cos(me.th) * RC, Math.sin(me.th) * RC, 0]]); tie.alpha = 0.9; } }

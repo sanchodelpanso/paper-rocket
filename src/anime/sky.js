@@ -3,6 +3,7 @@
 // everything, so smoke and glass blend over it. It reads the Sun and Moon the classic sky works out (skySpace.js).
 import * as THREE from 'three';
 import { PAINT, INFO_OUT, paintUniforms } from './glsl.js';
+import { AIR } from '../sim/size.js';
 
 const VERT = 'varying vec2 vS; void main() { vS = position.xy; gl_Position = vec4(position.xy, 1.0, 1.0); }';
 const FRAG = /* glsl */`${INFO_OUT}
@@ -23,9 +24,10 @@ const FRAG = /* glsl */`${INFO_OUT}
 
   void main() {
     vec4 v = uInvProj * vec4(vS, 1.0, 1.0); vec3 d = normalize(mat3(uCamWorld) * (v.xyz / v.w)), up = normalize(uCam);
-    float e = dot(up, uSun), el = asin(clamp(dot(d, up), -1.0, 1.0)) + uDip, high = smoothstep(380.0, 1650.0, uCamAlt + uUp); vec3 H = hours(e);
+    float e = dot(up, uSun), el = asin(clamp(dot(d, up), -1.0, 1.0)) + uDip, high = smoothstep(380.0, 1650.0, uCamAlt * ${(1 / AIR).toFixed(4)} + uUp); vec3 H = hours(e);
     float s = clamp(el / mix(1.5708 + uDip * 0.3, 0.9, high), 0.0, 1.0);
-    vec3 a0 = normalize(cross(up, vec3(0.13, 0.05, 0.99))), a1 = cross(up, a0);
+    vec3 refA = abs(dot(up, vec3(0.13, 0.05, 0.99))) < 0.99 ? vec3(0.13, 0.05, 0.99) : vec3(0.0, 1.0, 0.0);
+    vec3 a0 = normalize(cross(up, refA)), a1 = cross(up, a0);
     // Brushwork: broad level strokes that bend the wash a little.
     vec2 az = vec2(atan(dot(d, a1), dot(d, a0)) * 0.95493, el * 1.6);
     float br = texture(uBrush, az * vec2(0.34, 0.62)).g - 0.5, br2 = texture(uBrush, az * vec2(0.8, 1.4) + 0.4).r - 0.5; br *= 1.0 - 0.75 * high; br2 *= 1.0 - 0.6 * high;
@@ -35,12 +37,13 @@ const FRAG = /* glsl */`${INFO_OUT}
     float night = 1.0 - H.z;
     if (high > 0.0) {
       vec3 sp = mix(vec3(0.0065, 0.013, 0.050), vec3(0.016, 0.030, 0.095), smoothstep(0.35, 0.75, aFbm(uStarRot * d * 2.3) + br * 0.3));
-      float t = max(-dot(uCam, d), 0.0); vec3 p = uCam + d * t; float hh = max(length(p) - RP, 0.0), lim = dot(normalize(p), uSun), lk = smoothstep(-0.22, 0.12, lim);
+      float t = max(-dot(uCam, d), 0.0); vec3 p = uCam + d * t; float hh = max(length(p) - RP, 0.0), lim = dot(normalize(p), uSun), lk = smoothstep(-0.16, 0.14, lim);
       vec3 rimC = mix(mix(vec3(0.95, 0.42, 0.22), vec3(0.10, 0.36, 0.78), smoothstep(40.0, 420.0, hh)), mix(vec3(0.66, 0.88, 0.95), vec3(0.09, 0.40, 0.82), smoothstep(20.0, 520.0, hh)), smoothstep(0.0, 0.25, lim));
       float rim = exp(-hh / 330.0) * lk; sp = mix(sp, rimC, clamp(rim * 1.05, 0.0, 1.0));
+      sp = mix(sp, vec3(0.045, 0.125, 0.300), 0.62 * exp(-hh / 120.0) * (1.0 - lk));   // the air glows a little at night, too: a thin blue line round the dark side
       c = mix(c, sp, high);
     }
-    float dark = max(night * (1.0 - high), high) * (1.0 - 0.0 * H.x); dark = max(dark, smoothstep(0.7, 1.0, uEclipse));
+    float dark = max(night * (1.0 - high), smoothstep(0.35, 1.0, high)); dark = max(dark, smoothstep(0.7, 1.0, uEclipse));
     if (dark > 0.0) {
       vec3 sd = uStarRot * d; float pw = 0.7 * length(fwidth(d)), k = star(sd, 34.0, 0.80, pw) + star(sd.yzx, 74.0, 0.82, pw) * 0.55 + star(sd.zxy, 15.0, 0.80, pw) * 1.1;
       float milk = smoothstep(0.32, 0.0, abs(dot(sd, normalize(vec3(0.4, 0.75, 0.5))))) * smoothstep(0.35, 0.75, aFbm(sd * 5.0 + 3.0));
@@ -48,26 +51,33 @@ const FRAG = /* glsl */`${INFO_OUT}
       c += vec3(0.95, 0.96, 0.85) * k * vis * 0.9 + vec3(0.10, 0.13, 0.24) * milk * vis * 0.6;
     }
 
-    // High wisps, combed by the wind: long soft fibres that hang together in a few patches.
-    float wisp = 0.0;
+    // High wisps, combed by the wind: soft feathery patches without mechanical parallel comb lines (richer cirrus veil near storms).
+    float wisp = 0.0, stormAir = uStorm * (1.0 - high);
     if (el > 0.03 && high < 1.0) {
-      vec2 q = vec2(dot(d, a0), dot(d, a1)) / (sin(el) + 0.22); q = mat2(0.86, -0.5, 0.5, 0.86) * q + vec2(uTime * 0.0012, 0.0);
-      float m = aNoise(vec3(q * 0.9, 2.0)) * 0.6 + aNoise(vec3(q * 2.3, 5.0)) * 0.4; vec2 w = q + 0.22 * vec2(aNoise(vec3(q * 1.7, 9.0)), aNoise(vec3(q * 1.7, 14.0)));
-      float f = aFbm(vec3(w.x * 1.8, w.y * 11.0, 3.0)) * 0.6 + aFbm(vec3(w.x * 4.5, w.y * 34.0, 8.0)) * 0.4;
-      wisp = smoothstep(0.50, 0.74, m) * smoothstep(0.34, 0.78, f + (m - 0.60) * 0.7) * smoothstep(0.10, 0.30, s) * (1.0 - 0.6 * smoothstep(0.6, 1.0, s)) * (1.0 - high);
-      vec3 key, shade; dayLight(e, key, shade); c = mix(c, vec3(0.96, 0.95, 0.90) * mix(shade, key, 0.92), wisp * 0.60);
+      vec2 q = vec2(dot(d, a0), dot(d, a1)) / (sin(el) + 0.26); q = mat2(0.86, -0.5, 0.5, 0.86) * q + vec2(uTime * 0.0012, 0.0);
+      float m = aNoise(vec3(q * 0.85, 2.0)) * 0.58 + aNoise(vec3(q * 2.1, 5.0)) * 0.42;
+      vec2 w = q + 0.42 * (vec2(aNoise(vec3(q * 1.4, 9.0)), aNoise(vec3(q * 1.4, 14.0))) - 0.5) + 0.14 * (vec2(aNoise(vec3(q * 3.8, 21.0)), aNoise(vec3(q * 3.8, 29.0))) - 0.5);
+      float f = aFbm(vec3(w.x * 1.5, w.y * 5.8, 3.0)) * 0.60 + aFbm(vec3(w.x * 3.6, w.y * 14.5, 8.0)) * 0.40;
+      wisp = smoothstep(0.50 - 0.08 * stormAir, 0.74, m) * smoothstep(0.36, 0.78, f + (m - 0.60) * 0.7) * smoothstep(0.10, 0.30, s) * (1.0 - 0.6 * smoothstep(0.6, 1.0, s)) * (1.0 - high) * (0.28 + 0.72 * H.z);
+      vec3 key, shade; dayLight(e, key, shade);
+      vec3 wispC = mix(vec3(0.96, 0.95, 0.90) * mix(shade, key, 0.92), vec3(0.52, 0.60, 0.74) * mix(shade, key, 0.65), stormAir * 0.75);
+      c = mix(c, wispC, wisp * (0.16 + 0.14 * stormAir));
     }
 
-    // The sun.
+    // The sun + directional Mie horizon aureole (hazed softly when inside a storm front).
+    vec3 mo = uMoonPos - uCam;
+    float farMoon = smoothstep(20000.0, 32000.0, length(mo));   // only a far-off Moon makes a solar-eclipse corona; close by it is just the ground hiding the Sun
     float cs = dot(d, uSun), ang = acos(clamp(cs, -1.0, 1.0)), w = fwidth(ang) + 1e-4, day = smoothstep(-0.12, 0.05, e);
-    vec3 sunC = mix(mix(vec3(1.0, 0.42, 0.20), vec3(1.0, 0.80, 0.45), H.y), vec3(1.0, 0.98, 0.88), H.x); sunC = mix(sunC, vec3(1.0, 0.98, 0.90), high); day = max(day, high);
-    float cover = 1.0 - 0.97 * uSunHid;
-    c = mix(c, sunC, day * cover * (0.50 * exp(-ang * 7.0) + 0.24 * exp(-ang * 2.6) * (1.0 - 0.75 * high)));
-    c = mix(c, sunC, day * cover * 0.30 * (1.0 - smoothstep(uSunR * 2.45, uSunR * 2.6, ang + br2 * 0.012)));
-    c = mix(c, sunC * 1.04, day * smoothstep(uSunR + w, uSunR - w, ang));
+    vec3 sunC = mix(mix(vec3(1.18, 0.64, 0.32), vec3(1.12, 0.90, 0.54), H.y), vec3(1.0, 0.98, 0.88), H.x); sunC = mix(sunC, vec3(1.0, 0.98, 0.90), high); day = max(day, high);
+    vec3 discC = mix(mix(vec3(1.55, 1.06, 0.56), vec3(1.38, 1.18, 0.82), H.y), vec3(1.12, 1.08, 0.98), max(H.x, high));
+    float cover = (1.0 - mix(1.0, 0.97, farMoon) * uSunHid) * (1.0 - 0.52 * stormAir), ringVis = (1.0 - smoothstep(220.0, 720.0, uCamAlt * ${(1 / AIR).toFixed(4)} + uUp)) * H.z * (1.0 - 0.65 * stormAir);
+    float mieHor = pow(max(cs, 0.0), 3.0) * (1.0 - smoothstep(0.0, 0.42, s)) * (1.0 - 0.62 * H.x) * (1.0 - high);
+    c = mix(c, sunC, day * cover * (0.55 * exp(-ang * 7.0) + 0.24 * exp(-ang * 2.6) * (1.0 - 0.75 * high) + 0.14 * mieHor));
+    c = mix(c, sunC, day * cover * 0.24 * ringVis * (1.0 - smoothstep(uSunR * 2.1, uSunR * 2.75, ang + br2 * 0.012)));
+    c = mix(c, discC, day * (1.0 - 0.35 * stormAir) * smoothstep(uSunR + w, uSunR - w, ang));
 
     // The Moon, in its place: phases, seas, dim by day, copper in the Earth's shadow.
-    vec3 mo = uMoonPos - uCam; float mb = dot(mo, d), mq = dot(mo, mo) - mb * mb;
+    float mb = dot(mo, d), mq = dot(mo, mo) - mb * mb;
     if (mb > 0.0 && mq < uMoonR * uMoonR * 1.02) {
       float rr = sqrt(mq) / uMoonR, aw = fwidth(rr), disc = smoothstep(1.0, 1.0 - 2.0 * aw, rr); vec3 n = normalize(d * (mb - sqrt(max(uMoonR * uMoonR - mq, 0.0))) - mo), ln = uMoonFrame * n;
       float alb = mix(0.35 + 0.65 * smoothstep(0.40, 0.58, aFbm(ln * 2.6 + 4.0)), texture(uMoonMap, vec2(atan(-ln.z, ln.x) / 6.28319 + 0.5, asin(clamp(ln.y, -1.0, 1.0)) / 3.14159 + 0.5)).g * 1.35, uMoonMapOn);
@@ -77,12 +87,12 @@ const FRAG = /* glsl */`${INFO_OUT}
       vec3 dk = c * 0.94 + vec3(0.012, 0.016, 0.028) * (1.0 - H.x); dk = mix(dk, vec3(0.012, 0.016, 0.034), max(high, uEclipse));
       c = mix(c, mix(dk, mix(c, mc, bright), lit), disc);
     }
-    if (uSunHid > 0.9) c += vec3(0.85, 0.88, 0.95) * smoothstep(0.97, 1.0, uSunHid) * (0.65 * exp(-max(ang - uSunR, 0.0) * 32.0) + 0.2 * exp(-ang * 9.0)) * smoothstep(uSunR * 0.98, uSunR * 1.04, ang);
+    if (uSunHid > 0.9 && farMoon > 0.0) c += vec3(0.85, 0.88, 0.95) * farMoon * smoothstep(0.97, 1.0, uSunHid) * (0.65 * exp(-max(ang - uSunR, 0.0) * 32.0) + 0.2 * exp(-ang * 9.0)) * smoothstep(uSunR * 0.98, uSunR * 1.04, ang);
     gl_FragColor = vec4(c, 1.0); gInfo = vec4(0.5, 0.5, 0.0, 0.0);
   }`;
 
 export class PaintedSky {
-  constructor(sky) {
+  constructor(sky, clouds) {
     const s = this.src = sky.compMat.uniforms;
     this.u = { ...paintUniforms, uUp: { value: 0 }, uInvProj: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() }, uDip: { value: 0 },
       uSunR: s.u_sunAngR, uMoonR: s.u_moonRadius, uMoonPos: s.u_moonPos, uMoonFrame: s.u_moonFrame, uStarRot: s.u_starRot, uMoonMap: s.u_moonMap, uMoonMapOn: s.u_moonMapOn };

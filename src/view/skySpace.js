@@ -17,9 +17,12 @@
 
 import * as THREE from 'three';
 import { R, clamp, smooth, geoOfDir } from '../sim/planet.js';
-import { space, DAY, MOON, SUN, sunDir, moonPos, moonFrame, spaceOfWorld, eclipseAt, homeHours, solarHours, dayOfYear, tOfClock, clockText } from '../sim/celestial.js';
+import { space, DAY, MOON, SUN, sunDir, moonPos, moonFrame, spaceOfWorld, homeHours, solarHours, dayOfYear, tOfClock, clockText } from '../sim/celestial.js';
+import { moonSunHidden } from '../sim/moon.js';
 import { horizonRadius } from './bend.js';
+import { AIR } from '../sim/size.js';
 import { installPlanetLight } from './planetLight.js';
+import { standing } from './standing.js';
 
 // Map game altitude (metres above 6 km toy Earth) to real-Earth equivalent km (0..160+).
 export function altToKm(altM) {
@@ -116,17 +119,16 @@ void main() {
 // Shared procedural noise & cloud field included in both volumetric raymarch & full-res shadow projection.
 const GLSL_COMMON = /* glsl */ `
 const float PI = 3.14159265359;
-const float TRUE_R = 6000.0;
+const float TRUE_R = 12000.0;
 
-// Cloud shell bounds above effective planet surface (metres).
-// Local cumulus sit at 145..395 m for Stage 1 flying; orbital sculpted clusters sit at 175..525 m for Stages 2-4.
-const float CLOUD_MIN = 145.0;
-const float CLOUD_MAX = 525.0;
+// Cloud shell bounds above effective planet surface (metres): one unified real layer (115..275 m) well below jet cruise (340..610 m).
+const float CLOUD_MIN = 115.0;
+const float CLOUD_MAX = 275.0;
 const float CIRRUS_ALT = 640.0;
 
 // Atmospheric shell bounds (metres above effective planet surface).
-const float ATMO_ENV_H = 780.0;   // Translucent glowing blue outer envelope rim (Refs 4 & 5)
-const float ATMO_MAX_H = 1520.0;  // Smooth outer atmospheric halo limit
+const float ATMO_ENV_H = 1040.0;   // Translucent glowing blue outer envelope rim (Refs 4 & 5)
+const float ATMO_MAX_H = 2027.0;  // Smooth outer atmospheric halo limit
 
 // Ray-sphere intersection for sphere centered at origin with radius rad.
 // Returns (tNear, tFar); tFar < 0.0 means miss.
@@ -345,27 +347,13 @@ float sampleCloudDensity(
   float rawUp = normalize(worldP).y;
   float homeClearing = mix(0.20, 1.0, smoothstep(0.9994, 0.9942, rawUp));
 
-  float orbitalBlend = smoothstep(24.0, 74.0, altitudeKm);
-  float localWeight = 1.0 - smoothstep(14.0, 42.0, altitudeKm);
-
-  float d = 0.0;
+  // Single unified 3D volumetric cloud layer from ground to orbit — rarer clouds, identical from space and up close.
+  float hf = (h - CLOUD_MIN) / (CLOUD_MAX - CLOUD_MIN);
+  float thresh = 0.665 - coverageBias * 0.18;
   float aoTmp = 1.0;
-
-  // Layer 2 first in Troposphere so thick close clouds early-out Layer 1 cleanly!
-  if (localWeight > 0.01 && h >= 145.0 && h <= 395.0) {
-    float hfLoc = (h - 145.0) / 250.0;
-    float locThresh = 0.575 - coverageBias * 0.18;
-    float dLoc = evalCloudLayer(pShell + vec3(430.0, 0.0, -310.0), hfLoc, 0.00285, locThresh, homeClearing, detailLevel, aoTmp) * localWeight;
-    if (dLoc > d) { d = dLoc; normH = hfLoc; lobeAO = aoTmp; }
-  }
-
-  // Layer 1: Planetary sculpted cumulus clusters & arcs (Refs 3, 4 & 5!)
-  if (d < 0.72 && h >= 175.0 && h <= 525.0) {
-    float hfPlan = (h - 175.0) / 350.0;
-    float planThresh = mix(0.572, 0.592, orbitalBlend) - coverageBias * 0.18;
-    float dPlan = evalCloudLayer(pShell, hfPlan, 0.00128, planThresh, homeClearing, detailLevel, aoTmp);
-    if (dPlan > d) { d = dPlan; normH = hfPlan; lobeAO = aoTmp; }
-  }
+  float d = evalCloudLayer(pShell, hf, 0.00145, thresh, homeClearing, detailLevel, aoTmp);
+  normH = hf;
+  lobeAO = aoTmp;
 
   return d;
 }
@@ -383,7 +371,7 @@ float computeSurfaceCloudShadow(
 ) {
   vec3 q = hitPos - planetCenter;
   float h = length(q) - planetRadius;
-  if (h > 330.0) return 0.0;
+  if (h > 260.0) return 0.0;
 
   // Sunlight there at all? (true up: the sun's height is a property of the place, not of the bend)
   float sunElev = dot(normalize(hitPos), sunDir);
@@ -393,7 +381,7 @@ float computeSurfaceCloudShadow(
   float dummyH, dummyAO;
   float d = 0.0;
   for (int i = 0; i < 4; i++) {
-    float shellH = 175.0 + float(i) * 48.0;           // 175, 223, 271, 319 m: the dense part of both layers
+    float shellH = 130.0 + float(i) * 36.0;           // 130, 166, 202, 238 m: the dense part of the cloud layer
     if (shellH < h + 4.0) continue;
     vec2 hit = raySphere(q, sunDir, planetRadius + shellH);
     if (hit.y > 0.0) d += sampleCloudDensity(hitPos + sunDir * hit.y, planetCenter, planetRadius, altitudeKm, time, coverageBias, 1, dummyH, dummyAO);
@@ -487,8 +475,8 @@ vec3 evalLightShafts(vec3 ro, vec3 rayDir, float tMax, float jitter, float cosSu
   float phase = (pow(cosSun, 4.0) * 0.55 + pow(cosSun, 24.0) * 0.9) * sunUp;
 
   float litSum = 0.0;
-  float cloudLowR = u_planetRadius + 215.0;
-  float cloudMidR = u_planetRadius + 305.0;
+  float cloudLowR = u_planetRadius + 145.0;
+  float cloudMidR = u_planetRadius + 215.0;
   float dummyH, dummyAO;
 
   for (int i = 0; i < SHAFT_STEPS; i++) {
@@ -496,7 +484,7 @@ vec3 evalLightShafts(vec3 ro, vec3 rayDir, float tMax, float jitter, float cosSu
     vec3 p = u_cameraPos + rayDir * t;
     vec3 q = p - u_planetCenter;
     float h = length(q) - u_planetRadius;
-    if (h > 380.0 || h < -5.0) continue;
+    if (h > 270.0 || h < -5.0) continue;
 
     // Trace from sample point toward sun across two cloud heights for crisp shaft/shadow stripes (fast macro detail 0!)
     float occ = 0.0;
@@ -505,7 +493,7 @@ vec3 evalLightShafts(vec3 ro, vec3 rayDir, float tMax, float jitter, float cosSu
     vec2 hit2 = raySphere(q, u_lightDir, cloudMidR);
     if (hit2.y > 0.0) occ += sampleCloudDensity(p + u_lightDir * hit2.y, u_planetCenter, u_planetRadius, u_altitude, u_time, u_coverage, 0, dummyH, dummyAO) * 0.75;
 
-    float altWeight = smoothstep(0.0, 95.0, h) * (1.0 - smoothstep(260.0, 380.0, h));
+    float altWeight = smoothstep(0.0, 75.0, h) * (1.0 - smoothstep(180.0, 270.0, h));
     float beam = exp(-occ * 4.0);   // soft: partial cloud gives partial light
     litSum += beam * (0.45 + 0.55 * altWeight) * (1.0 - t / 2500.0);
   }
@@ -645,8 +633,8 @@ void main() {
   float spaceFactor = smoothstep(28.0, 90.0, u_altitude);
   float orbitalBlend = smoothstep(24.0, 74.0, u_altitude);
 
-  float cMin = mix(145.0, 175.0, smoothstep(36.0, 44.0, u_altitude));
-  float cMax = 525.0;
+  float cMin = CLOUD_MIN;
+  float cMax = CLOUD_MAX;
 
   // Blue noise dithering of the ray start, moved every frame by the golden ratio. The resolve pass averages
   // ~10 frames (reprojected), so the grain turns into smooth density instead of speckle.
@@ -777,11 +765,15 @@ void main() {
   vec4 cur = texture(u_cur, vUv);
   if (u_blend <= 0.0) { fragColor = cur; return; }
 
+  float rawDepth = texture(u_depthTex, vUv).r;
+  bool curIsSky = rawDepth >= 0.999995;
   vec4 lo = cur, hi = cur;
   for (int j = -1; j <= 1; j++) {
     for (int i = -1; i <= 1; i++) {
       if (i == 0 && j == 0) continue;
-      vec4 c = texture(u_cur, vUv + vec2(float(i), float(j)) * u_texel);
+      vec2 nUv = vUv + vec2(float(i), float(j)) * u_texel;
+      if ((texture(u_depthTex, nUv).r >= 0.999995) != curIsSky) continue;
+      vec4 c = texture(u_cur, nUv);
       lo = min(lo, c); hi = max(hi, c);
     }
   }
@@ -789,11 +781,10 @@ void main() {
   vec3 rayDir;
   float cosView;
   getViewRay(vUv, u_invProj, u_camWorld, rayDir, cosView);
-  float rawDepth = texture(u_depthTex, vUv).r;
-  float sceneDist = rawDepth >= 0.999995 ? 1e7 : depthToDist(rawDepth, u_near, u_far, cosView);
+  float sceneDist = curIsSky ? 1e7 : depthToDist(rawDepth, u_near, u_far, cosView);
 
   vec3 ro = u_cameraPos - u_planetCenter;
-  float shellR = u_planetRadius + 290.0;
+  float shellR = u_planetRadius + 190.0;
   vec2 hit = raySphere(ro, rayDir, shellR);
   float t = length(ro) < shellR ? hit.y : hit.x;
   if (t <= 0.0) t = 4000.0;
@@ -847,6 +838,8 @@ uniform float u_sunAngR;      // the Sun's angular radius
 uniform float u_eclipseCam;   // share of the Sun hidden by the Moon, seen from the camera
 uniform float u_eclipseAir;   // the same for the air and the land around the camera: 0 from space, where the Moon's shadow on the camera is not one on the Earth
 uniform float u_eclipseOn;    // 1 when an eclipse is possible anywhere this frame (gates the per-pixel test)
+uniform float u_storm;        // 0..1 local storm-front atmosphere darkening around supercell corridors
+uniform float u_boltFlash;    // 0..1 brief atmospheric sheet-lightning bounce
 
 ${GLSL_COMMON}
 
@@ -1104,13 +1097,14 @@ vec3 evalSunAndRays(vec3 rayDir, vec3 up, vec3 atmoT, float spaceFactor) {
   outerCorona *= 1.0 + 2.2 * lowSun;
   vec3 sunCol = mix(vec3(1.08, 0.98, 0.78) * sunTint(max(eSun, 0.0)), vec3(1.02, 1.00, 0.96), spaceFactor);
   vec3 glowCol = mix(sunCol, vec3(1.25, 0.55, 0.22), lowSun * 0.6);
-  vec3 res = (sunCol * disc * mix(9.0, 4.0, lowSun) + glowCol * (innerGlow + outerCorona + spaceGlint)) * mix(atmoT, vec3(1.0), spaceFactor * 0.65 + lowSun * 0.5);
+  // A solar eclipse dims the glow; in totality the pearly corona shows round the black Moon (only from far off, not when the Moon is the ground beneath you).
+  float farMoon = smoothstep(20000.0, 32000.0, length(u_moonPos - u_cameraPos));
+  float cover = 1.0 - mix(1.0, 0.97, farMoon) * u_eclipseCam;
+  vec3 res = (sunCol * disc * mix(9.0, 4.0, lowSun) + glowCol * (innerGlow + outerCorona + spaceGlint) * cover) * mix(atmoT, vec3(1.0), spaceFactor * 0.65 + lowSun * 0.5);
   // Below this place's horizon the sun is hidden by the Earth (from space it shows wherever the planet doesn't block it).
   res *= mix(smoothstep(-0.06, 0.0, eSun), 1.0, spaceFactor);
-  // A solar eclipse dims the glow; in totality the pearly corona shows round the black Moon.
-  res *= 1.0 - 0.97 * u_eclipseCam;
   float ang = acos(clamp(cosSun, -1.0, 1.0));
-  res += vec3(0.95, 0.97, 1.0) * exp(-max(ang - u_sunAngR, 0.0) / (u_sunAngR * 0.9)) * smoothstep(0.85, 1.0, u_eclipseCam) * 1.6;
+  res += vec3(0.95, 0.97, 1.0) * farMoon * exp(-max(ang - u_sunAngR, 0.0) / (u_sunAngR * 0.9)) * smoothstep(0.85, 1.0, u_eclipseCam) * 1.6;
 
   // Ref 3 signature: soft, warm, delicate golden-cream sunbeams fanning downward from the sun toward Earth's horizon!
   float stratBeamFactor = smoothstep(6.0, 15.0, u_altitude) * (1.0 - smoothstep(32.0, 58.0, u_altitude));
@@ -1172,9 +1166,9 @@ vec4 upsampleVolumetrics(vec2 uv, float fullDist, bool fullIsSky, vec3 rayDir, f
     }
   }
 
-  // Thin silhouette protection (biplane struts & distant striped hoops against bright clouds)
+  // Thin silhouette protection (biplane struts, distant hoops, and horizon tree lines against bright clouds)
   if (!fullIsSky && wSum < 0.05) {
-    if (fullDist < 380.0) return vec4(0.0, 0.0, 0.0, 1.0);
+    if (fullDist < 380.0 || (u_camAlt < 380.0 && fullDist < 2200.0)) return vec4(0.0, 0.0, 0.0, 1.0);
     return texture(u_volTex, uv);
   }
   return accum / max(wSum, 1e-5);
@@ -1220,12 +1214,17 @@ void main() {
 
   // 1. Bilateral depth-aware upsample of half-res volumetric clouds & crepuscular shafts
   vec4 vol = upsampleVolumetrics(vUv, sceneDist, isSky, rayDir, cosView);
+  // Ball convexity guard: when both camera and geometry hit lie strictly beneath the cumulus floor (115 m),
+  // no volumetric cloud can physically stand in front of that pixel — strip any half-res silhouette bleed.
+  if (!isSky && vol.a < 0.999 && length(ro) < u_planetRadius + 113.0 && length(ro + rayDir * sceneDist) < u_planetRadius + 113.0) {
+    vol = vec4(0.0, 0.0, 0.0, 1.0);
+  }
   vec3 cloudRad = vol.rgb;
   float cloudT = clamp(vol.a, 0.0, 1.0);
   // The Moon's shadow falls on the clouds too (taken where the ray crosses the middle of the cloud layer).
   if (u_eclipseOn > 0.5 && cloudT < 0.999) {
-    vec2 cHit = raySphere(ro, rayDir, u_planetRadius + 280.0);
-    float tc = length(ro) < u_planetRadius + 280.0 ? cHit.y : cHit.x;
+    vec2 cHit = raySphere(ro, rayDir, u_planetRadius + 190.0);
+    float tc = length(ro) < u_planetRadius + 190.0 ? cHit.y : cHit.x;
     if (tc > 0.0) {
       vec3 cp = u_cameraPos + rayDir * min(tc, sceneDist);
       cloudRad *= 1.0 - 0.9 * eclipseFrac(cp, u_lightDir, u_moonPos, u_moonRadius, u_sunAngR);
@@ -1302,6 +1301,17 @@ void main() {
     // The artistic local sky fades out with height (space shows the physical atmosphere only).
     skyBase = mix(skyBase, skyLocal, 1.0 - spaceFactor);
 
+    // Local supercell storm-front brooding sky & ambient lightning bounce (linear-space calibrated, troposphere only).
+    if (u_storm > 0.001) {
+      float sAlt = 1.0 - smoothstep(10.0, 28.0, u_altitude);
+      vec3 sHor = vec3(0.14, 0.19, 0.28), sMid = vec3(0.055, 0.088, 0.168), sZen = vec3(0.018, 0.034, 0.080);
+      float ev = clamp(elev, 0.0, 1.0);
+      vec3 sGrad = mix(sHor, mix(sMid, sZen, smoothstep(0.18, 0.72, ev)), smoothstep(0.0, 0.36, ev));
+      sGrad *= mix(0.14, 1.0, dayW * 0.76 + twW * 0.24);
+      skyBase = mix(skyBase, sGrad, u_storm * sAlt * 0.86);
+      skyBase += vec3(0.18, 0.24, 0.44) * u_boltFlash * sAlt * (0.30 + 0.70 * (1.0 - ev)) * 0.52;
+    }
+
     // Pure deep-space black vacuum (Refs 4 & 5)
     vec3 vacuumBg = vec3(0.0008, 0.0014, 0.0032);
     skyBase = mix(skyBase, atmoIn * 0.72, spaceFactor) + vacuumBg * spaceFactor;
@@ -1319,8 +1329,8 @@ void main() {
     float starVis = max(smoothstep(26.0, 62.0, u_altitude), nightStars) / (1.0 + skyLum * 24.0);
     vec3 stars = evalStarfield(u_starRot * rayDir, starVis);
 
-    // Sun disc + corona + Stratosphere radial rays
-    vec3 sun = evalSunAndRays(rayDir, camUp, atmoT, spaceFactor);
+    // Sun disc + corona + Stratosphere radial rays (hazed behind humid storm air)
+    vec3 sun = evalSunAndRays(rayDir, camUp, atmoT, spaceFactor) * (1.0 - 0.55 * u_storm * (1.0 - spaceFactor));
 
     // Composite: deep space + sky + sun behind clouds, then volumetric clouds, then translucent outer orbital atmosphere shell
     // The Moon, behind the air: the sky's own light adds on top, so by day it is a pale ghost, at night bright.
@@ -1367,9 +1377,11 @@ void main() {
     }
 
     // 5. Aerial perspective: crisp nearby (the toy look), haze builds with distance; less of it in cloud shadow.
-    float aerialAmt = mix(0.62, 0.28, spaceFactor) * smoothstep(180.0, 1200.0, sceneDist);
-    vec3 aerialT = mix(vec3(1.0), atmoT, aerialAmt * 0.55);
-    vec3 aerialIn = atmoIn * mix(0.48, 0.34, spaceFactor) * smoothstep(180.0, 1100.0, sceneDist) * (1.0 - 0.4 * shad)
+    float stormH = u_storm * (1.0 - smoothstep(10.0, 28.0, u_altitude));
+    float aerialAmt = mix(0.62, 0.28, spaceFactor) * smoothstep(180.0, 1200.0, sceneDist) * (1.0 + 0.42 * stormH);
+    vec3 aerialT = mix(vec3(1.0), atmoT, min(0.85, aerialAmt * 0.55));
+    vec3 airBase = mix(atmoIn, vec3(0.085, 0.125, 0.21) + vec3(0.15, 0.21, 0.40) * u_boltFlash * 0.42, stormH * 0.78);
+    vec3 aerialIn = airBase * mix(0.48, 0.34, spaceFactor) * smoothstep(180.0, 1100.0, sceneDist) * (1.0 + 0.35 * stormH) * (1.0 - 0.4 * shad)
                   * (1.0 - 0.9 * u_eclipseAir * u_eclipseAir) * (1.0 - 0.94 * eclG);   // the air in the Moon's shadow is dark too
     vec3 litGeom = geom * aerialT + aerialIn;
 
@@ -1565,6 +1577,8 @@ export class SkySpacePipeline {
         u_eclipseCam: { value: 0 },
         u_eclipseAir: { value: 0 },
         u_eclipseOn: { value: 0 },
+        u_storm: { value: 0 },
+        u_boltFlash: { value: 0 },
       },
     });
     this.compScene = new THREE.Scene();
@@ -1704,8 +1718,8 @@ export class SkySpacePipeline {
     const camLen = camPos.length();
     const calt = Math.max(0, camLen - R);
     this.altMeters = calt;
-    this.altKm = altToKm(calt);
-    this.stage = stageForAlt(calt);
+    this.altKm = altToKm(calt / AIR);
+    this.stage = stageForAlt(calt / AIR);
 
     // Sync effective tangent sphere with bend.js so visual horizon aligns to the pixel from ground to orbit!
     const rEff = horizonRadius(calt);
@@ -1727,7 +1741,7 @@ export class SkySpacePipeline {
     const mf = moonFrame(t), a = spaceOfWorld([1, 0, 0], t), b = spaceOfWorld([0, 1, 0], t), c = spaceOfWorld([0, 0, 1], t);
     this._moonFrame.set(...mf.toEarth, ...mf.north, ...mf.side);
     this._starRot.set(a[0], b[0], c[0], a[1], b[1], c[1], a[2], b[2], c[2]);
-    this.eclipse = eclipseAt([camPos.x, camPos.y, camPos.z], t);
+    this.eclipse = moonSunHidden([camPos.x, camPos.y, camPos.z], t);
     // Could the Moon's shadow fall anywhere on the Earth? (Sun–Moon angle seen from the Earth's centre)
     const ml = Math.hypot(m[0], m[1], m[2]), sm = Math.acos(Math.min(1, (m[0] * this._sunArr[0] + m[1] * this._sunArr[1] + m[2] * this._sunArr[2]) / ml));
     const eclipseOn = sm < SUN.angularRadius + Math.asin(MOON.radius / ml) + Math.asin(R / ml) + 0.01 ? 1 : 0;
@@ -1786,20 +1800,28 @@ export class SkySpacePipeline {
     cu.u_eclipseCam.value = this.eclipse;
     cu.u_eclipseAir.value = this.eclipse * (1 - smooth(400, 1650, calt));   // on the night side of the Moon the Sun is hidden too, but the Earth stays as bright as it was
     cu.u_eclipseOn.value = eclipseOn;
+    const storm = standing.clouds.length ? standing.storm : 0;
+    const boltFlash = standing.clouds.length ? standing.boltFlash : 0;
+    cu.u_storm.value = storm;
+    cu.u_boltFlash.value = boltFlash;
 
-    // Altitude-coupled scene lighting: warm filled Troposphere -> deeper Stratosphere -> crisp sunlit Space
+    // Altitude-coupled scene lighting: warm filled Troposphere -> deeper Stratosphere -> crisp sunlit Space (cooled & brooded inside a storm corridor)
     if (world?.hemi && world?.light) {
       const kStrat = smooth(10, 35, this.altKm);
       const kSpace = smooth(35, 95, this.altKm);
+      const kStorm = storm * (1 - kStrat);
       this._skyColA.set('#dceeff').lerp(this._skyColB.set('#8db4ea'), kStrat).lerp(this._skyColB.set('#7fa8e8'), kSpace);
+      if (kStorm > 0.001) this._skyColA.lerp(this._skyColB.set('#6c82a8'), kStorm * 0.78);
       this._gndColA.set('#9cc46a').lerp(this._gndColB.set('#5a80a8'), kSpace);
+      if (kStorm > 0.001) this._gndColA.lerp(this._gndColB.set('#344a66'), kStorm * 0.65);
       world.hemi.color.copy(this._skyColA);
       world.hemi.groundColor.copy(this._gndColA);
-      world.hemi.intensity = 1.55 - 0.25 * kStrat - 0.35 * kSpace;
+      world.hemi.intensity = (1.55 - 0.25 * kStrat - 0.35 * kSpace) * (1 - 0.24 * kStorm) + 0.38 * boltFlash * (1 - kStrat);
 
       this._sunColA.set('#fff3df').lerp(this._sunColB.set('#fffaf2'), kSpace);
+      if (kStorm > 0.001) this._sunColA.lerp(this._sunColB.set('#d8e2f6'), kStorm * 0.45);
       world.light.color.copy(this._sunColA);
-      world.light.intensity = 2.5 + 0.35 * kSpace;
+      world.light.intensity = (2.5 + 0.35 * kSpace) * (1 - 0.26 * kStorm) + 0.32 * boltFlash * (1 - kStrat);
     }
   }
 

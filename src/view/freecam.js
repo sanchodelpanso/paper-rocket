@@ -5,7 +5,7 @@
 // level and the view turns with the round ground below; both fade out with height (BODIES), and open space has no up or down.
 // Speed grows with the distance to the nearer body, so a few seconds cross a valley low down or half the way to the Moon.
 //
-// The game world turns with the Earth, so the stars and the Moon (about 135 m/s) move through it. The camera rides along:
+// The game world turns with the Earth, so the stars and the Moon (about 90 m/s) move through it. The camera rides along:
 // with the Earth near the Earth, with the Moon near the Moon, with the stars between them (ride()).
 //
 // The mouse is captured while exploring (pointer lock): Esc lets it go, a click on the view takes it again. Where the browser does
@@ -48,7 +48,7 @@ export class FreeCam {
     this.canvas = canvas; this.lockable = !!canvas.requestPointerLock; this.freed = -1e9;   // can the mouse be captured; when it was last let go
     this.pos = V().set(0, R + 60, 0); this.q = Q(); this.moon = moonPose(space.t);
     this.vel = V(); this.hold = 0;   // speeds: x sideways, y up, z forward (m/s) · hold: −1 / +1 while a ▼▲ button is pressed
-    // The view in Earth terms: up (away from the Earth), heading, height above the 6 km sphere, pitch. For readouts; dev tools
+    // The view in Earth terms: up (away from the Earth), heading, height above the 9 km sphere, pitch. For readouts; dev tools
     // also set these to put the camera somewhere (adopt()).
     this.up = V().set(0, 1, 0); this.fwd = V().set(1, 0, 0); this.alt = 60; this.pitch = 0; this.was = '';
     this.trip = null; this.last = null;   // a flight by itself; the last place near the Earth's ground, to come back to

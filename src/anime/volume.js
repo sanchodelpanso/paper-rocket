@@ -11,9 +11,11 @@
 import * as THREE from 'three';
 import { R } from '../sim/planet.js';
 
-export const H0 = 105, DH = 9, LAYERS = 64, H1 = H0 + DH * LAYERS;      // the cloud layer: from H0 up, LAYERS slices of DH metres
+// The cloud layer: from H0 up, LAYERS slices. The first FINE of them are DH metres apart (all ordinary clouds end below KNEE), the rest DH2 (only thunderheads and the clouds of a few flights reach up there: view/standing.js).
+export const H0 = 105, DH = 10.5, LAYERS = 64, FINE = 19, KNEE = H0 + DH * FINE, DH2 = 25.2, H1 = KNEE + DH2 * (LAYERS - FINE);
+const heightOf = i => (i < FINE ? H0 + i * DH : KNEE + (i - FINE) * DH2);   // slice → height; sliceOf() in VOLUME is its twin
 const N = 256, GN = 128, GL = 24;                                       // cells across; the same for the glow, and its slices
-const LEVELS = [{ g: 4, out: 60, in: 40, max: 1600, step: 8 }, { g: 12, out: 120, in: 60, max: 5000, step: 3 }, { g: 36, out: 260, in: 90, max: 16000, step: 2 }];
+const LEVELS = [{ g: 4, out: 60, in: 40, max: 2400, step: 8 }, { g: 12, out: 120, in: 60, max: 8000, step: 3 }, { g: 44, out: 260, in: 90, max: 16000, step: 2 }];
 //               g: metres a cell · out, in: how far outside and inside a cloud depth is kept (m) · max: puffs · step: slices redrawn a frame
 LEVELS.forEach((l, k) => { l.k = k; });
 const TURN = Math.cos(1200 / R);                                        // the map's middle moves when the camera is this far from it
@@ -24,6 +26,7 @@ export const VOLUME = /* glsl */`
   precision highp sampler3D;
   uniform highp sampler3D tShape, tGlow, tNoise; uniform mat3 uChart; uniform vec2 uBox[3];
   const float ER = ${f(R)}, H0 = ${f(H0)}, H1 = ${f(H1)};
+  float sliceOf(float h) { return h < ${f(KNEE)} ? (h - H0) / ${f(DH)} : ${f(FINE)} + (h - ${f(KNEE)}) / ${f(DH2)}; }
   float cellOf(int k) { return ${pick('k', LEVELS.map(l => l.g))}; }
   // Place on the flat map: metres east-ish and north-ish of its middle, height above the sea.
   vec3 toChart(vec3 p) { float r = length(p); vec3 q = uChart * (p / r); return vec3(q.xz * (2.0 * ER / (1.0 + q.y)), r - ER); }
@@ -36,21 +39,28 @@ export const VOLUME = /* glsl */`
   float edgeOf(vec2 c) { vec2 d = abs(c - uBox[2]); return max(d.x, d.y) / (cellOf(2) * ${f(N * 0.46)}); }   // 1 where the last box ends
   // x: metres inside a cloud (below 0: at least that far from one) · y: metres inside a hole
   vec2 shapeAt(vec3 c, int k) {
-    vec2 t = textureLod(tShape, vec3(c.xy / (cellOf(k) * ${f(N)}), (float(k) * ${f(LAYERS)} + clamp((c.z - H0) / ${f(DH)}, 0.5, ${f(LAYERS - 0.5)})) / ${f(3 * LAYERS)}), 0.0).rg;
+    vec2 t = textureLod(tShape, vec3(c.xy / (cellOf(k) * ${f(N)}), (float(k) * ${f(LAYERS)} + clamp(sliceOf(c.z), 0.5, ${f(LAYERS - 0.5)})) / ${f(3 * LAYERS)}), 0.0).rg;
     float o = ${pick('k', LEVELS.map(l => l.out))}, i = ${pick('k', LEVELS.map(l => l.in))}; return vec2(t.r * (o + i) - o, t.g * 60.0 - 20.0);
   }
+  // The boxes melt into each other: which one a place is read from, and w, how much of the next, coarser one goes with it. (A border frayed by chance showed as hairs on a cloud that stands across it.)
+  int levelIn(vec2 c, out float w) {
+    w = 0.0; for (int k = 0; k < 2; k++) { vec2 d = abs(c - uBox[k]); float e = max(d.x, d.y) / (cellOf(k) * ${f(N * 0.46)}); if (e < 1.0) { w = smoothstep(0.84, 1.0, e); return k; } }
+    return 2;
+  }
+  vec2 shapeIn(vec3 c, int k, float w) { vec2 s = shapeAt(c, k); return w > 0.0 ? mix(s, shapeAt(c, k + 1), w) : s; }
   // x: sunlight that gets there · y: light of the sky
-  vec2 glowAt(vec3 c, int k) { return textureLod(tGlow, vec3(c.xy / (cellOf(k) * ${f(N)}), (float(k) * ${f(GL)} + clamp((c.z - H0) * ${f(GL / (LAYERS * DH))}, 0.5, ${f(GL - 0.5)})) / ${f(3 * GL)}), 0.0).rg; }`;
+  vec2 glowAt(vec3 c, int k) { return textureLod(tGlow, vec3(c.xy / (cellOf(k) * ${f(N)}), (float(k) * ${f(GL)} + clamp(sliceOf(c.z) * ${f(GL / LAYERS)}, 0.5, ${f(GL - 0.5)})) / ${f(3 * GL)}), 0.0).rg; }
+  vec2 glowIn(vec3 c, int k, float w) { vec2 g = glowAt(c, k); return w > 0.0 ? mix(g, glowAt(c, k + 1), w) : g; }`;
 
 const QUAD = 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
 // One slice of shape: every puff (and hole) drawn as a disc that holds the distance to its surface; where they meet the greater wins.
 const PUFF_VERT = /* glsl */`
-  attribute vec4 aAt; attribute vec3 aHow;   // map place, height, radius · scale of the map there, height of the cloud's flat base, 1 for a hole
+  attribute vec4 aAt; attribute vec3 aHow;   // map place, height, radius · scale of the map there, height of the cloud's flat base (below 0: of its flat top), 1 for a hole
   uniform float uG, uZ, uOut; flat varying vec4 vAt; flat varying vec3 vHow;
   void main() {
     vAt = aAt; vHow = aHow; float far = aAt.w + (aHow.z > 0.5 ? 20.0 : uOut), dz = uZ - aAt.z, half2 = far * far - dz * dz;
-    if (half2 <= 0.0 || (aHow.z < 0.5 && uZ < aHow.y - uOut)) { gl_Position = vec4(2.0, 2.0, 0.0, 1.0); return; }
+    if (half2 <= 0.0 || (aHow.z < 0.5 && (aHow.y < 0.0 ? uZ > uOut - aHow.y : uZ < aHow.y - uOut))) { gl_Position = vec4(2.0, 2.0, 0.0, 1.0); return; }
     vec2 at = mod(aAt.xy / uG, ${f(N)}); at += position.z * vec2(at.x < ${f(N / 2)} ? 1.0 : -1.0, 0.0) * ${f(N)} + uv.x * vec2(0.0, at.y < ${f(N / 2)} ? 1.0 : -1.0) * ${f(N)};   // the texture wraps: up to four copies
     gl_Position = vec4((at + position.xy * (sqrt(half2) / (aHow.x * uG) + 1.0)) / ${f(N / 2)} - 1.0, 0.0, 1.0);
   }`;
@@ -58,7 +68,7 @@ const PUFF_FRAG = /* glsl */`
   uniform float uG, uZ, uOut, uIn; uniform vec2 uMin; flat varying vec4 vAt; flat varying vec3 vHow;
   void main() {
     vec2 at = (uMin + mod(gl_FragCoord.xy - uMin, ${f(N)})) * uG; float s = vAt.w - length(vec3((at - vAt.xy) * vHow.x, uZ - vAt.z));
-    gl_FragColor = vHow.z > 0.5 ? vec4(0.0, (s + 20.0) / 60.0, 0.0, 0.0) : vec4((min(s, uZ - vHow.y) + uOut) / (uOut + uIn), 0.0, 0.0, 0.0);
+    gl_FragColor = vHow.z > 0.5 ? vec4(0.0, (s + 20.0) / 60.0, 0.0, 0.0) : vec4((min(s, vHow.y < 0.0 ? -vHow.y - uZ : uZ - vHow.y) + uOut) / (uOut + uIn), 0.0, 0.0, 0.0);
   }`;
 
 // One slice of glow: from every cell a walk toward the sun and one straight up, adding up the cloud on the way.
@@ -138,10 +148,10 @@ export class Volume {
     const l = LEVELS[k], S = this.sets[k], r = this.r;
     if (i === 0) { const [x, y] = this.toMap(b, this.camAt), cx = Math.round(x / l.g / 2) * 2, cy = Math.round(y / l.g / 2) * 2; S.min.set(cx - N / 2, cy - N / 2); b.box[k].set(cx * l.g, cy * l.g); S.g.instanceCount = this.clouds.fill(b, l, S, this); }
     if (i < LAYERS) {
-      const u = this.puffM.uniforms; u.uG.value = l.g; u.uOut.value = l.out; u.uIn.value = l.in; u.uMin.value.copy(S.min); u.uZ.value = H0 + (i + 0.5) * DH;
+      const u = this.puffM.uniforms; u.uG.value = l.g; u.uOut.value = l.out; u.uIn.value = l.in; u.uMin.value.copy(S.min); u.uZ.value = heightOf(i + 0.5);
       r.setRenderTarget(b.shape, k * LAYERS + i); r.render(S.scene, this.cam);
     } else {
-      const u = this.glowM.uniforms, j = i - LAYERS; u.tShape.value = b.shape.texture; u.uChart.value = b.chart; u.uBox.value = b.box; u.uK.value = k; u.uMin.value.copy(S.min); u.uZ.value = H0 + (j + 0.5) * DH * LAYERS / GL; u.uToSun.value.copy(this.toSun);
+      const u = this.glowM.uniforms, j = i - LAYERS; u.tShape.value = b.shape.texture; u.uChart.value = b.chart; u.uBox.value = b.box; u.uK.value = k; u.uMin.value.copy(S.min); u.uZ.value = heightOf((j + 0.5) * LAYERS / GL); u.uToSun.value.copy(this.toSun);
       r.setRenderTarget(b.glow, k * GL + j); r.render(this.glowS, this.cam);
     }
   }

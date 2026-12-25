@@ -1,5 +1,5 @@
 // Down to the Moon (Mission 12). `drop`: brake out of orbit along a path that ends 200 m above the gold ring; the star shows
-// where to point, the helper sets the throttle. `land`: the last 200 m by hand. `roll`: the rover comes out and plants a flag.
+// where to point, the helper sets the throttle. `land`: the last 200 m by hand. `roll`: Tomi, a hammer, a paper plane, and the rover with the flag.
 import { D2R, clampN, m0, len, dot, mul, sub, unit, cross, PARTS } from '../flight.js';
 import { RM, SITE, moonDir, moonHeight, moonState, toMoon, ofMoon } from '../../sim/moon.js';
 import { rk4 } from '../../sim/orbit.js';
@@ -32,7 +32,7 @@ export const drop = {
   enter(f) { const s = f.k.s; s.mode = 'tilt'; s.hold = f.k.tilt; f.k.tune.min = 0.02; f.m.stageAt = null; plan(f); }, resume(f) { f.k.tune.min = 0.02; },
   pace: f => (f.k.s.on ? 0.75 : 1),
   tick(f, h) {
-    const k = f.k, s = k.s, m = f.m, g = m.down; relight(f); if (!g) return f.lose('DRIFTING', 'Your path does not come near the landing ring any more.', 0.6); if (f.ctl.tilt) m.turnedD = true;
+    const k = f.k, s = k.s, m = f.m, g = m.down; if (!g || g.end) relight(f); else m.stageAt = null; if (!g) return f.lose('DRIFTING', 'Your path does not come near the landing ring any more.', 0.6); if (f.ctl.tilt) m.turnedD = true;
     if (g.end) { const L = m.lead = lead(f); s.yaw = L.yaw; if (m.turnedD || m.braking) magnet(f, h, L.tilt, 24, 38); if (f.assist && s.on) f.throttle = clampN(L.a / power(f), 0.02, 1); if (L.T <= 2.4 || (L.q.h < g.h + 4 && Math.abs(L.q.vx) < 12)) return f.next(); }
     else { if (m.turnedD) magnet(f, h, -82, 26, 34); if (s.t > g.at + 7) { plan(f); f.say('That was too late to stop above the ring. One more lap, then the marker comes again.', 5); f.emit('lap'); } } if (k.agl < 4 && !f.over) f.lose('NEW CRATER', 'Too low, and still much too fast. Start braking at the marker, and keep the nose on the star.', 1);
     if (k.stageProp <= 0 && k.low.length === s.parts.length && !f.over) f.lose('NEW CRATER', 'The tank ran dry before you had slowed down.', 1.2);
@@ -43,7 +43,7 @@ export const drop = {
     const k = f.k, s = k.s, g = f.m.down, e = empties(f); if (e) return e; if (!g) return null; if (s.on) return null; if (g.end) return { id: 'burn', label: 'Engine on!', sub: 'you fall!', hot: true, run: () => k.ignite() }; if (!back(k)) return { id: 'burn', label: 'Brake!', sub: 'turn round first', off: true, why: 'The engine must point the way you fly. Turn the nose to the star.' };
     const w = g.at - s.t; return w > 6 ? { id: 'skip', label: 'To the marker', sub: `${m0(w)} s: fast-forward`, hot: true, run: () => f.skipTo(g.at - 2.5) } : { id: 'burn', label: 'Brake!', sub: 'down to the ring', hot: w < 0.4, run: () => { f.throttle = 0.2; k.ignite(); } };
   },
-  note(f) { const k = f.k, g = f.m.down; if (!g) return ''; if (g.end) { const L = f.m.lead; return !L || L.T > g.T * 0.55 ? 'Braking! There is no air here, so only the engine can slow you down. Keep the needle on the star.' : 'The slower you get, the more the Moon pulls you down. So the star swings up: now the engine must hold you, too.'; } return !back(k) ? 'The gold ring lies on the near side, on a dark plain. Turn round first: {left} or {right}, nose to the star.' : g.at - k.s.t > 6 ? 'The marker shows where to start braking, a quarter of the way round before the ring.' : 'Now! Brake!'; },
+  note(f) { const k = f.k, g = f.m.down; if (!g) return ''; if (g.end) { const L = f.m.lead; return !L || L.T > g.T * 0.55 ? 'No air here: only the engine can slow you down. Keep the needle on the star.' : 'The slower you get, the more the Moon pulls you down. Follow the star up!'; } return !back(k) ? 'The gold ring lies on a dark plain. Turn round first: {left} or {right}, nose to the star.' : g.at - k.s.t > 6 ? 'Wait for the marker. There you start to brake.' : '!Now! Brake!'; },
   show(f) { const k = f.k, s = k.s, g = f.m.down, L = f.m.lead, on = g?.end && L; return { chart: 'path', dial: true, guide: on ? L.tilt : -82, thr: true, map: { kind: 'moon', spots: [{ d: S, label: 'Landing ring', got: true }], mark: g && !g.end ? { r: sub(g.r, moonState(g.at).p), label: 'Brake here' } : null }, inst: [['Above the Moon', height(Math.max(0, k.moonAlt - k.mGround)), k.vDown > 1 ? `falling ${m0(k.vDown)} m/s` : ''], ['Speed', kmh(len(k.mV)), on ? 'must go down to almost 0' : ''], ['To the ring', on ? height(Math.max(0, -L.q.x)) : g ? `${m0(Math.max(0, g.at - s.t))} s` : '', on ? '' : 'to the marker']] }; },
   shot(f) { const s = f.k.s; return { az: s.on ? 30 : 22, el: s.on ? 24 : 20, d: 25, up: -1, ahead: s.on ? 4 : 0, fov: 54, tau: 2 }; },
   auto(f) { const k = f.k, a = f.action; f.ctl.tilt = f.m.down?.end || back(k) ? 0 : k.tilt > -82 && k.tilt < 98 ? -1 : 1; if (a && !a.off && a.hot) f.act(); },
@@ -69,8 +69,8 @@ export const land = {
   lost: () => ['NEW CRATER', 'That was much too fast. The Moon has a new crater now.', 1.2],
   action(f) { const s = f.k.s; if (s.touch) return null; return s.legsTo ? null : { id: 'legs', label: 'Legs out!', sub: f.k.agl > 60 ? 'below 50 m' : 'now!', hot: f.k.agl < 60, run: () => f.k.legs(true) }; },
   note(f) {
-    const k = f.k, s = k.s, q = f.m.at; if (s.touch || !q) return 'Contact! Engine off.'; const v = k.vDown, safe = SAFE(k.agl); if (k.agl < 55 && !s.legsTo) return 'Legs out! {act}'; if (v > safe * 1.25) return 'Too fast! More push: {more}'; if (v < -0.6) return 'You climb again. Less push: {less}'; if (Math.abs(q.vx) > 3.2 && k.agl < 120) return q.vx > 0 ? 'You slide to the right. Lean left against it: {left}' : 'You slide to the left. Lean right against it: {right}';
-    if (k.agl > 130) return 'Now you fly! At the green mark on the lever, the engine just carries you. More push with {more} slows the fall, less push with {less} lets it grow.'; if (Math.abs(q.x + q.vx * 6) > 22 && k.agl > 25) return q.x < 0 ? 'The ring is on the right. Lean right with {right}, then let go: it stands up again.' : 'The ring is on the left. Lean left with {left}, then let go: it stands up again.'; if (k.agl > 12) return v < safe * 0.4 && k.agl > 30 ? 'Good and slow. You may fall faster up here: hovering costs fuel.' : 'Keep the fall needle in the green. It wants you slower and slower.'; return 'Gently… gently… let it settle.';
+    const k = f.k, s = k.s, q = f.m.at; if (s.touch || !q) return 'Contact! Engine off.'; const v = k.vDown, safe = SAFE(k.agl); if (k.agl < 55 && !s.legsTo) return '!Legs out! {act}'; if (v > safe * 1.25) return '!Too fast! More push: {more}'; if (v < -0.6) return 'You climb. Less push: {less}'; if (Math.abs(q.vx) > 3.2 && k.agl < 120) return q.vx > 0 ? 'You slide to the right. Lean against it: {left}' : 'You slide to the left. Lean against it: {right}';
+    if (k.agl > 130) return 'At the green mark on the lever, the engine just carries you. {more} slows the fall, {less} lets it grow.'; if (Math.abs(q.x + q.vx * 6) > 22 && k.agl > 25) return q.x < 0 ? 'The ring is on the right: lean with {right}, then let go.' : 'The ring is on the left: lean with {left}, then let go.'; if (k.agl > 12) return v < safe * 0.4 && k.agl > 30 ? 'You may fall faster up here: hovering costs fuel.' : 'Keep the needle in the green: slower and slower.'; return 'Gently… gently… let it settle.';
   },
   show(f) {
     const k = f.k, s = k.s, q = f.m.at || toRing(k), v = k.vDown, safe = SAFE(k.agl), G = '#7cbf63', Y = '#f0c24a', R0 = '#d9483b', d = Math.hypot(q.vx, q.vz);
@@ -83,12 +83,20 @@ export const land = {
   },
 };
 
-// ---------- The rover ----------
+// ---------- On the Moon ----------
+// Tomi hops down the ramp and lets go of a hammer and a paper plane at the same moment (view/moonWalk.js). Then the rover rolls out and plants the flag.
 export const roll = {
-  name: 'the ring', quiet: true, path: () => null, enter(f) { f.m.roll = 0; },
-  tick(f, h) { const m = f.m, a = m.roll; m.roll += h; for (const [t, e] of [[1.3, 'ramp'], [3.2, 'rover'], [8.4, 'flag']]) if (a < t && m.roll >= t) f.emit(e); if (a < 10.4 && m.roll >= 10.4) f.def.home(f); },
-  action: () => null, note(f) { const r = f.m.roll; return r < 1.3 ? 'You are on the Moon!' : r < 3.2 ? 'The ramp comes down…' : r < 8.4 ? 'Out rolls the rover: the first wheels in this dust.' : 'And the flag stands. No wind up here, so it needs a wire to hold it open.'; },
-  show(f) { return { chart: null, bare: true, dial: false, thr: false, inst: [['Touchdown', `${f.m.touch.down.toFixed(1)} m/s`, 'soft'], ['From the middle', `${f.m.touch.off.toFixed(0)} m`, ''], ['Fuel left', Math.round(f.m.touch.fuel * 100) + '%', '']] }; },
-  shot(f) { const r = f.m.roll; return r < 3 ? { az: 28, el: 8, d: 19, up: 0.3, ahead: 1.5, fov: 48, tau: 2 } : r < 8 ? { az: 38, el: 11, d: 20, up: -0.4, ahead: 5, fov: 46, tau: 2.4 } : { az: 30, el: 3, d: 21, up: 2.6, ahead: 6.4, fov: 48, tau: 2.6 }; }, auto() {},
+  name: 'the ring', quiet: true, path: () => null, enter(f) { f.m.roll = 0; f.m.letT = null; },
+  tick(f, h) {
+    const m = f.m, a = m.roll; m.roll += h; for (const [t, e] of [[1.3, 'ramp'], [3.0, 'walk']]) if (a < t && m.roll >= t) f.emit(e); if (m.letT === null) { if (m.roll > 34) this.let(f); return; }   // whoever only looks sees it all the same
+    const b = m.letT; m.letT += h; for (const [t, e] of [[4.2, 'rover'], [9.4, 'flag']]) if (b < t && m.letT >= t) f.emit(e); if (m.letT >= 11.6 && !f.telling && !m.homeT0) { m.homeT0 = 1; f.def.home(f); }
+  },
+  let(f) { f.m.letT = 0; f.hush(); f.emit('letgo'); },
+  action(f) { const m = f.m; if (m.letT === null) return m.roll < 5.2 ? null : { id: 'let', label: 'Let go!', sub: 'both at once', hot: true, run: () => this.let(f) }; return m.letT > 2.2 && m.letT < 9 && !m.atHome ? { id: 'home', label: 'And at home?', sub: 'the same, on Earth', run: () => { m.atHome = 1; f.emit('athome'); } } : null; },
+  note(f) { const m = f.m, r = m.roll; if (m.letT === null) return r < 1.3 ? 'You are on the Moon!' : r < 5 ? 'Every step is a long, slow hop. Here you weigh six times less.' : 'Which one lands first? {act}'; return m.letT < 2.6 ? 'Look closely…' : m.letT < 4.6 ? 'Both at the same moment!' : m.letT < 9.4 ? 'Out rolls the rover: the first wheels in this dust.' : 'And the flag stands. No wind up here, so a wire holds it open.'; },
+  show(f) { return { chart: null, bare: true, dial: false, thr: false, lean: false, inst: [['Touchdown', `${f.m.touch.down.toFixed(1)} m/s`, 'soft'], ['From the middle', `${f.m.touch.off.toFixed(0)} m`, ''], ['Fuel left', Math.round(f.m.touch.fuel * 100) + '%', '']] }; },
+  shot(f) { const r = f.m.roll, b = f.m.letT; return r < 2.8 ? { az: 28, el: 8, d: 19, up: 0.3, ahead: 1.5, fov: 48, tau: 2 } : b === null || b < 4.4 ? { az: 30, el: 5, d: 8.5, up: -1.1, ahead: 5, fov: 42, tau: 1.4 } : b < 9 ? { az: 38, el: 11, d: 18, up: -0.4, ahead: 6, fov: 46, tau: 2.2 } : { az: 30, el: 3, d: 17, up: 1.6, ahead: 7.4, fov: 48, tau: 2.4 }; },
+  tags(f, G) { const w = G.set?.land?.walk; return w?.homeT !== null && w?.g2.visible ? [{ id: 'athome', p: w.g2.getWorldPosition(new w.g2.position.constructor()), text: 'At home: the air carries it', lift: 0.5 }] : []; },
+  auto(f) { if (f.action?.id === 'let' && f.m.roll > 12) f.act(); },
 };
 void kmh; void facing;

@@ -1,22 +1,30 @@
 import { bendPoint } from '../view/bend.js';
 // HUD and screens: cards over the 3D view. Reads game state, never changes physics.
 import { M1, R, HOME } from '../sim/planet.js';
+import { SCALE_H, SPACE } from '../sim/physics3d.js';
 import { placeOfDir, bearingOf, wayTo, pointOf } from '../sim/countries.js';
 import { sunElevation, clockText } from '../sim/celestial.js';
 import { units } from './widgets.js';
+import { face } from '../story/people.js';
+import { LANG, onLang, t as tongue, tr, windOf } from '../story/lang.js';
+import { placeEs } from '../story/placesEs.js';
 
 const $ = id => document.getElementById(id);
 const low = e => { let y = e.offsetHeight; if (y) for (let x = e; x; x = x.offsetParent) y += x.offsetTop; return y; };   // its lower edge, also while it is flipping in
 const S0 = -120, S1 = 2460, pct = s => ((s - S0) / (S1 - S0) * 100).toFixed(2) + '%';
 const polar = (deg, r = 40) => { const a = (180 - deg) * Math.PI / 180; return [50 + Math.cos(a) * r, 56 - Math.sin(a) * r]; };
 // The speed dial, per plane: its full scale and the green arc (from lift-off speed to a good fast cruise), in km/h.
-const DIALS = { racer: { max: 240, green: [88, 216] }, jet: { max: 600, green: [145, 520] } };
+const DIALS = { racer: { max: 240, green: [88, 216] }, jet: { max: 750, green: [145, 690] } };
 const mix = (a, b, k) => a + (b - a) * k, soft = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 const BIG_SIGNS = {
   spark: '<path d="M24 2 8 23h9l-3 15 18-22H22z"/>',
   paper: '<path d="M13 20h14v18H13z"/><path d="M5 13l5 4M13 4l3 8M27 4l-3 8M35 13l-5 4M20 2v9" style="fill:none;stroke-width:3.4;stroke-linecap:round"/>',
+  box: '<path d="M4 13 20 5l16 8v17l-16 7-16-7z"/><path d="M4 13l16 7 16-7M20 20v17M12 9l16 7.500v6" style="fill:none;stroke:#fff6;stroke-width:2.200"/>',
+  heart: '<path d="M20 35C8 26 3 20 3 13a8.500 8.500 0 0 1 17-2 8.500 8.500 0 0 1 17 2c0 7-5 13-17 22z"/>',
+  camera: '<path d="M3 12h8l3-5h12l3 5h8v21H3z"/><circle cx="20" cy="22" r="6.500" style="fill:#fff"/>',
   flag: '<path d="M7 3v35" style="stroke-width:3.4;stroke-linecap:round"/><path d="M8 5h26l-6 8 6 8H8z"/>',
+  drum: '<path d="M7 6h26v29H7z"/><path d="M4.500 6h31M4.500 35h31M7 15.500h26M7 25.500h26" style="fill:none;stroke-width:3;stroke-linecap:round"/>',
 };
 const AIR_Y = (a, h) => 12 + 268 * (1 - h / a.max);   // height → place on the air gauge
 // The little signs on the route ribbon (class f: filled by state, l: lines).
@@ -24,8 +32,12 @@ const SIGNS = {
   kite: '<path class="f" d="M9 1.2 15.6 8 9 16.8 2.4 8Z"/><path class="l" d="M9 1.2V16.8M2.4 8H15.6"/>',
   lamps: '<path class="l" d="M9 .8V4M6 14.4h6M9 14.4v3"/><path class="f" d="M5.8 4.2h6.4c2.6 3 2.6 6.8 0 9.8H5.8c-2.6-3-2.6-6.8 0-9.8z"/><path class="l" d="M4.2 7.4h9.6M4.2 10.8h9.6"/>',
   balloon: '<path class="f" d="M9 1c3.5 0 5.8 2.5 5.8 5.4 0 2.9-2.7 4.7-4.7 6.1H7.9c-2-1.4-4.7-3.2-4.7-6.1C3.2 3.5 5.5 1 9 1z"/><path class="l" d="M9 12.6v1.8M7.5 14.4h3v2.6h-3z"/>',
+  cloud: '<path class="f" d="M4.600 10.400a3.200 3.200 0 0 1 .6-6.300A4.400 4.400 0 0 1 13.400 4a3.300 3.300 0 0 1 .4 6.400z"/><path class="l" d="M9.800 10.400 7.400 13.600H10L8.200 17" style="stroke:#e2a21f;stroke-width:1.800"/>',
+  camera: '<path class="f" d="M2 5.400h3.200L6.600 3.200h4.800l1.400 2.200H16v9.400H2z"/><circle class="l" cx="9" cy="10" r="2.800"/>',
+  coffee: '<path class="f" d="M3 7h10v5.500a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4z"/><path class="l" d="M13 8.500h1.500a1.800 1.800 0 0 1 0 4H13M6 1.500q-1.200 1.600 0 3.200M10 1.500q-1.200 1.600 0 3.200"/>',
   leap: '<path class="l" d="M1.5 16C4.5 16 5.2 5 9 5s4.5 11 7.5 11" style="stroke-width:2"/><path class="f" d="M9 .8 12.4 6H5.6z"/>',
   flag: '<path class="l" d="M4 1.5v15"/><path class="f" d="M4 2.5h11.5l-3 3.7 3 3.7H4z"/>',
+  box: '<path class="f" d="M2 6.2 9 2.6l7 3.6v7.400L9 17l-7-3.400z"/><path class="l" d="M2 6.2l7 3.200 7-3.200M9 9.400V17"/>',
   stand: '<path class="f" d="M1.5 15.5V9l4-1.6V4.6L16.5 1v14.5z"/><path class="l" d="M5.5 7.4V15.5M1.5 12.2h15"/>',
   paper: '<path class="f" d="M5.5 9h7v8h-7z"/><path class="l" d="M3 5.6l2 1.6M9 1.2v4.6M15 5.6l-2 1.6"/>',
   spark: '<path class="f" d="M10.9 1 3.6 10.2h4.2L6.5 17l7.9-9.6H9.9z"/>',
@@ -62,11 +74,11 @@ export class Hud {
     this.cLetters = [];
     [['N', 0, 26], ['NE', 45, 27.5], ['E', 90, 26], ['SE', 135, 27.5], ['S', 180, 26], ['SW', 225, 27.5], ['W', 270, 26], ['NW', 315, 27.5]].forEach(([t, d, r], i) => {
       const a = d * Math.PI / 180, x = (50 + Math.sin(a) * r).toFixed(1), y = (50 - Math.cos(a) * r).toFixed(1);
-      h.push(`<text id="cl${i}" x="${x}" y="${y}" class="${t === 'N' ? 'n' : ''}"${t.length > 1 ? ' style="font-size:8px;fill:#8a8070"' : ''}>${t}</text>`);
+      h.push(`<text id="cl${i}" x="${x}" y="${y}" class="${t === 'N' ? 'n' : ''}"${t.length > 1 ? ' style="font-size:8px;fill:#8a8070"' : ''}>${windOf(t)}</text>`);
       this.cLetters.push([x, y]);
     });
     $('crose').innerHTML = h.join('');
-    this.cLetters = this.cLetters.map(([x, y], i) => ({ el: $('cl' + i), x, y }));
+    this.cLetters = this.cLetters.map(([x, y], i) => ({ el: $('cl' + i), x, y })); onLang(() => this.cLetters.forEach(({ el }, i) => { el.textContent = windOf(['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][i]); }));
     this.place = ''; this.placeT = 0;
   }
 
@@ -77,7 +89,7 @@ export class Hud {
       this.last.hd = key;
       $('crose').style.transform = `rotate(${(-hd).toFixed(1)}deg)`;
       for (const l of this.cLetters) l.el.setAttribute('transform', `rotate(${hd.toFixed(1)} ${l.x} ${l.y})`);
-      $('hdg').textContent = `${Math.round(hd) % 360}° ${pointOf(hd)}`;
+      $('hdg').textContent = `${Math.round(hd) % 360}° ${windOf(pointOf(hd))}`;
     }
     const tg = mission.target(), ct = $('ctarget');
     if (tg) {
@@ -92,7 +104,7 @@ export class Hud {
       const place = placeOfDir(P.up.x, P.up.y, P.up.z);
       if (place !== this.place) {
         const first = !this.place; this.place = place;
-        $('clabel').hidden = !place; $('country').textContent = place; this.lowT = 0;
+        $('clabel').hidden = !place; $('country').textContent = LANG.now === 'es' ? placeEs(place) : place; this.lowT = 0;
         if (!first && place) { const c = $('clabel'); c.classList.remove('flip'); void c.offsetWidth; c.classList.add('flip'); }
       }
     }
@@ -132,7 +144,8 @@ export class Hud {
 
   more(P, m, input) {
     const X = this.extra; if (!X) return; this.input = input; this.P = P;
-    input.spark = (P.kind === 'jet' || m.press && m.stage !== 'hook') && m.phase === 'air' && !m.over ? (this.sparkNow ||= () => this.spark()) : null;
+    input.takesSpace = !!(m.button || m.relight) && !m.over && m.mode === 'easy';
+    input.spark = (m.busy || (P.kind === 'jet' || m.press && m.stage !== 'hook') && m.phase === 'air') && !m.over ? (this.sparkNow ||= () => this.spark()) : null;
     // The clocks: the time on the ground below, and at home.
     if (m.clocks) {
       if (X.clocks.hidden) X.clocks.hidden = false; const now = performance.now();
@@ -143,8 +156,8 @@ export class Hud {
     }
     // The air gauge: a slice of the sky with its dots of air, the lines that matter for this engine, and where the plane is.
     const a = m.air || null;
-    if (a !== X.airOf) {
-      X.airOf = a; X.air.hidden = !a; if (a) this.drawAir(a);
+    const say = this.words ? LANG.now : 'en'; if (a !== X.airOf || a && say !== X.airSay) {
+      X.airOf = a; X.airSay = say; X.air.firstElementChild.innerHTML = say === 'es' ? 'Aire' : 'Air<em> out there</em>'; X.air.hidden = !a; if (a) this.drawAir(a);
       if (!this.jet && innerHeight > 460) { const book = $('engwin'); if (a && book.hidden) { this.opened = true; book.hidden = false; } else if (!a && this.opened) { this.opened = false; book.hidden = true; } $('bEngine').setAttribute('aria-pressed', !book.hidden); }
     }
     if (a) {
@@ -160,36 +173,37 @@ export class Hud {
       }
     } else if (r && this.icon) { this.icon = null; b.querySelector('svg').innerHTML = BIG_SIGNS.spark; }
     if (r) {
-      const key = `${r.ready}${r.slow}${r.sparks}`; if (this.last.relight !== key) {
+      const key = `${r.ready}${r.slow}${r.sparks}${!!this.words}`; if (this.last.relight !== key) {
         this.last.relight = key; b.className = 'card ' + (r.ready ? 'ready' : 'wait'); const touch = matchMedia('(pointer: coarse)').matches;
-        b.querySelector('b').textContent = r.ready ? 'Light it!' : r.slow && P.rho > 0.35 ? 'Too slow' : 'Too high'; b.querySelector('small').textContent = units(r.ready ? (touch ? 'tap now' : 'press Space') : r.slow && P.rho > 0.35 ? 'over 220 km/h' : 'wait: under 520 m');
+        const slow = r.slow && P.rho > 0.35, es = !!this.words; b.querySelector('b').textContent = r.ready ? (es ? '¡Encendela!' : 'Light it!') : slow ? (es ? 'Muy lento' : 'Too slow') : es ? 'Muy alto' : 'Too high'; b.querySelector('small').textContent = units(r.ready ? (es ? (touch ? 'tocá ahora' : 'apretá espacio') : touch ? 'tap now' : 'press Space') : slow ? (es ? 'nariz abajo' : 'over 220 km/h') : es ? 'esperá: bajo 1000 m' : 'wait: under 1000 m');
         const s = b.querySelector('span'); s.hidden = r.sparks == null; [...s.children].forEach((d, i) => d.classList.toggle('used', i >= (r.sparks ?? 3)));
       }
     }
   }
   drawAir(a) {
     const svg = this.extra.air.querySelector('svg'), y = h => AIR_Y(a, h), top = y(a.max), bot = y(0); let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, groups = ['', '', ''];
-    // As many dots at each height as there is air: half at 290 m, a quarter at 580 m, nearly none at 1,000 m.
-    const n = a.max > 600 ? 190 : 120, whole = 1 - Math.exp(-a.max / 420); for (let i = 0; i < n; i++) { const h = -420 * Math.log(1 - rnd() * whole); if (a.space && h > 800 && rnd() < (h - 800) / 200) continue; groups[i % 3] += `<circle cx="${(37 + rnd() * 44).toFixed(1)}" cy="${(y(h) - 1.5).toFixed(1)}" r="1.9"/>`; }
-    const step = a.max > 600 ? 200 : 100, scale = []; for (let h = 0; h <= a.max; h += step) scale.push(`<path d="M28 ${y(h).toFixed(1)}h6" class="tick"/><text x="25" y="${(y(h) + 3.5).toFixed(1)}" class="num">${h}</text>`);
-    const marks = a.marks.map(k => { const Y = y(k.alt), L = k.text.split(' '), rows = L.length > 2 ? [L.slice(0, Math.ceil(L.length / 2)).join(' '), L.slice(Math.ceil(L.length / 2)).join(' ')] : [k.text]; return `<g class="mark ${k.cls}"><path d="M34 ${Y.toFixed(1)}H84" class="ln"/><path d="M84 ${Y.toFixed(1)}l6 -4v8z"/><text x="93" y="${(Y + 3.8 - (rows.length - 1) * 6).toFixed(1)}">${rows.map((t, i) => `<tspan x="93" dy="${i ? 12 : 0}">${t}</tspan>`).join('')}</text></g>`; }).join('');
+    // As many dots at each height as there is air: half at 580 m, a quarter at 1,160 m, nearly none at 2,000 m.
+    const n = a.max > 600 ? 190 : 120, whole = 1 - Math.exp(-a.max / SCALE_H); for (let i = 0; i < n; i++) { const h = -SCALE_H * Math.log(1 - rnd() * whole); if (a.space && h > SPACE * 0.8 && rnd() < h / SPACE * 5 - 4) continue; groups[i % 3] += `<circle cx="${(37 + rnd() * 44).toFixed(1)}" cy="${(y(h) - 1.5).toFixed(1)}" r="1.9"/>`; }
+    const step = a.max > 1200 ? 400 : a.max > 600 ? 200 : 100, scale = []; for (let h = 0; h <= a.max; h += step) scale.push(`<path d="M28 ${y(h).toFixed(1)}h6" class="tick"/><text x="25" y="${(y(h) + 3.5).toFixed(1)}" class="num">${h}</text>`);
+    const marks = a.marks.map(k => { const Y = y(k.alt), text = k[this.extra.airSay] || k.en, L = text.split(' '), rows = L.length > 2 ? [L.slice(0, Math.ceil(L.length / 2)).join(' '), L.slice(Math.ceil(L.length / 2)).join(' ')] : [text]; return `<g class="mark ${k.cls}"><path d="M34 ${Y.toFixed(1)}H84" class="ln"/><path d="M84 ${Y.toFixed(1)}l6 -4v8z"/><text x="93" y="${(Y + 3.8 - (rows.length - 1) * 6).toFixed(1)}">${rows.map((t, i) => `<tspan x="93" dy="${i ? 12 : 0}">${t}</tspan>`).join('')}</text></g>`; }).join('');
     svg.innerHTML = `<defs><linearGradient id="airsky" x1="0" y1="0" x2="0" y2="1">${(a.space ? [[0, '#141a3c'], [0.08, '#1f2a5e'], [0.3, '#3f6fb0'], [0.62, '#6fb2e4'], [1, '#8fcbf0']] : [[0, '#4d86c4'], [1, '#8fcbf0']]).map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join('')}</linearGradient></defs>
       <rect x="34" y="${top.toFixed(1)}" width="50" height="${(bot - top).toFixed(1)}" rx="5" fill="url(#airsky)"/>${groups.map((g, i) => `<g class="jig j${i}">${g}</g>`).join('')}
       <rect x="34" y="${top.toFixed(1)}" width="50" height="${(bot - top).toFixed(1)}" rx="5" fill="none" stroke="#8a7a5c" stroke-width="1.5"/>${scale.join('')}${marks}
-      ${a.space ? `<text x="93" y="${(top + 9).toFixed(1)}" class="space">space</text><path d="M44 ${top + 8}l.8 1.6 1.7.2-1.2 1.2.3 1.7-1.6-.8-1.5.8.3-1.7-1.2-1.2 1.7-.2zM72 ${top + 15}l.7 1.4 1.5.2-1.1 1.1.3 1.5-1.4-.7-1.4.7.3-1.5-1.1-1.1 1.5-.2z" fill="#fff"/>` : ''}
+      ${a.space ? `<text x="93" y="${(top + 9).toFixed(1)}" class="space">${this.extra.airSay === 'es' ? 'espacio' : 'space'}</text><path d="M44 ${top + 8}l.8 1.6 1.7.2-1.2 1.2.3 1.7-1.6-.8-1.5.8.3-1.7-1.2-1.2 1.7-.2zM72 ${top + 15}l.7 1.4 1.5.2-1.1 1.1.3 1.5-1.4-.7-1.4.7.3-1.5-1.1-1.1 1.5-.2z" fill="#fff"/>` : ''}
       <g class="me">${this.jet ? '<path d="M-17 1.5C-10 4.5 8 4.5 17 .8 13-2.6 6-3.6 1-3.4L-9-2.6-15-9.5h-3.5l2.5 9z" fill="#fff" stroke="#fff" stroke-width="4" stroke-linejoin="round"/><path d="M-17 1.5C-10 4.5 8 4.5 17 .8 13-2.6 6-3.6 1-3.4L-9-2.6-15-9.5h-3.5l2.5 9z" fill="#d9483b"/><path d="M3-3.2c2-2 5-1.8 7 .8z" fill="#9fd3ea"/><path d="M-8 1.4H5L-2 3.4z" fill="#a8352d"/>' : '<path d="M-14 0C-8 3.6 8 4 14 1.5V-2.5C6-4-6-3-12-2L-15-6h-3z" fill="#fff" stroke="#fff" stroke-width="4" stroke-linejoin="round"/><path d="M-14 0C-8 3.6 8 4 14 1.5V-2.5C6-4-6-3-12-2L-15-6h-3z" fill="#d9483b"/><path d="M15.5-8V7" stroke="#6c6a72" stroke-width="1.6"/>'}</g>`;
     this.extra.me = svg.querySelector('.me'); this.last.airY = null; this.extra.air.classList.toggle('space', !!a.space);
   }
 
-  note(text) { const n = $('note'); $('notetext').textContent = units(text); n.classList.remove('flip'); void n.offsetWidth; n.classList.add('flip'); this.tallT = this.lowT = 0; }
+  // who: the one who says it (story/people.js); over the radio that is Beto, if nobody else.
+  note(text, who = 'beto') { const n = $('note'); if (this.last.who !== who) { this.last.who = who; $('noteface').innerHTML = who ? face(who) : ''; } $('notetext').textContent = units(tongue(text)); n.classList.remove('flip'); void n.offsetWidth; n.classList.add('flip'); this.tallT = this.lowT = 0; }
 
   update(P, mission, input) {
     // Held upright, clocks and air gauge hang under the note, whatever its height.
     if (innerHeight > innerWidth && performance.now() > (this.tallT || 0)) { this.tallT = performance.now() + 250; this.topE ||= document.querySelector('#hud .top'); const h = Math.round(this.topE.getBoundingClientRect().bottom), st = $('hud').style; st.setProperty('--hdown', `${h}px`); st.setProperty('--ndown', `${low($('note')) || h}px`); }
     // In wide windows too: how far down the note and the labels reach depends on the words, the window and the typeface.
     else if (innerWidth >= innerHeight && performance.now() > (this.lowT || 0)) { this.lowT = performance.now() + 250; const st = $('hud').style, b = low($('labels')); st.setProperty('--ndown', `${(low($('note')) || 7) + 3}px`); if (b) st.setProperty('--bdown', `${b}px`); }
-    const k = P.speed * 3.6, set = (id, v) => { if (this.last[id] !== v) { this.last[id] = v; $(id).textContent = v; } };
-    set('spd', `${Math.round(k)} km/h`);
+    const k = (P.wind && P.airV || P.speed) * 3.6, set = (id, v) => { v = this.words?.[v] ?? v; if (this.last[id] !== v) { this.last[id] = v; $(id).textContent = v; } };
+    set('spd', `${Math.round(k)} km/h`); const tail = Math.round((mission.tail || 0) * 3.6 / 5) * 5; set('spdlab', tail > 15 ? `+${tail} wind` : 'Speed'); $('spdlab').classList.toggle('wind', tail > 15);   // the wind that carries him comes on top of what the dial shows
     // Mission 1 shows the height over the ground. The later ones speak of heights over the sea; near the ground both say how far down it is.
     set('alt', `${Math.max(0, Math.round(mission.vehicle ? mix(P.over, P.alt, soft(20, 70, P.over)) : P.agl))} m`);
     set('thr', `${Math.round(input.throttle * 100)}%`);
@@ -235,6 +249,9 @@ export class Hud {
     if (mission.vehicle) this.more(P, mission, input);
     if (this.signs) this.routeMe.style.left = `${((mission.along || 0) * 100).toFixed(2)}%`;
     else this.routeMe.style.left = this.routeX(mission.phase === 'ground' && !mission.flown ? 0 : Math.min(M1.hoops.length + 1, mission.next + 0.5));
+    // How far the tank reaches (mission.range, metres; mission.line: it is shown): a green line ahead of the little plane, amber while it ends before the goal.
+    const line = !!mission.line && mission.phase === 'air' && mission.range > 0 && !mission.over; if (this.last.line !== line) { this.last.line = line; $('route').classList.toggle('tank', line); }
+    if (line) { const a = mission.along || 0, e = Math.min(1, a + mission.range / mission.length), R = $('route'), b = R.querySelector('.reach') || (R.insertAdjacentHTML('afterbegin', '<i class="reach"></i>'), R.firstChild); b.style.left = `${(a * 100).toFixed(2)}%`; b.style.width = `${((e - a) * 100).toFixed(2)}%`; b.classList.toggle('ok', e >= 0.995); }
     const state = o => o.ring >= 0 ? mission.rings[o.ring] : o.state ? o.state(mission) : 'open', rs = mission.rings.join() + (this.signs ? this.signs.map(state).join() : '');
     if (this.last.rings !== rs) {
       this.last.rings = rs;
@@ -270,12 +287,12 @@ export class Hud {
   }
   // A mission takes over the labels: its name under the board.
   setMission(m, step) {
-    const t = step ? `${step.extra ? 'Bonus' : 'Mission ' + step.n} · ${step.title}` : m.title || 'Free flight'; $('mlabel').textContent = t;
+    const t = step ? `${step.extra ? 'Bonus' : 'Mission ' + step.n} · ${step.title}` : m.title || 'Free flight'; $('mlabel').textContent = tongue(typeof t === 'string' ? t : tr(t));
     this.mission = m; const jet = this.jet = m.vehicle === 'jet', b = $('bBoost'); if (this.input) this.input.spark = null;
     this.setDial(m.vehicle || 'racer'); this.buildRoute(m.vehicle ? m : null);
-    this.countLab.textContent = m.things || 'Hoops'; this.countLab.parentElement.hidden = !!m.vehicle && !m.things; $('ringdots').className = (m.things || '').toLowerCase();
+    this.countLab.textContent = tongue(m.things || 'Hoops'); this.countLab.parentElement.hidden = !!m.vehicle && !m.things; $('ringdots').className = (m.things || '').toLowerCase();
     $('keys').innerHTML = (jet ? '[W/S] Stick <span id="keypitch">push / pull</span> · [A/D] Roll · [Q/E] Rudder · [Shift/X] Throttle · [G] Gear · [F] Flaps · [B] Brake · [Space] Relight · [H] Helpers' : this.keysHtml).replaceAll('] ', ']&nbsp;'); this.last.keypitch = null;
-    $('keys').classList.remove('later'); this.last.later = false; b.disabled = jet; b.querySelector('.lab').textContent = jet ? 'Fan' : 'Boost'; b.title = jet ? 'How fast the fan inside turns. It needs a few seconds to follow the throttle.' : (this.boostTitle ||= b.title);
+    $('keys').classList.remove('later'); this.last.later = false; b.disabled = jet; b.querySelector('.lab').textContent = jet ? 'Fan' : 'Boost'; b.title = jet ? tongue('How fast the fan inside turns. It needs a few seconds to follow the throttle.') : (this.boostTitle ||= b.title);
     if (m.vehicle && !this.extra) this.buildMore(); if (this.extra) { for (const e of [this.extra.air, this.extra.clocks, this.extra.relight]) e.hidden = true; this.extra.airOf = null; if (this.opened) { this.opened = false; $('engwin').hidden = true; $('bEngine').setAttribute('aria-pressed', false); } }
   }
 }

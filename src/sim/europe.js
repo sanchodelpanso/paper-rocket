@@ -1,12 +1,13 @@
 // Europe: its own fine map of the coast, the shape of its shores, Iceland's glaciers, its climate and its farm land. Pure maths, no three.js (also
 // runs in Node). Mountains are in ranges.js, rivers and lakes in inlandEurope.js (made by tools/inlandeurope.mjs).
+import { GROWN } from './size.js';
 import { smooth, clamp, noise } from './ridges.js';
 
 // The coast map (in assets/earth.json, made by tools/earth.mjs; Asia has one like it, asia.js): signed metres to the sea every 10 m. The map of the whole Earth has one pixel
 // per 35 m, too coarse for Greece's islands, Denmark or a fjord. A byte holds the root of the distance, so it is fine at the shore and coarse far
 // from it: value = 128 ± 127 √(metres / FAR).
 export const mapOf = C => ({ ...C, W: Math.round((C.lon1 - C.lon0) / C.dlon), H: Math.round((C.lat1 - C.lat0) / C.dlat), metres: Float32Array.from({ length: 256 }, (_, b) => Math.sign(b - 128) * ((b - 128) / 127) ** 2 * C.far) });
-export const COAST = mapOf({ lat0: 33, lat1: 72.5, lon0: -26, lon1: 56, dlat: 0.1, dlon: 0.15, far: 400 });
+export const COAST = mapOf({ lat0: 33, lat1: 72.5, lon0: -26, lon1: 56, dlat: 0.1 / GROWN, dlon: 0.15 / GROWN, far: 400 });
 export const coastByte = (m, C = COAST) => Math.max(1, Math.min(255, Math.round(128 + Math.sign(m) * 127 * Math.sqrt(Math.min(1, Math.abs(m) / C.far)))));
 export function mapCoast(C, A, lat, lon) {   // metres to the coast from such a map, + on land
   const { W, H, metres } = C, fx = clamp((lon - C.lon0) / C.dlon - 0.5, 0, W - 1.001), fy = clamp((C.lat1 - lat) / C.dlat - 0.5, 0, H - 1.001), i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j, k = j * W + i;

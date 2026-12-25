@@ -59,7 +59,7 @@ body.in-garage :is(#hud, #vignette, #rotate, .screen) { display: none !important
 /* The four strokes, and the ring that closes round the spark plug. */
 .gl-score .st { font: 600 18px/1 var(--round); opacity: .42; transition: opacity .1s; } .gl-score .st.on { opacity: 1; color: var(--sun); } .gl-score .st.on[data-i="2"] { color: #ff8a5c; } .gl-score .st.on[data-i="0"] { color: #8fd0ff; } .gl-score .st.on[data-i="3"] { color: #d3c0ff; }
 .gl-aim { position: absolute; left: 0; top: 0; width: 0; height: 0; } .gl-aim i { position: absolute; left: -34px; top: -34px; width: 60px; height: 60px; margin: 0; border-radius: 50%; background: none; box-shadow: none; border: 4px solid rgba(255, 255, 255, .85); } .gl-aim b { position: absolute; left: -34px; top: -34px; width: 58px; height: 58px; padding: 0; border-radius: 50%; background: none; border: 5px solid var(--sun); transform: scale(var(--r, 3)); box-shadow: 0 0 0 1px rgba(20, 30, 44, .5); }
-.gl-aim.hot i { border-color: var(--sun); background: rgba(255, 211, 92, .35); } .gl-aim.dim b { opacity: 0; } .gl-aim.dim i { opacity: .5; }
+.gl-aim.hot i { border-color: var(--sun); background: rgba(255, 211, 92, .35); } .gl-aim.far { opacity: .38; } .gl-aim.dim b { opacity: 0; } .gl-aim.dim i { opacity: .5; }
 
 /* The hub: signs on the parts that open a lesson. */
 .gl-door { position: absolute; left: 0; top: 0; width: 0; height: 0; padding: 0; border: 0; background: none; pointer-events: auto; animation: glpopin .45s cubic-bezier(.2, 1.6, .4, 1) backwards; } .gl-door.off { visibility: hidden; }
@@ -104,3 +104,7 @@ body.in-garage :is(#hud, #vignette, #rotate, .screen) { display: none !important
 @media (min-aspect-ratio: 1/1) { .gl.hub .gl-low { grid-template-columns: minmax(max-content, 1fr) minmax(220px, 600px) minmax(max-content, 1fr); } }
 /* Signs and words wait until the old picture has melted away (view/melt.js). */
 .gl-tags, .gl-low { animation: gl-late .75s ease-out; } @keyframes gl-late { 0%, 45% { opacity: 0; } }
+
+/* The paper plane (lessons/paper.js) is still the film: no title, no stamps, the words in the middle. */
+.gl.paper .gl-top { display: none; } .gl.paper .gl-cap p { text-align: center; } .gl.paper .gl-tools button[data-t=skip] { width: auto; padding: 0 18px; border-radius: 23px; font: 600 17px/1 var(--round); }
+.gl-tag.gl-target::after { content: ''; position: absolute; left: -62px; top: -62px; width: 124px; height: 124px; box-sizing: border-box; border-radius: 50%; border: 5px solid var(--sun); animation: glaim 1.3s ease-out infinite; } @keyframes glaim { 0% { transform: scale(1.35); opacity: 0; } 35% { opacity: 1; } 100% { transform: scale(.72); opacity: 0; } }

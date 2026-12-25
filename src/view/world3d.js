@@ -4,9 +4,10 @@
 import * as THREE from 'three';
 import { seaTime } from './sea.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { R, M1, WATER, dirOf, heightSW, dirOfGeo, ROADS, roadDist } from '../sim/planet.js';
+import { R, M1, WATER, dirOf, heightSW, ROADS, roadDist } from '../sim/planet.js';
 const groundSW = (s, w) => { const d = dirOf(s, w); return meshHeightDir(d[0], d[1], d[2]); };
 import { meshHeightDir } from '../sim/tiles.js';
+import { HOOPS } from '../game/mission1.js';
 import { RoadLine, bridgeGeometry } from './bridges.js';
 import { INK, rng, prep, paint, merge, slab, shadeBottom, puffBall, mats } from './toy.js';
 
@@ -94,8 +95,8 @@ function roads(scene) {
   for (const r of ROADS) {
     const curve = new THREE.CatmullRomCurve3(r.map(([s, w]) => new THREE.Vector3(s, 0, w)));
     const n = Math.ceil(curve.getLength() / 3), pts = curve.getSpacedPoints(n);
-    const line = new RoadLine(pts.map(p => dirOf(p.x, p.z)), 3, meshHeightDir), deck = pts.map((p, i) => { const g = groundSW(p.x, p.z), y = line.deck(line.cum[i], g); return y > g ? y : -Infinity; });   // over a river it rises onto its bridge
-    for (const b of line.spans) bridges.push([line, b, 'timber']);
+    const line = Object.assign(new RoadLine(pts.map(p => dirOf(p.x, p.z)), 3, meshHeightDir), { dirt: true }), deck = pts.map((p, i) => { const g = groundSW(p.x, p.z), y = line.deck(line.cum[i], g); return y > g ? y : -Infinity; });   // over a river it rises onto its bridge
+    for (const b of line.spans) bridges.push([line, b]);
     const P = (s, w, y) => { const d = dirOf(s, w), rr = R + Math.max(y, groundSW(s, w)) + 0.16; return [d[0] * rr, d[1] * rr, d[2] * rr, d]; };
     const rows = pts.map((p, i) => {
       const q = pts[Math.min(n, i + 1)], o = pts[Math.max(0, i - 1)], ts = q.x - o.x, tw = q.z - o.z, l = Math.hypot(ts, tw) || 1;
@@ -247,26 +248,23 @@ const k = s => Math.round(s / 12) % 2 === 0;
 // Striped hoops, set across the route so you fly straight through them.
 // Hoop positions and facing directions in world space (each faces along the path between its neighbours).
 export function hoopFrames() {
-  const pts = [[0, 1, 0], ...M1.hoops.map(h => dirOfGeo(h.lat, h.lon)), [0, 1, 0]].map(d => new THREE.Vector3(...d));
-  return M1.hoops.map((h, i) => {
-    const up = pts[i + 1].clone(), dir = pts[i + 2].clone().sub(pts[i]);
-    dir.addScaledVector(up, -dir.dot(up)).normalize();
+  return HOOPS.map((H, i) => {
+    const h = M1.hoops[i], up = new THREE.Vector3(...H.up), dir = new THREE.Vector3(...H.n);
     const right = new THREE.Vector3().crossVectors(dir, up);
     return new THREE.Matrix4().makeBasis(dir, up, right).setPosition(up.clone().multiplyScalar(R + h.alt));
   });
 }
 
+// One striped hoop, standing across its own x axis: { mesh, parity } for paintRing. r: how wide the hole is (radius).
+export function makeHoop(r = M1.ringR) {
+  const g = new THREE.TorusGeometry(r + 0.55, 0.75, 12, 64), p = g.attributes.position, n = p.count, parity = new Uint8Array(n);
+  for (let v = 0; v < n; v++) parity[v] = Math.floor((Math.atan2(p.getY(v), p.getX(v)) + Math.PI) / (Math.PI * 2) * 16 + 0.0001) % 2;
+  const mesh = new THREE.Mesh(paint(g.rotateY(Math.PI / 2), INK.red), mats.glossy); mesh.castShadow = true; mesh.matrixAutoUpdate = false;
+  const o = { mesh, parity, state: 'open' }; paintRing(o, 'open'); return o;
+}
 function hoops(scene, out) {
   const frames = hoopFrames();
-  for (const [i] of M1.hoops.entries()) {
-    const g = new THREE.TorusGeometry(M1.ringR + 0.55, 0.75, 12, 64);
-    const p = g.attributes.position, n = p.count, parity = new Uint8Array(n);
-    for (let v = 0; v < n; v++) parity[v] = Math.floor((Math.atan2(p.getY(v), p.getX(v)) + Math.PI) / (Math.PI * 2) * 16 + 0.0001) % 2;
-    const geo = paint(g.rotateY(Math.PI / 2), INK.red);
-    const mesh = new THREE.Mesh(geo, mats.glossy); mesh.castShadow = true; mesh.matrixAutoUpdate = false;
-    mesh.matrix.copy(frames[i]); scene.add(mesh);
-    const o = { mesh, base: frames[i], parity, state: 'open' }; out.rings.push(o); paintRing(o, 'open');
-  }
+  for (const [i] of M1.hoops.entries()) { const o = makeHoop(); o.base = frames[i]; o.mesh.matrix.copy(frames[i]); scene.add(o.mesh); out.rings.push(o); }
 }
 export function paintRing(ring, state) {
   ring.state = state;

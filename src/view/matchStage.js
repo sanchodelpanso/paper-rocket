@@ -6,10 +6,10 @@ import * as THREE from 'three';
 import { R, clamp, smooth, dirOf, dirOfGeo } from '../sim/planet.js';
 import { meshHeightDir } from '../sim/tiles.js';
 import { STADIUM, SEATS, rimAt, topAt } from '../sim/stadium.js';
-import { TOW, LINKS, FIRST } from '../sim/banner.js';
 import { GATE, STANDS, RAIN, BANNER, fieldDir, fieldOf } from '../game/matchDay.js';
 import { mats, INK, paint, prep, merge, rng } from './toy.js';
 import { cloudPuffs, Puffs } from './fx.js';
+import { Cloth, thread } from './bannerCloth.js';
 import { AroundStage, Stage, cord, glows, pennant, flutterMat, nightAt, fix, mesh } from './missionStage.js';
 
 const V = a => new THREE.Vector3(a[0], a[1], a[2]), TAU = Math.PI * 2, BLUE = '#1f57b4', GOLD = '#ffc21a', NAVY = '#14306e', WHITE = '#f7f3e8';
@@ -26,47 +26,13 @@ function peg() {
 const many = (geo, mat, n, shadow = false) => { const m = new THREE.InstancedMesh(geo, mat, n); m.frustumCulled = false; m.castShadow = shadow; m.receiveShadow = true; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); return m; };
 const toyLambert = () => new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
 
-// ---------- The cloth of the banner ----------
+// ---------- What is painted on the banner (its cloth: view/bannerCloth.js) ----------
 const CW = 1536, CH = 308;
 function drawWords(g, words) {
   const w = CW, h = CH; g.clearRect(0, 0, w, h); g.fillStyle = BLUE; g.fillRect(0, 0, w, h); g.fillStyle = GOLD; g.fillRect(0, h * 0.17, w, h * 0.66); g.fillStyle = WHITE; g.fillRect(0, h * 0.15, w, 5); g.fillRect(0, h * 0.83, w, 5);
   const shield = x => { const y = h * 0.5, r = h * 0.27; g.beginPath(); g.moveTo(x - r, y - r * 1.05); g.lineTo(x + r, y - r * 1.05); g.lineTo(x + r, y + r * 0.2); g.quadraticCurveTo(x + r * 0.9, y + r * 0.9, x, y + r * 1.2); g.quadraticCurveTo(x - r * 0.9, y + r * 0.9, x - r, y + r * 0.2); g.closePath(); g.fillStyle = BLUE; g.fill(); g.lineWidth = 9; g.strokeStyle = WHITE; g.stroke(); g.fillStyle = GOLD; g.fillRect(x - r * 0.94, y - r * 0.32, r * 1.88, r * 0.62); };
   const text = (words || BANNER).toUpperCase(), side = h * 0.62; let size = h * 0.62; g.font = `700 ${size}px Fredoka, 'Arial Rounded MT Bold', sans-serif`; const room = w - side * 2 - 20, wide = g.measureText(text).width; if (wide > room) size *= room / wide;
   g.font = `700 ${size}px Fredoka, 'Arial Rounded MT Bold', sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = NAVY; g.fillText(text, w / 2, h * 0.515); const tw = g.measureText(text).width / 2; shield(Math.max(side * 0.55, w / 2 - tw - side * 0.62)); shield(Math.min(w - side * 0.55, w / 2 + tw + side * 0.62));
-}
-class Cloth {
-  constructor(parent) {
-    const per = 3, C = this.cols = TOW.clothParts * per + 1, rows = 3, one = C * rows, n = one * 2, uv = new Float32Array(n * 2), idx = []; this.per = per; this.rows = rows; this.one = one;
-    // Two sides, each with its own words: from the left of the plane one reads from the rope to the tail, from the right the other way.
-    for (let f = 0; f < 2; f++) for (let i = 0; i < C; i++) for (let j = 0; j < rows; j++) { const k = f * one + i * rows + j, u = i / (C - 1); uv[k * 2] = f ? 1 - u : u; uv[k * 2 + 1] = j / (rows - 1); if (i && j) { const a = k - rows - 1, b = k - 1, c = k, d = k - rows; idx.push(...(f ? [a, d, c, a, c, b] : [a, b, c, a, c, d])); } }
-    const g = this.geo = new THREE.BufferGeometry(); this.pos = new Float32Array(n * 3); this.nor = new Float32Array(n * 3);
-    g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('normal', new THREE.BufferAttribute(this.nor, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx);
-    this.canvas = document.createElement('canvas'); this.canvas.width = CW; this.canvas.height = CH; this.map = new THREE.CanvasTexture(this.canvas); this.map.colorSpace = THREE.SRGBColorSpace; this.map.anisotropy = 8;
-    this.mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: this.map, emissive: '#ffffff', emissiveMap: this.map, emissiveIntensity: 0.3 })); this.mesh.frustumCulled = false; this.mesh.castShadow = true; this.group = new THREE.Group(); this.group.add(this.mesh); parent.add(this.group);
-    // The rod at its front edge, the rope, and the two short ropes that hold the rod.
-    this.rod = mesh(prep(new THREE.CylinderGeometry(0.07, 0.07, TOW.high + 0.3, 6), WHITE), mats.toy); this.rod.frustumCulled = false; const zero = Array.from({ length: FIRST + 1 }, (_, i) => [i, 0, 0]); this.rope = cord(zero, '#5b4a3a', 0.05); this.arms = [cord([[0, 0, 0], [1, 0, 0]], '#5b4a3a', 0.04), cord([[0, 0, 0], [1, 0, 0]], '#5b4a3a', 0.04)];
-    for (const o of [this.rope, ...this.arms]) o.frustumCulled = false; this.group.add(this.rod, this.rope, ...this.arms); this.words = null; this.at = new THREE.Vector3();
-  }
-  write(words) { if (words === this.words) return; this.words = words; const go = () => { drawWords(this.canvas.getContext('2d'), words); this.map.needsUpdate = true; }; go(); document.fonts?.load(`700 100px Fredoka`).then(go, () => {}); }
-  line(m, pts) { const p = m.geometry.attributes.position, d = m.geometry.attributes.aDir; pts.forEach((q, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)]; A.subVectors(b, a).normalize(); for (let s = 0; s < 2; s++) { p.setXYZ(i * 2 + s, q.x, q.y, q.z); d.setXYZ(i * 2 + s, A.x, A.y, A.z); } }); p.needsUpdate = d.needsUpdate = true; }
-  // x: the nodes of the chain (sim/banner.js); stand: 0 flat on the sand … 1 upright; side: across the flight; t: seconds, for the ripples.
-  set(x, stand, up, side, t, gust) {
-    const N = i => new THREE.Vector3(x[i * 3], x[i * 3 + 1], x[i * 3 + 2]), n = []; for (let i = 0; i <= LINKS; i++) n.push(N(i)); const o = this.at.copy(n[FIRST]); for (const p of n) p.sub(o); this.group.position.copy(o);
-    const { cols: C, per, rows, one, pos, nor } = this, T = new THREE.Vector3(), H = new THREE.Vector3(), F = new THREE.Vector3(), P = new THREE.Vector3(), half = TOW.high / 2, tops = [];
-    for (let i = 0; i < C; i++) {
-      const f = i / per, k = Math.min(TOW.clothParts - 1, Math.floor(f)), u = f - k, p0 = n[Math.max(FIRST, FIRST + k - 1)], p1 = n[FIRST + k], p2 = n[FIRST + k + 1], p3 = n[Math.min(LINKS, FIRST + k + 2)];
-      for (const c of ['x', 'y', 'z']) { const a = p0[c], b = p1[c], d = p2[c], e = p3[c]; P[c] = 0.5 * (2 * b + (d - a) * u + (2 * a - 5 * b + 4 * d - e) * u * u + (3 * b - a - 3 * d + e) * u * u * u); T[c] = d - b; }
-      T.normalize(); H.copy(up).multiplyScalar(stand).addScaledVector(side, 1 - stand); H.addScaledVector(T, -H.dot(T)).normalize(); F.crossVectors(T, H).normalize();
-      const w = gust * (0.12 + 0.55 * i / C), rip = Math.sin(t * 7.5 - i * 0.62) * w;
-      for (let j = 0; j < rows; j++) {
-        const v = (j / (rows - 1) * 2 - 1) * half, r = rip + Math.sin(t * 10.5 - i * 0.9 + j * 1.3) * w * 0.35, slope = Math.cos(t * 7.5 - i * 0.62) * w * 0.62 / (TOW.cloth / C);
-        for (let f2 = 0; f2 < 2; f2++) { const q = (f2 * one + i * rows + j) * 3, s = f2 ? -1 : 1; pos[q] = P.x + H.x * v + F.x * r; pos[q + 1] = P.y + H.y * v + F.y * r; pos[q + 2] = P.z + H.z * v + F.z * r; A.copy(F).addScaledVector(T, slope).normalize(); nor[q] = -A.x * s; nor[q + 1] = -A.y * s; nor[q + 2] = -A.z * s; }
-        if (!i && j !== 1) tops.push(new THREE.Vector3(pos[j * 3], pos[j * 3 + 1], pos[j * 3 + 2]));
-      }
-      if (!i) this.rod.quaternion.setFromUnitVectors(B.set(0, 1, 0), H);
-    }
-    this.geo.attributes.position.needsUpdate = this.geo.attributes.normal.needsUpdate = true; this.line(this.rope, n.slice(0, FIRST)); this.arms.forEach((m, i) => this.line(m, [n[FIRST - 1], tops[i]])); 
-  }
 }
 
 // ---------- Fireworks: sparks that fly out from a place, fall and go out. All in the shader, from the second they were lit ----------
@@ -101,7 +67,7 @@ export class MatchStage extends Stage {
     const up = V(dirOfGeo(...STADIUM.at)), e = V(fieldDir(1, 0)).sub(V(fieldDir(-1, 0))), X = e.addScaledVector(up, -e.dot(up)).normalize(), Z = new THREE.Vector3().crossVectors(X, up);
     this.level = STADIUM.level; this.F = new THREE.Matrix4().makeBasis(X, up, Z).setPosition(up.clone().multiplyScalar(R + this.level)); this.inv = this.F.clone().invert(); this.upF = up;
     const at = this.at = new THREE.Group(); fix(at, this.F); G.add(at); this.crowd(at); this.flags(at); this.poles(G); this.marks(at); this.players(at);
-    this.cloth = new Cloth(G); this.papers(G); this.fire = new Fireworks(G); this.smoke = new Puffs(G, 64, cloudPuffs(), { vertexColors: true, drag: 0.45, glowK: 0.42 }); this.lamps = this.light(G); this.home = AroundStage.prototype.homeLamps.call(this, G);
+    this.cloth = new Cloth(G, drawWords); this.papers(G); this.fire = new Fireworks(G); this.smoke = new Puffs(G, 64, cloudPuffs(), { vertexColors: true, drag: 0.45, glowK: 0.42 }); this.lamps = this.light(G); this.home = AroundStage.prototype.homeLamps.call(this, G);
     this.wake = STANDS.map(() => 0); this.lastFire = 0; this.smokeT = 0; this.r = rng(5);
   }
   hide() { super.hide(); this.lastStage = null; }
@@ -153,7 +119,7 @@ export class MatchStage extends Stage {
     const n = 9, fl = []; for (let i = 1; i < n; i++) fl.push(i); this.gateFlags = many(pennant(1.5, 1, '#ffffff', 0, 0.25).rotateZ(-Math.PI / 2), flutterMat(), n - 1); fl.forEach((_, i) => this.gateFlags.setColorAt(i, CC.set(i % 2 ? GOLD : BLUE))); g.add(this.gateFlags); this.gateMid = null;
   }
   rope(mid) {   // from pole to pole over the hook's place; with nothing on it, it hangs by itself
-    if (this.gateMid && this.gateMid.distanceToSquared(mid) < 1e-4) return; this.gateMid = mid.clone(); const [a, b] = this.tops, up = a.clone().normalize(); Cloth.prototype.line(this.gateRope, [a, mid, b]);
+    if (this.gateMid && this.gateMid.distanceToSquared(mid) < 1e-4) return; this.gateMid = mid.clone(); const [a, b] = this.tops, up = a.clone().normalize(); thread(this.gateRope, [a, mid, b]);
     const f = b.clone().sub(a).normalize(), z = new THREE.Vector3().crossVectors(f, up); M.makeBasis(f, up, z); Q.setFromRotationMatrix(M); for (let i = 0; i < 8; i++) { const k = (i + 1) / 9, p = k < 0.5 ? a.clone().lerp(mid, k * 2) : mid.clone().lerp(b, k * 2 - 1); M.compose(p, Q, S1); this.gateFlags.setMatrixAt(i, M); } this.gateFlags.instanceMatrix.needsUpdate = true;
   }
 
@@ -199,8 +165,7 @@ export class MatchStage extends Stage {
 
     // The banner. Between two steps of the physics, like the plane; in the replay from what was written down.
     const T = m.cloth, k = m.past ? m.past.k : clamp(m.blend ?? 1, 0, 1), a = m.past ? m.past.a.cloth : T.o, b = m.past ? m.past.b.cloth : T.x, x = this.nodes ||= new Float64Array(b.length); for (let i = 0; i < x.length; i++) x[i] = a[i] + (b[i] - a[i]) * k;
-    const up = this.pu ||= new THREE.Vector3(), side = this.ps ||= new THREE.Vector3(); up.set(x[LINKS * 3], x[LINKS * 3 + 1], x[LINKS * 3 + 2]).normalize(); if (m.held || m.past || m.stage === 'hook') side.set(plane.right.x, plane.right.y, plane.right.z); if (m.stage === 'hook') side.copy(V(dirOf(GATE.s, 1))).sub(V(dirOf(GATE.s, -1))).normalize();
-    this.cloth.write(m.words); this.cloth.set(x, m.past ? 1 : T.stand, up, side, tAll, m.held || m.past ? 0.55 * clamp(plane.speed / 40, 0.3, 1.3) : 0.12 + 0.5 * T.stand);
+    this.cloth.write(m.words); this.cloth.set(x);
     this.gate.visible = camera.position.distanceTo(this.tops[0]) < 1800; this.rope(m.stage === 'hook' ? A.set(x[0], x[1], x[2]).clone() : this.tops[0].clone().lerp(this.tops[1], 0.5).addScaledVector(this.upF, -2.6 - 0.4 * Math.sin(tAll * 1.7)));
 
     // Paper: the ring shows where it would land; then it falls.

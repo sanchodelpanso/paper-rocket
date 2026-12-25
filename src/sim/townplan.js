@@ -134,6 +134,7 @@ const centroid = P => { let x = 0, y = 0; for (const p of P) { x += p.x; y += p.
 // roads (polylines of unit directions that pass by: farm roads the town joins).
 // For cities laid out by hand (southamerica.js), all in metres in the town's frame: avenue (points of a street along the shore, the sea on its right: no streets
 // beyond it), voids ([x, y, w, d, turn]: no streets, no houses), areas ({ x, y, r | w, d, zone }), square ([x, y]), monument ([model, size]) on the square; a slot may say `near`.
+// streets ([{ pts: [[x, y]…], cls: 'main' | 'major' | 'minor', open }]): every street of the town, drawn by hand; none is grown then. open: its ends may stay loose. zoneOf(x, y, class): the zone at a spot, or null.
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 export function planTown(opts) {
@@ -233,12 +234,14 @@ export function planTown(opts) {
 
   const origin = { x: -radius * 2, y: -radius * 2 }, dom = radius * 4;
   const tier = (p, existing) => { const s = new Streamlines(field, origin, dom, { dstep: 3, dcirclejoin: 6, joinangle: 0.35, seedTries: 160, seedRadius: radius, simplifyTolerance: 0.6, collideEarly: 0, pathIterations: Math.ceil(radius * 5 / 3), ...p }, rng); for (const e of existing) s.addExisting(e); return s; };
+  const hand = opts.streets && opts.streets.map(q => ({ pts: q.pts.map(([x, y]) => ({ x, y })), cls: q.cls || 'major', open: !!q.open })), grown = [], shoreStreet = front && front.map(([x, y]) => ({ x, y }));   // streets drawn by hand: none is grown
+  if (!hand) {
   // Roads that pass by (farm roads near home) become main roads; the town's own main roads start at the centre and
   // run on out of town.
   lim2 = (radius * 1.5) ** 2;
   const main = tier({ dsep: radius * 1.1, dtest: radius * 0.35, dlookahead: radius * 0.6 }, []);
   for (const p of passing) main.major.addPolyline(p.pts);
-  const shoreStreet = front && front.map(([x, y]) => ({ x, y })); if (shoreStreet) main.major.addPolyline(shoreStreet);
+  if (shoreStreet) main.major.addPolyline(shoreStreet);
   // The main roads start at the centre, or, where the centre is unbuildable or the road from it soon runs into the
   // sea, at the buildable points nearest to it, until there is enough main road.
   const starts = [];
@@ -261,31 +264,33 @@ export function planTown(opts) {
   major.createAll();
   const minor = city ? tier({ dsep: 30, dtest: 12, dlookahead: 32 }, [main, major]) : null;
   if (minor) { if (shoreStreet) minor.major.addPolyline(shoreStreet); for (const p of passing) minor.major.addPolyline(p.pts); minor.createAll(); }
+  grown.push(...main.simple.map(pts => ({ pts, cls: 'main' })), ...major.simple.map(pts => ({ pts, cls: 'major' })), ...(minor ? minor.simple.map(pts => ({ pts, cls: 'minor' })) : []));
+  if (opts.debug) opts.debug.pre = { main: main.simple.length, major: major.simple.length, minor: minor ? minor.simple.length : 0 };
+  }
 
+  const fixed = !!hand && (opts.exact || opts.houses === false);   // the streets stay just as they were drawn, loose ends and all
   const roadsIn = [
     ...passing.map(p => ({ pts: p.pts, cls: 'main', passing: p })), ...(shoreStreet ? [{ pts: shoreStreet, cls: 'main' }] : []),
-    ...main.simple.map(pts => ({ pts, cls: 'main' })),
-    ...major.simple.map(pts => ({ pts, cls: 'major' })),
-    ...(minor ? minor.simple.map(pts => ({ pts, cls: 'minor' })) : []),
+    ...(hand || grown),
   ].filter(r => r.pts.length > 1);
   // No dead ends: every street is cut back to its outermost crossings (dropping those that cross fewer than two),
   // three times, since cutting one can leave another hanging. Roads passing by keep their ends outside town; an end
   // that stops in town is cut back too, if any street crosses it. A town that nothing passes through keeps its longest main road (as its high
   // street), ending at the edge of town.
-  if (opts.debug) opts.debug.pre = { main: main.simple.length, major: major.simple.length, minor: minor ? minor.simple.length : 0, lens: roadsIn.map(r => r.pts.length) };
   const polyLen = pts => pts.reduce((a, p, i) => i ? a + Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y) : 0, 0);
-  let roadsCut = roadsIn;
-  for (let pass = 0; pass < 4; pass++) {
+  let roadsCut = [...roadsIn];
+  for (let pass = fixed ? 4 : 0; pass < 4; pass++) {
     const g0 = buildGraph(roadsCut);
     roadsCut = roadsCut.map((r, i) => {
       if (r.passing && (pass < 3 || (!r.passing.startsIn && !r.passing.endsIn))) return r;     // highway ends last: the streets they meet have settled
-      if (!r.passing && pass === 3) return r;
+      if (r.open || (!r.passing && pass === 3)) return r;
       const pts = trimToCrossings(r.pts, g0.along[i], !!r.passing && !r.passing.startsIn, !!r.passing && !r.passing.endsIn);
-      return pts && pts.length > 1 ? { ...r, pts } : r.passing ? r : null;                      // no street to end at: a highway runs on to the middle
+      const left = r.passing && pts && [r.passing.startsIn && pts[0], r.passing.endsIn && pts[pts.length - 1]].some(q => q && Math.hypot(q.x, q.y) > radius);   // cut off outside the town, where it only meets another highway
+      return pts && pts.length > 1 && !left ? { ...r, pts } : r.passing ? r : null;             // no street to end at: a highway runs on to the middle
     }).filter(Boolean);
   }
   const passed = passing.some(p => p.pts.some(q => Math.hypot(q.x, q.y) < radius * 0.6));
-  if (!passed && !roadsCut.some(r => r.cls === 'main' && !r.passing)) {
+  if (!fixed && !passed && !roadsCut.some(r => r.cls === 'main' && !r.passing)) {
     const mains = roadsIn.filter(r => r.cls === 'main').sort((a, b) => polyLen(b.pts) - polyLen(a.pts));
     if (mains[0]) {
       const pts = mains[0].pts.filter(p => Math.hypot(p.x, p.y) < radius * 1.05);
@@ -304,7 +309,7 @@ export function planTown(opts) {
   {
     let of = pieces(); const len = new Map();
     for (const r of roadsCut) if (!r.passing) len.set(of(r), (len.get(of(r)) || 0) + polyLen(r.pts));
-    if (len.size) {
+    if (len.size && !fixed) {
       const best = [...len].sort((x, y) => y[1] - x[1])[0][0], by = roadsCut.filter(r => r.passing);
       if (by.length && !by.some(r => of(r) === best)) {
         // The closest pair of points (one on a street, one on a passing road) with buildable ground between them.
@@ -328,7 +333,7 @@ export function planTown(opts) {
       const keep = [...total].sort((x, y) => y[1] - x[1])[0][0];
       roadsCut = roadsCut.filter(r => r.passing || of(r) === keep);
       // The pieces that went may have been what a street ended at: cut those back as well.
-      for (let q = 0; opts.whole && q < 2; q++) { const g = buildGraph(roadsCut); roadsCut = roadsCut.map((r, i) => { if (r.passing) return r; const pts = trimToCrossings(r.pts, g.along[i], false, false); return pts && pts.length > 1 ? { ...r, pts } : null; }).filter(Boolean); }
+      for (let q = 0; opts.whole && q < 2; q++) { const g = buildGraph(roadsCut); roadsCut = roadsCut.map((r, i) => { if (r.passing || r.open) return r; const pts = trimToCrossings(r.pts, g.along[i], false, false); return pts && pts.length > 1 ? { ...r, pts } : null; }).filter(Boolean); }
     }
   }
   roadsIn.length = 0; roadsIn.push(...roadsCut);
@@ -339,8 +344,8 @@ export function planTown(opts) {
     const count = new Map(), key = p => Math.round(p.x * 100) + ',' + Math.round(p.y * 100), g = buildGraph(roadsIn), LOOP = 8.5;
     for (const n of g.nodes) count.set(key(n.value), n.nb.size);
     const room = (e, tx, ty) => { for (let k = 0; k < 8; k++) { const a = k / 8 * 6.283; if (!site(e.x + tx * LOOP + Math.cos(a) * (LOOP + 4), e.y + ty * LOOP + Math.sin(a) * (LOOP + 4)).ok) return false; } return true; };
-    for (const r of [...roadsIn]) for (const last of [false, true]) {
-      if (r.passing && !(last ? r.passing.endsIn : r.passing.startsIn)) continue;
+    for (const r of fixed ? [] : [...roadsIn]) for (const last of [false, true]) {
+      if (r.open || (r.passing && !(last ? r.passing.endsIn : r.passing.startsIn))) continue;
       const E = last ? r.pts[r.pts.length - 1] : r.pts[0]; if (count.get(key(E)) !== 1) continue;
       let pts = last ? [...r.pts] : [...r.pts].reverse();
       for (let k = 0; k < 14 && pts.length > 1; k++) {
@@ -433,6 +438,7 @@ export function planTown(opts) {
   };
   const inArea = (A, x, y) => (A.r ? Math.hypot(x - A.x, y - A.y) < A.r : Math.abs(x - A.x) < A.w / 2 && Math.abs(y - A.y) < A.d / 2);
   const zoneAt = (x, y, cls) => {
+    const own = opts.zoneOf && opts.zoneOf(x, y, cls); if (own) return own;
     for (const A of opts.areas || []) if (inArea(A, x, y)) return A.zone;
     const r = Math.hypot(x, y) / radius;
     if (city && opts.metro && r < 0.38) return 'core';
@@ -522,8 +528,9 @@ export function planTown(opts) {
     for (const p of roadPts.near(x0 - 6, y0 - 6, x1 + 6, y1 + 6)) if (inBox(o, p[0], p[1], p[2])) return false;
     return true;
   };
+  const bare = opts.houses === false;   // the houses are set by hand: only streets, pavements, square and landmarks here
   for (const b of blocks) {
-    if (b === plaza) continue;
+    if (b === plaza || bare) continue;
     const poly = b.lots, n = poly.length, before = buildings.length;
     const edges = poly.map((a, k) => { const c = poly[(k + 1) % n]; return { a, c, cls: b.cls[k] || 'minor', l: Math.hypot(c.x - a.x, c.y - a.y) }; })
       .filter(e => e.l >= 6).sort((x, y) => rank[y.cls] - rank[x.cls] || y.l - x.l);
@@ -547,7 +554,7 @@ export function planTown(opts) {
             if (!clearOf(box(bx, by, ux, uy, w / 2 + 0.4, d / 2 + 0.4))) continue;
             if (!groundOk(o)) { stats.refused++; continue; }
             if (kind === prev) stats.repeats++;
-            const tint = pick(S.tints.filter(c => c !== lastTint));
+            const tint = pick((Zn.tints || S.tints).filter(c => c !== lastTint));
             used(kind); buildings.push({ kind, x: bx, y: by, fx: -vx, fy: -vy, sc, tint, zone, w, d });
             addSolid(o); lastTint = tint; prev = kind;
             const f = { a: { x: e.a.x + ux * (t - gap / 2), y: e.a.y + uy * (t - gap / 2) }, l: w + gap };
@@ -579,7 +586,7 @@ export function planTown(opts) {
   // Roads at the edge of town (no block beside them): houses along them, facing the road.
   const queue = [...roads, ...through].map(r => ({ r, m: along(r, r.len / 2) })).sort((a, b) => rank[b.r.cls] - rank[a.r.cls] || Math.hypot(a.m.x, a.m.y) - Math.hypot(b.m.x, b.m.y));
   const setbacks = new Map();
-  for (const { r: road } of queue) for (const side of rng() < 0.5 ? [1, -1] : [-1, 1]) {
+  for (const { r: road } of queue) for (const side of bare ? [] : rng() < 0.5 ? [1, -1] : [-1, 1]) {
     let t = 2, prev = null;
     while (t < road.len - 3) {
       const m0 = along(road, t);
@@ -601,7 +608,7 @@ export function planTown(opts) {
         const bOff = front + setback + d / 2, bx = c.x + vx * bOff, by = c.y + vy * bOff;
         if (!free(lot) || !groundOk(box(bx, by, ux, uy, w / 2, d / 2))) { stats.refused++; continue; }
         addSolid(lot);
-        const tint = pick(S.tints);
+        const tint = pick(Zn.tints || S.tints);
         used(kind); buildings.push({ kind, x: bx, y: by, fx: -vx, fy: -vy, sc, tint, zone, w, d });
         const f = { a: { x: c.x - ux * (w + gap) / 2 + vx * front, y: c.y - uy * (w + gap) / 2 + vy * front }, l: w + gap };
         dress({ ux, uy, vx, vy, w, d, s: (w + gap) / 2, setback }, f, zone);
@@ -645,7 +652,7 @@ export function planTown(opts) {
   if (opts.whole) for (const road of [...roads, ...through]) {
     const step = road.cls === 'minor' ? 15 : 11.5, kind = pick(trees);
     for (const side of [1, -1]) for (let t = step / 2, k = 0; t < road.len - 3; t += step, k++) {
-      const c = along(road, t), o = road.w / 2 + 1.1, x = c.x - c.ty * side * o, y = c.y + c.tx * side * o; if (Math.hypot(c.x, c.y) > radius || rng() < (road.cls === 'minor' ? 0.45 : 0.15) || !site(x, y).ok) continue;
+      const c = along(road, t), o = road.w / 2 + 1.1, x = c.x - c.ty * side * o, y = c.y + c.tx * side * o; if (Math.hypot(c.x, c.y) > radius || rng() < (road.cls === 'minor' ? 0.45 : 0.15) || S.rows !== undefined && rng() > S.rows || !site(x, y).ok) continue;
       if (graph.crossings.some(q => Math.hypot(q.x - x, q.y - y) < road.w + 2.5) || buildings.some(b => Math.hypot(b.x - x, b.y - y) < 0.36 * Math.min(b.w, b.d) + 1.5) || props.some(p => p.kind === 'lamp' && Math.hypot(p.x - x, p.y - y) < 2)) continue;
       props.push({ kind: rng() < 0.75 ? kind : pick(trees), x, y, fx: 0, fy: 1, sc: 0.55 + rng() * 0.17 });
     }

@@ -1,15 +1,17 @@
 // What the instruments of a rocket flight show: three readings on the pinned card, and the gauges beside the big button.
 import { R, smooth } from '../sim/planet.js';
 import { len } from '../sim/vec.js';
+import { SPACE } from '../sim/orbit.js';
 import { m0, clampN } from './flight.js';
 
 const GREEN = '#7cbf63', YELLOW = '#f0c24a', RED = '#d9483b';
+const crewed = k => k.has('capsule') || k.has('lander');   // is anybody inside?
 const kmh = v => m0(v * 3.6) + ' km/h', dist = h => (Math.abs(h) >= 9950 ? (h / 1000).toFixed(1) + ' km' : m0(h) + ' m');
 export function readings(f, show) {
-  if (show.inst) return show.inst; const k = f.k, s = k.s, moon = s.body === 'moon', v = moon || k.alt > 1000 ? len(moon && k.mVi ? k.mVi : s.v) : k.speed, up = moon ? -k.vDown : k.vUp;
+  if (show.inst) return show.inst; const k = f.k, s = k.s, moon = s.body === 'moon', v = moon || k.alt > SPACE ? len(moon && k.mVi ? k.mVi : s.v) : k.speed, up = moon ? -k.vDown : k.vUp;
   f.alt0 ??= s.clamp ? k.alt : 0; const h = k.alt - (f.alt0 && f.local.d < 1500 ? f.alt0 * (1 - smooth(20, 400, k.alt)) : 0);   // on the pad it reads 0; a flight that starts in orbit has no pad to count from
   return [['Altitude', dist(s.landed ? Math.max(0, k.agl) : moon ? k.moonAlt - (k.mGround || 0) : Math.max(0, h)), s.landed || s.clamp ? '' : Math.abs(up) < 1 ? 'level' : up > 0 ? `climbing ${m0(up)} m/s` : `falling ${m0(-up)} m/s`],
-    ['Speed', kmh(s.clamp || s.landed ? 0 : v), k.alt > 1000 && !moon ? 'round the Earth' : ''], ['You feel', (s.clamp || s.landed ? (moon ? 0.2 : 1) : k.gE).toFixed(1) + ' g', k.gE < 0.12 && !s.clamp && !s.landed ? 'you float!' : k.gE > 3 ? 'pressed into the seat' : k.gE > 1.4 ? 'heavy' : '']];
+    ['Speed', kmh(s.clamp || s.landed ? 0 : v), k.alt > SPACE && !moon ? 'round the Earth' : ''], [crewed(k) ? 'You feel' : 'It feels', (s.clamp || s.landed ? (moon ? 0.2 : 1) : k.gE).toFixed(1) + ' g', k.gE < 0.12 && !s.clamp && !s.landed ? (crewed(k) ? 'you float!' : 'it floats!') : k.gE > 3 && crewed(k) ? 'pressed into the seat' : k.gE > 1.4 ? 'heavy' : '']];
 }
 export function gaugesOf(f, show) {
   const k = f.k, s = k.s, out = [...(show.gauges || [])];

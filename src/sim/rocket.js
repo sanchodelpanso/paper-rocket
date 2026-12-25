@@ -2,23 +2,26 @@
 // real gravity of Earth and Moon, air that turns with the Earth, fins, steering, stages, fairing, parachutes, heat, legs.
 // Body axes: y toward the nose, z toward the usual camera side, x downrange. All state lives in this.s (plain data), so a
 // checkpoint is a copy of it.
-import { OMEGA, GM_EARTH, moonSpace, spaceOfWorld, worldOfSpace } from './celestial.js';
+import { OMEGA, GM_EARTH, MOON, moonSpace, spaceOfWorld, worldOfSpace } from './celestial.js';
 import { R, WATER, heightDir, clamp, smooth } from './planet.js';
+import { AIR } from './size.js';
 import { PARTS, makeStack, layout, weigh, lowest, hasNext, finY, covered, pointed } from './parts.js';
 import { standing } from './launchSite.js';
-import { gravity, bulge, rk4, stepAt, elements, GM_MOON } from './orbit.js';
+import { gravity, bulge, rk4, stepAt, elements, density, SPACE, GM_MOON } from './orbit.js';
 import { moonState, toMoon, ofMoon, moonHeight, RM } from './moon.js';
 import { add, sub, mul, mad, dot, cross, len, unit, flat, qMul, qRot, qInv, qNorm, qBasis, qAxis, turnAbout } from './vec.js';
 
-export const D2R = Math.PI / 180, G0 = 9.81, SPACE = 1000, AIR_P = 101325;
-export const density = alt => 1.225 * Math.exp(-Math.max(alt, 0) / 420) * (1 - smooth(800, 1000, alt));   // the same air as physics3d.js
+export const D2R = Math.PI / 180, G0 = 9.81, AIR_P = 101325;
+export { density, SPACE };   // the air: orbit.js
 // Parachutes: area × drag (m²), fastest safe opening (m/s), seconds to fill.
 export const CHUTES = { single: { cda: 210, max: 42, t: 1.6, n: 1 }, small: { cda: 34, max: 95, t: 0.9, n: 1 }, main: { cda: 260, max: 40, t: 2.2, n: 3 } };
+// What bare glass or foil stands (Pa): in the thick air, and above it.
+export const BARE = { low: 400, high: 2600 * AIR };
 const NORTH = [0, 0, 1];
 export const spin = r => cross([0, 0, OMEGA], r);   // how fast the ground and the air move at r
 
 export class Rocket {
-  constructor(ids, { fill = {}, qMax = 2600, assist = true, tune = {} } = {}) {
+  constructor(ids, { fill = {}, qMax = 2600 * AIR, assist = true, tune = {} } = {}) {
     const { parts } = makeStack(ids, fill); this.tune = tune; this.listeners = [];
     this.s = { t: 0, r: [R + 5, 0, 0], v: [0, 0, 0], q: [0, 0, 0, 1], w: [0, 0, 0], n: [0, 0, 1], parts, qMax, assist, fuel0: 0,
       on: false, thr: 0, burnT: 0, starts: 0, clamp: true, mode: 'tilt', hold: 0, yaw: 0, chute: null, legs: 0, legsTo: 0, hull: 1, heat: 0, landed: null, dead: null, touch: null, still: 0, drogue: 0, stages: 0,
@@ -100,7 +103,7 @@ export class Rocket {
   // ---------- Where it is and how it moves ----------
   derive() {
     const s = this.s, r = len(s.r), u = mul(s.r, 1 / r); this.rl = r; this.alt = r - R; this.rho = density(this.alt); this.pa = AIR_P * this.rho / 1.225;
-    const mp = moonSpace(s.t), md = len(sub(s.r, mp)); this.moonD = md; const was = s.body; s.body = md < (was === 'moon' ? 9500 : 8500) ? 'moon' : 'earth'; if (was !== s.body) this.emit('body', s.body);
+    const mp = moonSpace(s.t), md = len(sub(s.r, mp)); this.moonD = md; const was = s.body; s.body = md < MOON.hill * (was === 'moon' ? 1.58 : 1.41) ? 'moon' : 'earth'; if (was !== s.body) this.emit('body', s.body);
     if (md < 6000) { const M = this.M = moonState(s.t), rel = sub(s.r, M.p), q = toMoon(M, rel), d = unit(q); this.moonAlt = md - RM; this.mUp = unit(rel); this.mGround = moonHeight(d); this.mDir = d; this.mV = sub(sub(s.v, M.v), cross(M.w, rel)); this.mVi = sub(s.v, M.v); this.mRel = rel; } else { const M = md < 30000 ? moonState(s.t) : null; if (M) { this.M = M; this.mRel = sub(s.r, M.p); this.mVi = sub(s.v, M.v); this.mUp = unit(this.mRel); this.moonAlt = md - RM; } this.mGround = 0; }
     this.va = sub(s.v, spin(s.r)); this.air = this.wind ? sub(this.va, this.wind(this.alt, u)) : this.va; this.speed = len(this.va); this.q = 0.5 * this.rho * dot(this.air, this.air); this.vUp = dot(s.v, u);
     const near = s.body === 'moon' && md < 6000; this.vRel = near ? this.mV : this.va; this.vDown = near ? -dot(this.mV, this.mUp) : -this.vUp; this.vSide = near ? len(flat(this.mV, this.mUp)) : len(flat(this.va, u)); this.upNow = near || s.body === 'moon' ? this.mUp : u;
@@ -120,8 +123,8 @@ export class Rocket {
       case 'pro': return len(vel) > 1 ? unit(vel) : u; case 'retro': return len(vel) > 0.4 ? mul(unit(vel), -1) : u; case 'out': return u; case 'in': return mul(u, -1); case 'side': return f; case 'back': return mul(f, -1);
       case 'target': return this.point ? unit(this.point) : null; case 'shield': return len(this.air) > 3 ? turnAbout(mul(unit(this.air), -1), s.n, (s.lean || 0) * D2R) : u;   // s.lean: how far off the ideal, degrees
       case 'free': return null; default: {
-        const a = s.hold * D2R, y = s.yaw * D2R, d = unit(add(mul(add(mul(u, Math.cos(a)), mul(f, Math.sin(a))), Math.cos(y)), mul(s.n, Math.sin(y)))); this.guard = 0; if (!s.assist || this.q < 200 || this.vUp < 0) return d;
-        const w = unit(this.va), c = clamp(dot(d, w), -1, 1), off = Math.acos(c), wide = Math.max(5, 13000 / this.q), most = (this.gust ? wide : Math.max(3, Math.min(this.safe ?? 90, wide))) * D2R; if (off <= most) return d; this.guard = 1; const k = unit(cross(w, d)); return qRot(qAxis(k, most), w);   // helper: in thick, fast air the nose may not turn across the wind
+        const a = s.hold * D2R, y = s.yaw * D2R, d = unit(add(mul(add(mul(u, Math.cos(a)), mul(f, Math.sin(a))), Math.cos(y)), mul(s.n, Math.sin(y)))); this.guard = 0; if (!s.assist || this.q < 200 * AIR || this.vUp < 0) return d;
+        const w = unit(this.va), c = clamp(dot(d, w), -1, 1), off = Math.acos(c), wide = Math.max(5, 13000 * AIR / this.q), most = (this.gust ? wide : Math.max(3, Math.min(this.safe ?? 90, wide))) * D2R; if (off <= most) return d; this.guard = 1; const k = unit(cross(w, d)); return qRot(qAxis(k, most), w);   // helper: in thick, fast air the nose may not turn across the wind
       }
     }
   }
@@ -148,9 +151,9 @@ export class Rocket {
       }
       if (q > s.maxQ) s.maxQ = q;
     }
-    // The small ribbon chute comes out by itself past the top, once there is air to pull it: it keeps the rocket upright and holds its speed down.
+    // The small ribbon chute comes out by itself past the top, once there is air to pull it: it keeps the rocket upright and holds its speed down. Beto cuts it to the rocket's weight, or a heavy one would come down too fast for the big parachute.
     if (!s.drogue && this.has('chutepack') && !s.on && this.vUp < -4 && this.q > 12 && s.starts && !s.landed && this.low.length === s.parts.length) { s.drogue = 0.01; this.emit('drogue'); }
-    if (s.drogue) { s.drogue = Math.min(1, s.drogue + dt / 1.2); if (V > 0.5 && !s.landed && !(s.chute && s.chute.open > 0.3)) { const w = mul(this.air, 1 / V), f = this.q * 8 * s.drogue, b = qRot(qInv(s.q), w), lv = W.top - W.cm; felt = mad(felt, w, -f); T[0] += -lv * b[2] * f; T[2] += lv * b[0] * f; for (let i = 0; i < 3; i++) T[i] -= s.w[i] * W.It * 1.6 * s.drogue; } }
+    if (s.drogue) { s.drogue = Math.min(1, s.drogue + dt / 1.2); if (V > 0.5 && !s.landed && !(s.chute && s.chute.open > 0.3)) { const w = mul(this.air, 1 / V), f = this.q * 8 * Math.max(1, W.m / 700) * s.drogue, b = qRot(qInv(s.q), w), lv = W.top - W.cm; felt = mad(felt, w, -f); T[0] += -lv * b[2] * f; T[2] += lv * b[0] * f; for (let i = 0; i < 3; i++) T[i] -= s.w[i] * W.It * 1.6 * s.drogue; } }
     // Parachute: pulls at the top, so the rest swings under it.
     const ch = s.chute; if (ch) { ch.t += dt; const C = CHUTES[ch.kind]; ch.open = clamp(ch.t / C.t, 0, 1) ** 2 * (ch.torn ? 0.02 : 1); if (V > 0.05 && !ch.flop && !s.landed) { const w = mul(this.air, 1 / V), f = Math.min(this.q * C.cda * ch.open, m * 60), b = qRot(qInv(s.q), w), lv = W.top - W.cm; felt = mad(felt, w, -f); T[0] += -lv * b[2] * f; T[2] += lv * b[0] * f; for (let i = 0; i < 3; i++) T[i] -= s.w[i] * W.It * 1.4 * ch.open; } }
     this.turnTo(dt, T, push, felt); this.touchDown(dt, F, T, m);
@@ -189,12 +192,12 @@ export class Rocket {
   }
   // Heat, squeeze and breakage.
   harm(dt) {
-    const s = this.s, V = len(this.air), over = this.q / (s.parts.length === 1 && this.has('capsule') ? 9000 : s.qMax);   // a capsule alone is much stronger
+    const s = this.s, V = len(this.air), over = this.q / (s.parts.length === 1 && this.has('capsule') ? 9000 * AIR : s.qMax);   // a capsule alone is much stronger
     if (over > 1) { s.hull = Math.max(0, s.hull - (over - 1) * dt * 1.1 - dt * 0.012); this.emit('squeeze', over); }
     const flank = V > 5 ? 1 - Math.abs(dot(this.nose, this.air) / V) : 0; this.flank = flank; if (s.parts.length > 1 && this.q * flank > s.qMax * 0.4 && !s.chute) s.hull = Math.max(0, s.hull - dt * 1.6);
     const flux = Math.sqrt(this.rho / 1.225) * (V / 200) ** 2.2, faces = this.has('capsule') && s.parts.length === 1 ? clamp((-dot(this.nose, this.air) / (V || 1) - 0.86) / 0.1, 0, 1) : 0; this.flux = flux; this.shielded = faces; this.glow = clamp(flux * 1.6 * (this.tune.glow || 1), 0, 1.5);
     s.heat = clamp(s.heat + (flux * (faces ? 0.2 + 0.9 * (1 - faces) : 1.1) * (s.fiery ? this.tune.heat ?? 1 : 0) - s.heat * 0.1) * dt, 0, 1.2); if (s.hull <= 0 && !s.dead) this.die('crumple'); if (s.heat >= 1 && !s.dead) this.die('burn');
-    if (this.bare && (this.q > 2600 || (this.alt < 790 && this.q > 400)) && !s.dead) this.die(this.bare.id === 'lander' ? 'foil' : 'glass');
+    if (this.bare && (this.q > BARE.high || (this.alt < 790 * AIR && this.q > BARE.low)) && !s.dead) this.die(this.bare.id === 'lander' ? 'foil' : 'glass');
   }
   die(why) { const s = this.s; if (s.dead) return; s.dead = why; s.on = false; this.emit('dead', why); }
 

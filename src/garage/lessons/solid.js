@@ -148,7 +148,7 @@ class Rows {
 }
 
 export default {
-  title: 'The solid rocket', clear: true, models: ['motor_solid'],
+  title: 'The solid rocket', speaker: 'ingrid', clear: true, models: ['motor_solid'],
   view: { at: [0, 2.06, Z], w: innerWidth < innerHeight ? 2.3 : 3.6, h: 2.86, az: -7, el: 5, fov: 32 },
   build(L) {
     const S = {}, phone = Math.min(innerWidth, innerHeight) < 520, tall = () => innerWidth < innerHeight, motes = new Motes(L.fx, { max: 460 }), T = S.T = new Table(L, motes); L.G.box = 4.4; L.G.focus.set(1.6, 1.6, 4.6).applyMatrix4(L.G.M);
@@ -200,11 +200,11 @@ export default {
       { id: 'candle', view: V.table, say: 'Every fire needs <b>air</b>. See for yourself: pull the glass down over the candle.', enter: () => { hold(true); L.cloth(true); }, update: dt => glass.step(dt), until: () => T.shut, hint: 'Drag the yellow grip down, or hold <b>↓</b>.', after: 8, leave: () => hold(false) },
       { id: 'eat', say: 'See the icy blue specks? That is <b>oxygen</b>, the part of the air a fire eats. Watch…', until: () => T.flame.s < 0.05 && L.st > 1, leave: () => { L.play('puff', 0.4, 1.3); } },
       { id: 'dead', say: 'Too little oxygen left, and <b>out it goes</b>. No oxygen, no fire.', until: () => L.st > 2.6 },
-      { id: 'space', say: 'But high up in space there is <b>no air at all</b>. So how can a rocket burn there?', ok: 'How?' },
+      { id: 'space', say: 'That is what happened to <b>your jet</b>. So how can a rocket burn up there?', ok: 'How?' },
       { id: 'stick', enter: async () => { await lift(0.9); if (L.dead) return; const c = T.cup.position, k0 = T.candle.position; L.play('servo', 0.2, 1.5); await L.tween(0.7, k => { const e = k * k * (3 - 2 * k); k0.x = -0.74 * e; k0.y = 1; c.x = mix(0.72, 0, e); c.y = 1 + 0.10 * Math.sin(e * Math.PI); }); if (L.dead) return; L.play('click', 0.5, 0.8); T.wick.x = -0.73; T.out = 0; hold(true); S.ready = true; }, say: 'It packs its own! This grey stick is <b>rocket fuel</b>. Put the glass over it too.', update: dt => { if (S.ready) glass.step(dt); }, until: () => S.ready && T.shut, hint: 'Pull the glass down again.', after: 9, leave: () => hold(false) },
       { id: 'light', enter: () => { L.show(lightB, true); S.onLight = () => { S.onLight = null; T.light(); L.show(lightB, false); }; }, say: 'Same glass, same air. Now <b>light it!</b>', until: () => T.burn > 0, hint: 'Press <b>Light it!</b>', after: 6 },
       { id: 'burns', enter: () => { L.rig.shake = 0.5; }, say: 'It doesn’t even <b>notice</b> the glass!', until: () => L.st > 3.2 },
-      { id: 'baked', enter: () => { T.keep1 = 0.5; zoom('stick', 'glass'); }, say: 'Look closer! Amber is fuel, icy is <b>oxygen</b>, baked into one block. This fire brings its own!', ok: 'Then it burns anywhere?', leave: () => lens.open(false) },
+      { id: 'baked', enter: () => { T.keep1 = 0.5; zoom('stick', 'glass'); }, say: 'Look closer! Amber is fuel, icy blue is <b>oxygen</b>, baked into one block. This fire brings its own!', ok: 'Then it burns anywhere?', leave: () => lens.open(false) },
       { id: 'sink', view: V.tank, sec: 1.8, enter: async () => { T.hook('wax'); lift(1.2).then(() => { T.keep1 = 0; }); await L.wait(1.5); if (L.dead) return; zoom('wax', 'tank'); ready(true); }, update: dt => dip.step(dt), say: 'Let’s try it <b>under water</b>. First a candle: <b>in with it!</b> (The fish is on holiday.)', until: () => T.drowned, hint: 'Pull the candle down into the water, or hold <b>↓</b>.', after: 8 },
       { id: 'hiss', enter: () => { L.shout('Psst.', 'small', 1.2); }, update: dt => dip.step(dt), say: 'A candle’s oxygen comes from the <b>air around it</b>. Under water none gets in, so it is out.', ok: 'And the rocket fuel?' },
       { id: 'dip', enter: async () => { lens.open(false); await swap('stick'); if (L.dead) return; T.light2(); await L.wait(0.3); if (!L.dead && L.stepId === 'dip') ready(true); }, say: 'The rocket fuel, on fire. <b>In with it, too!</b>', update: dt => dip.step(dt), until: () => T.wetT > 1.2, hint: 'Pull the stick down into the water, or hold <b>↓</b>.', after: 9 },

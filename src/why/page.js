@@ -3,6 +3,7 @@
 import { el } from '../ui/widgets.js';
 import * as W from '../ui/widgets.js';
 import { Lesson } from '../garage/lesson.js';
+import { t as tongue } from '../story/lang.js';
 
 export class Page extends Lesson {
   constructor(G, id, def, opts) {
@@ -14,7 +15,7 @@ export class Page extends Lesson {
   next() { const e = window.event; if (this.stepId === 'answer' && e?.type === 'keydown' && e.code === 'Space' && this.keys.some(w => w.key === 'Space' && !w.el.classList.contains('gone'))) return; super.next(); }
   // steps as in a lesson; the last one leads to the answer.
   script(steps) {
-    super.script([...steps, { id: 'answer', say: () => (typeof this.def.take === 'function' ? this.def.take(this) : this.def.take), ok: 'Back to the flight', enter: () => { this.root.classList.add('end'); this.G.seen(this.id); this.play('checkpoint', 0.55); if (this.opts.more) { this.go2.hidden = false; this.go2.innerHTML = `<small>Next question</small>${this.opts.next.title}`; } this.machine?.free?.(); }, leave: () => this.G.exit() }]);
+    super.script([...steps, { id: 'answer', say: () => (typeof this.def.take === 'function' ? this.def.take(this) : this.def.take), ok: 'Back to the flight', enter: () => { this.root.classList.add('end'); this.G.seen(this.id); this.play('checkpoint', 0.55); if (this.opts.more) { this.go2.hidden = false; this.go2.innerHTML = tongue(`<small>Next question</small>${this.opts.next.title}`); } this.machine?.free?.(); }, leave: () => this.G.exit() }]);
   }
   goto(i) { if (i === this.steps.length) return; super.goto(i); if (this.stepId !== 'answer') { this.go2.hidden = true; this.root.classList.remove('end'); } }
   // Sent back to the flight: no words, no signs, no sounds, only the things, until they are out of sight.

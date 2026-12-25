@@ -69,6 +69,8 @@ export function seaAt(lat, lon) {
   if (box(30, 46, -6, 37)) return 'the Mediterranean Sea';
   if (box(40, 47.5, 27, 42)) return 'the Black Sea';
   if (box(12, 30, 32, 44)) return 'the Red Sea';
+  if (box(-5, 6.4, -8, 12)) return 'the Gulf of Guinea';
+  if (box(-26, -11.6, 34, 48)) return 'the Mozambique Channel';
   if (box(51, 62, -4, 10) || box(57.5, 59.6, 9, 11.6)) return 'the North Sea';
   if (box(53, 66, 10, 31)) return 'the Baltic Sea';
   if (box(18, 31, -98, -80)) return 'the Gulf of Mexico';

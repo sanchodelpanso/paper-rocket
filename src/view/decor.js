@@ -9,9 +9,14 @@ import { rng, prep, paint, merge, slab, mats, puffBall, shadeBottom } from './to
 import { barn, fieldRoom } from './world3d.js';
 import { planSettlements, blockedAt } from '../sim/settlements.js';
 import { LAUNCH } from '../sim/launchSite.js';
+import { laneCircles } from '../sim/airstrips.js';
 import { Towns, catalogOf } from './towns.js';
 import { FarTowns } from './farTowns.js';
+import { addPlaces } from './places.js';
+import { clearMap } from './parcel.js';
+import { boxesOf, unload } from './lot.js';
 import { addCitySets } from './citySets.js';
+import { addPaving } from './placePaving.js';
 
 const Y = new THREE.Vector3(0, 1, 0), V3 = a => new THREE.Vector3(a[0], a[1], a[2]);
 const hAt = d => heightDir(d.x, d.y, d.z), drawn = d => meshHeightDir(d.x, d.y, d.z);
@@ -33,28 +38,8 @@ function seek(d, land, min = 0.3) {
 }
 // In a lake or river, or closer than `gap` metres to its edge.
 const dryNot = (d, gap) => { const iw = inlandDir(d.x, d.y, d.z); return !!iw && iw.d < gap; };
-// Spots kept free of trees and flowers (round each building, along town streets), in 16 m cells so terrain.js can
-// ask about a point quickly: clears.has([x, y, z]). Those of the towns and roads (town = true) also keep the hand-placed
-// scenery off: clears.has(p, true).
-function clearMap() {
-  const cells = new Map(), S = 16, at = v => Math.floor(v / S) + 512;
-  return {
-    add(d, radius, town = false) {
-      const e = { x: d.x, y: d.y, z: d.z, cos: Math.cos(radius / R), town }, x = d.x * R, y = d.y * R, z = d.z * R;
-      const i1 = at(x + radius), j1 = at(y + radius), k1 = at(z + radius);
-      for (let i = at(x - radius); i <= i1; i++) for (let j = at(y - radius); j <= j1; j++) for (let k = at(z - radius); k <= k1; k++) {
-        const key = (i * 1024 + j) * 1024 + k, l = cells.get(key); if (l) l.push(e); else cells.set(key, [e]);
-      }
-    },
-    has(p, town = false) {
-      const l = cells.get((at(p[0] * R) * 1024 + at(p[1] * R)) * 1024 + at(p[2] * R));
-      if (l) for (const c of l) if ((c.town || !town) && p[0] * c.x + p[1] * c.y + p[2] * c.z > c.cos) return true;
-      return false;
-    },
-  };
-}
 // Scenery must stay off the home strip, its approach and climb-out, the launch pad, and out of the hoops.
-const blocked = (d, height, radius) => blockedAt([d.x, d.y, d.z], height, radius);
+const blocked = (d, height, radius, own) => blockedAt([d.x, d.y, d.z], height, radius, own);
 
 // Fallback block if any city GLB is missing.
 function blockGeo() {
@@ -114,7 +99,8 @@ function hayBale() {
 const SMALL = new Set(['fence', 'lamp', 'bench', 'market_stall']);
 
 // settled: the towns and highways from the worker (sim/settle.js), or null to plan them here (a second or two).
-export function buildDecor(scene, models, facade, settled = null) {
+// crew: the workers (crew.js), or null. They work out where the models of the hand-built places stand while the towns go in here.
+export async function buildDecor(scene, models, facade, settled = null, crew = null) {
   const r = rng(903);
   const toyMat = mats.toyFlat;
   const windows = facade || windowsFallback();
@@ -135,10 +121,10 @@ export function buildDecor(scene, models, facade, settled = null) {
   // The ground under the towns first (planet.js townFlat), so everything below stands on the levelled ground.
   const t0 = performance.now(), here = !settled;
   settled ||= planSettlements({ catalog: catalogOf(kinds) });
-  setTownFlats(settled.flats); clearTileGrids();
+  setTownFlats(settled.flats); clearTileGrids(); crew?.flats(settled.flats); const placed = crew?.share('places', { boxes: boxesOf(kinds) });
 
   const byTile = new Map(), clears = clearMap(), rotors = [];
-  const tileOf = d => tileOfDir(d.x, d.y, d.z).id;
+  const tileOf = d => tileOfDir(d.x, d.y, d.z).id, lay = (id, kind, thing) => { let on = byTile.get(id); if (!on) byTile.set(id, on = {}); (on[kind] ||= []).push(thing); };
   // Put one still thing on the ground (or at sea level with o.sea). Returns false when the spot is not allowed.
   function put(kind, d, o = {}) {
     const k = kinds[kind]; if (!k || !d) return false;
@@ -149,7 +135,7 @@ export function buildDecor(scene, models, facade, settled = null) {
     if (!o.sea && (h < WATER + 0.4 || h > 70)) return false;
     if (o.sea && hAt(d) > WATER - 2) return false;
     if (!o.sea && dryNot(d, radius + 2)) return false;   // not in a lake or river, nor on its bank
-    if (blocked(d, height, radius) || (!o.town && !o.sea && onTown(d, radius))) return false;
+    if (blocked(d, height, radius, o.town && 'town') || (!o.town && !o.sea && onTown(d, radius))) return false;
     const id = tileOf(d);
     if (!byTile.has(id)) byTile.set(id, {});
     (byTile.get(id)[kind] ||= []).push({ d, h: (o.sea ? h : (o.ground ?? drawn(d))) - (o.sink ?? 0.35), scale, yaw: o.yaw ?? r() * 6.28, color: o.color });
@@ -174,9 +160,19 @@ export function buildDecor(scene, models, facade, settled = null) {
     const [s0, w0] = l[i - 1], [s1, w1] = l[i], n = Math.ceil(Math.hypot(s1 - s0, w1 - w0) / 6);
     for (let k = 0; k <= n; k++) keepOff(home(s0 + (s1 - s0) * k / n, w0 + (w1 - w0) * k / n), 4);
   }
+  const WHEELS = { windpump: ['windpump_wheel', [1.0, 10.1, 0], 1.6], turbine: ['turbine_rotor', [1.8, 20.3, 0], 1.4], mill: ['mill_rotor', [3.9, 10.6, 0], 0.6], ferris: ['ferris_wheel', [0, 18.6, 0], 0.12], nl_mill: ['nl_mill_rotor', [5.4, 19.6, 0], 0.5], vie_giant: ['vie_giant_wheel', [0, 27, 0], 0.05], man_mill: ['man_mill_rotor', [4.6, 9.4, 0], 0.4], ukr_mill: ['ukr_mill_rotor', [2.9, 8.6, 0], 0.4] };
+  const turning = (kind, t) => {
+    const w = WHEELS[kind], m = w && models[w[0]]; if (!m) return; const holder = new THREE.Group(), rotor = new THREE.Mesh(m.geo, m.mat), k = Math.abs(Math.sin(t.d.x * 9871 + t.d.z * 5437));
+    holder.position.copy(t.d).multiplyScalar(R + t.h); holder.quaternion.setFromUnitVectors(Y, t.d).multiply(new THREE.Quaternion().setFromAxisAngle(Y, t.yaw)); holder.scale.copy(t.scale);
+    rotor.position.set(...w[1]); rotor.rotation.x = k * 6; rotor.castShadow = true; holder.add(rotor); scene.add(holder); rotors.push({ holder, rotor, rate: w[2] * (0.8 + 0.4 * k) });
+  };
+  const put1 = { lay: (id, kind, t) => { lay(id, kind, t); turning(kind, t); }, clears }, lots = await placed;   // the places built by hand
+  if (lots) { const missing = new Set(lots.flatMap(l => l.missing)); lots.flatMap(l => l.lots).sort((a, b) => a[0] - b[0]).forEach(([, lot]) => unload(lot, put1)); if (missing.size) console.warn('Places: no model called', [...missing].join(', ')); } else addPlaces({ kinds, ...put1 });
   const movers = []; addCitySets({ kinds, byTile, clears, models, plans: settled.plans, addMover: (obj, at, run, range) => movers.push({ obj, at, run, range }) });   // before the scenery below, which keeps off it
+  addPaving({ clears, addMover: (obj, at, run, range) => movers.push({ obj, at, run, range }) });   // quay walls, pavements and squares of the places
   for (let s = 316; s <= 480; s += 12) clears.add(home(s, 0), 23, true);   // the way out over the beach, where the poles of Match Day stand
   clears.add(V3(LAUNCH.dir), LAUNCH.clear);   // no trees round the launch pad
+  for (const [d, r] of laneCircles()) clears.add(V3(d), r);   // … nor on the jet journey's landing strips and under the way down to them
   const net = { highways: settled.highways, parts: { ...settled.parts, here, began: Math.round(t0), place: Math.round(performance.now() - t0) } };
 
   const bergs = (c, n, spread) => { for (let i = 0; i < n; i++) put('ice', scatter(c, spread), { sea: true, scale: 0.6 + r() * r() * 2.4, sink: 1.5 }); };
@@ -279,7 +275,7 @@ export function buildDecor(scene, models, facade, settled = null) {
   towns.far = new FarTowns(kinds, byTile);
   const life = new Life(scene, models, r, rotors);
   for (const m of movers) { m.obj.visible = false; scene.add(m.obj); life.items.push(m); }
-  return { kinds, byTile, clears, life, towns, net };
+  return { kinds, byTile, lay, clears, life, towns, net, flats: settled.flats };
 }
 
 // Things that move. Each has a fixed spot or path; only those near the camera are updated and shown.

@@ -1,5 +1,5 @@
-// The opening: the tiny Earth in space, a fall through the sky to Argentina, and a slow
-// arrival at a field near Buenos Aires where an old racing plane waits by a wooden garage.
+// The opening: the tiny Earth in space and a fall through the sky to Argentina. There a paper plane comes in from the side (PAPER), and garage/lessons/paper.js goes on with it to the garage.
+// Who knows the film (quick) falls and glides straight to the field near Buenos Aires where an old racing plane waits in a wooden garage.
 import * as THREE from 'three';
 import { R, dirOf, dirOfGeo, smooth, clamp } from '../sim/planet.js';
 
@@ -7,13 +7,14 @@ const V = a => new THREE.Vector3(a[0], a[1], a[2]);
 const at = (s, w, alt) => V(dirOf(s, w)).multiplyScalar(R + alt);
 const ease = t => t * t * (3 - 2 * t);
 
-// Caption cards: [from, to, text, kind]
+// Caption cards: [from, to, text, kind]. kind 'tell': a line of the narrator (story/lines.js)
 export const CAPTIONS = [
   [1.2, 6.6, 'Paper Rocket', 'title'],
   [2.4, 6.6, 'a tiny Earth', 'sub'],
-  [8.2, 13.6, 'Our planet, small enough to fly around. Let’s fly down to South America…', 'note'],
-  [15.4, 20.6, 'Argentina. A field near Buenos Aires.', 'note'],
+  [2.7, 7.0, 'planet', 'tell'],
+  [8.3, 13.4, 'begins', 'tell'],
 ];
+export const PAPER = 14.2;   // when the paper plane takes over
 export const OPENING_LENGTH = 28, HAND_OVER = 21.2;   // from there on the garage's camera carries on (garage.js, arrive)
 
 export class Opening {
@@ -21,7 +22,7 @@ export class Opening {
     this.cam = camera; this.t = 0; this.active = false;
     this.north = V(dirOfGeo(89.9, 0));
     this.d0 = V(dirOfGeo(-22, -46)); this.d1 = V(dirOfGeo(-27, -52));
-    this.bEnd = at(170, 120, 300);
+    this.bEnd = at(190, 140, 150);
     this.keys = [[15, this.bEnd], [19.5, at(110, 58, 44)], [23, at(42, 24, 7.5)], [OPENING_LENGTH, at(27, 14, 4.2)]];
     this.look1 = at(-6, -14, 4); this.look2 = at(-12, -17, 5.5);
     this.pos = new THREE.Vector3(); this.look = new THREE.Vector3(); this.up = new THREE.Vector3();

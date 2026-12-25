@@ -1,5 +1,5 @@
 // What the player has done, kept in this browser: stamps, best results, rocket builds and settings.
-import { STEPS } from './steps.js';
+import { STEPS, EXTRAS } from './steps.js';
 
 const KEY = 'paperRocket.save';
 const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
@@ -23,8 +23,8 @@ class Progress {
     if (best) { const b = this.d.best[id] ||= {}; for (const k in best) if (Number.isFinite(best[k]) && (b[k] == null || (rule[k] === 'min' ? best[k] < b[k] : best[k] > b[k]))) b[k] = best[k]; }
     this.d.last = id; this.save(); return fresh;
   }
-  // A step opens when the one before it is done; the passport switch (or ?all) opens everything.
-  open(id) { const i = STEPS.findIndex(s => s.id === id); return i <= 0 || this.all || !!this.d.set.all || this.done(id) || this.done(STEPS[i - 1].id) || (id === 'm1'); }
+  // A step opens when the one before it is done, a mission beside the journey after the step it names; the passport switch (or ?all) opens everything.
+  open(id) { const i = STEPS.findIndex(s => s.id === id), x = i < 0 && EXTRAS.find(s => s.id === id); if (x) return this.all || !!this.d.set.all || this.done(id) || this.done(x.after); return i <= 0 || this.all || !!this.d.set.all || this.done(id) || this.done(STEPS[i - 1].id) || (id === 'm1'); }
   next() { return STEPS.find(s => !this.done(s.id)) || null; }
   get count() { let n = 0; for (const s of STEPS) for (const k of ['done', 'clean', 'ace']) if (this.stamps(s.id)[k]) n++; return n; }
   get finished() { return STEPS.every(s => this.done(s.id)); }

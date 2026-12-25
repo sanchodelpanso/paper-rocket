@@ -6,6 +6,8 @@ import { Confetti } from '../fair.js';
 import { matte, mesh } from '../things.js';
 import { Bench, MEDIUM, Puffs, SHORT, WIDE, radiusAt } from '../liquidRig.js';
 import { groundAt } from '../place.js';
+import { AIR } from '../../sim/size.js';
+import { horizonRadius } from '../../view/bend.js';
 import { F0, Flyer, RIVALS, SEP, SHAKE, TOP, airAt, push } from '../vacuumRace.js';
 import { Air, Boil, Cork, Flutter, NOSE, PaperSky, Plume, Pushes, Rails, STAND, Ship, gate, spread, stand } from '../vacuumRig.js';
 
@@ -77,7 +79,7 @@ export default {
     const airS = L.slider('right', { label: 'How high', min: 0, max: 1, value: 0, fmt: () => '', keys: ['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD'], ends: ['Ground', 'Space'], wide: true, onChange: v => { st.high = v; } }); airS.pace = 0.4; L.show(airS, false);
 
     const bench = (dt, real) => {
-      if (st.place !== 'bench') return; st.t += dt; F.pa = airAt(st.high * 1000); const shut = !st.popped, off = !!F.info?.off && F.k > 0.4;
+      if (st.place !== 'bench') return; st.t += dt; F.pa = airAt(st.high * 1000 * AIR); const shut = !st.popped, off = !!F.info?.off && F.k > 0.4;
       if (shut) { st.heat = clamp(st.heat + real * (st.hold ? 0.42 : st.hot ? 0 : -0.08), 0.06, 1); if (st.hold && st.heat < 1 && dt > 0) S.burst(B.tip[0], B.tip[1] - 0.06, 2, { speed: 2.6, life: 0.22, r: 0.009, dir: -PI / 2, spread: 2.2, c: [1, 0.95, 0.75], glow: 0.51 }); P.want(ALL, st.heat < 0.12 ? 0 : 0.22 + 0.78 * st.heat); }
       else { st.since += real; if (st.since > 2.4) st.run += (st.give - st.run) * Math.min(1, real * 0.9); }
       F.S.floor = lawn.g.visible ? lawn.x - 0.10 - S.at.x : Infinity; B.step(dt); flap.step(dt, off && dt > 0, F.info?.xs ?? 0); if (off && dt > 0) { B.v += (Math.random() - 0.5) * dt * 26; if (real) L.rig.shake = Math.max(L.rig.shake, 0.16 * flap.k); }
@@ -121,7 +123,7 @@ export default {
       me.hold = run && growB.down; if (run) { R.t += dt; let left = dt; while (left > 1e-6) { const h = Math.min(1 / 120, left); me.step(h); R.shade.step(h); for (const q of R.riv) q.fly.step(h); left -= h; } }
       else if (R.state === 'photo') line.userData.tear(R.photo += dt, R.tornAt); else if (R.state === 'over') { me.h += 1.5 * dt; for (const q of R.riv) q.fly.h += 1.5 * dt; line.position.y -= dt * 4.5; line.userData.tear(R.photo += dt, R.tornAt); }
       // the camera goes with the rocket, and looks down a little more the higher it is
-      const y = Y0 + STAND + me.h, d = y - R.cy, r = L.rig; R.cy = y; R.near += ((run && R.t > 3.2 && me.h < 1250 ? 1 : 0) - R.near) * (1 - Math.exp(-real * 1.1)); frameIt(); r.v.at.y += d; if (r.from) r.from.at.y += d; R.view.el = Math.max(3, Math.acos(6000 / (6000 + me.h)) * 180 / PI - 8); if (run) r.shake = Math.max(r.shake, 0.5 * soft(3, 0, R.t) + 0.10 * me.air + (me.off ? 0.35 : 0)); L.rig.update(0); focus();
+      const y = Y0 + STAND + me.h, d = y - R.cy, r = L.rig; R.cy = y; R.near += ((run && R.t > 3.2 && me.h < 1250 * AIR ? 1 : 0) - R.near) * (1 - Math.exp(-real * 1.1)); frameIt(); r.v.at.y += d; if (r.from) r.from.at.y += d; R.view.el = Math.max(3, Math.acos(horizonRadius(me.h) / (horizonRadius(me.h) + me.h)) * 180 / PI - 8); if (run) r.shake = Math.max(r.shake, 0.5 * soft(3, 0, R.t) + 0.10 * me.air + (me.off ? 0.35 : 0)); L.rig.update(0); focus();
       ship.put(FX, y, FZ, dt, me.off && run ? 1 : 0); ship.set(me.xe); S.at.copy(ship.g.position); S.floor = me.h + STAND; F.setBell(me.xe); F.pa = me.air; F.step(dt); flap.step(dt, me.off && F.k > 0.4, F.info?.xs ?? 0, run ? 0.22 * soft(-0.26, -0.48, me.fit) : 0);
       const space = me.air < 0.004, fit = space && me.xe > WIDE - 0.05 ? 0 : me.fit; rails.step(real, { at: S.at, xe: me.xe, turn: -PI / 2, show: run && me.h > 12 && !space ? 1 : 0, fit });
       wind.step(dt, { D: F.D, info: F.info || { xs: 9 }, at: S.at, turn: -PI / 2, thick: me.air * soft(0, 60, me.h), wind: Math.min(16, me.v * 0.16) });
@@ -141,7 +143,7 @@ export default {
     };
     const coach = (real, fit, space) => {
       R.off = me.off ? R.off + real : 0; R.calm = me.off ? 0 : R.calm + real; R.since += real; if (R.off > 0.2 && R.clean) { R.clean = false; L.lose('clean'); L.play('miss', 0.4); }
-      const T = R.told, tip = R.off > 0.2 ? 'off' : R.tip === 'off' ? (R.calm > 0.6 ? 'calm' : 'off') : space ? (me.xe > WIDE - 0.05 ? 'full' : 'space') : me.h > 200 && fit > 1 ? 'spill' : me.h > 60 && fit > 0.12 && !T.grow ? 'grow' : R.n === 1 && me.h > 380 && ALLR[0].fly.h > me.h + 12 && !T.light ? 'light' : null;
+      const T = R.told, tip = R.off > 0.2 ? 'off' : R.tip === 'off' ? (R.calm > 0.6 ? 'calm' : 'off') : space ? (me.xe > WIDE - 0.05 ? 'full' : 'space') : me.h > 200 * AIR && fit > 1 ? 'spill' : me.h > 60 && fit > 0.12 && !T.grow ? 'grow' : R.n === 1 && me.h > 380 * AIR && ALLR[0].fly.h > me.h + 12 && !T.light ? 'light' : null;
       if (!tip || tip === R.tip || (T[tip] && tip !== 'off') || (R.since < 2.4 && tip !== 'off' && R.tip)) return; L.say(TIPS[tip]()); if (tip === 'space') L.play('checkpoint', 0.35, 0.8); T[tip] = true; R.tip = tip; R.since = 0;
     };
 
@@ -176,12 +178,12 @@ export default {
       { id: 'climb2', say: 'Wait for it… <b>Keep the flame between the lines.</b>', until: () => false },
       { id: 'photo', enter: async () => {
         const m = Math.max(0.1, R.gap), by = m < 10 ? m.toFixed(1) : m.toFixed(0); if (me.h > R.shade.h && again) { await L.wait(0.4); L.goal('done'); await L.wait(1.4); }
-        if (R.won) { L.say(`<b>${by} metres</b> ahead after three kilometres. The computer waits for its next look. <b>You just look.</b>`); await L.wait(1.4); if (L.dead) return; if (R.clean) { L.goal('clean'); await L.wait(1.5); } if (L.dead) return; L.goal('ace'); await L.wait(2.2); if (!L.dead) L.finish(); return; }
+        if (R.won) { L.say(`<b>${by} metres</b> ahead after five kilometres. The computer waits for its next look. <b>You just look.</b>`); await L.wait(1.4); if (L.dead) return; if (R.clean) { L.goal('clean'); await L.wait(1.5); } if (L.dead) return; L.goal('ace'); await L.wait(2.2); if (!L.dead) L.finish(); return; }
         L.oops('So close!', `The computer was <b>${by} metres</b> ahead.${R.told.off ? ' Your flame fluttered on the way.' : ''}`); await L.wait(1.6); if (L.dead) return; if (R.clean) { L.goal('clean'); await L.wait(1.6); } if (L.dead) return; const a = await L.ask('Race it <b>once more</b>?', [{ id: 'yes', label: 'Once more!' }, { id: 'no', label: 'That’s enough' }]); if (L.dead) return; await L.wait(0.25); L.endAsk(); if (a === 'yes') G.wipe(() => { if (L.dead) return; setup(2); L.goto('duel'); }); else L.finish();
       }, until: () => false },
     ]);
     if (again) { st.place = 'none'; st.popped = true; st.heat = 0; B.still = null; F.clear(); cork.g.visible = false; L.goto('out'); }
-    L.result = () => R.n === 2 && R.gap != null ? (R.won ? `Three kilometres up, ${R.gap.toFixed(1)} metres ahead of the computer.` : `Three kilometres up, ${R.gap.toFixed(1)} metres behind the computer.`) : '';
+    L.result = () => R.n === 2 && R.gap != null ? (R.won ? `Five kilometres up, ${R.gap.toFixed(1)} metres ahead of the computer.` : `Five kilometres up, ${R.gap.toFixed(1)} metres behind the computer.`) : '';
     B.step(0.001);
     return { S: st, B, F, P, R, me, lawn, gasB, ALLR, ship, cork, boil, flap, sky, room, wind, rails, line, airS, heatB, goB, growB, bellTo, slideTo, pop, setup, outside, beside, get offer() { return offer; },
       key(e, down) { if (down && !e.repeat && e.code === 'Space' && offer) offer.go(); if (/^(ArrowDown|KeyS)$/.test(e.code) && st.place === 'sky' && !e.repeat && !growB.el.classList.contains('gone')) { if (down) growB.press(); else growB.release(); } },

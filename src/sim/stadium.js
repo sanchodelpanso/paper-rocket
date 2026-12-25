@@ -6,7 +6,7 @@ import { xyIn, cityOf } from './southamerica.js';
 const HX = 30, Y0 = -18, Y1 = 21, RC = 17, MID = -6;                    // as in matchday.py: inside edge of the stands, and the shift that centres the model
 export const SEATS = { low: [3, 4, 12, 9.8], high: [10.6, 13, 20, 22] };   // [out, up, out, up]: the yellow and the blue stand
 export const STADIUM = {
-  at: [-38.545, -62.74], heading: 22, front: 112, size: [104, 74], top: 24, PITCH: [0, 1.5 + MID, 0.3], HX: 26, HY: 16.6, level: 4,   // level: the height its foot stands on, set by view/citySets.js
+  at: [-36.656, -61.028], heading: 22, front: 112, size: [104, 74], top: 24, PITCH: [0, 1.5 + MID, 0.3], HX: 26, HY: 16.6, level: 4,   // level: the height its foot stands on, set by view/citySets.js
   // The piece of ground no street may cross, for the planner: [x, y, width, depth, turn] in the frame of its city.
   ground(c) { const [x, y] = xyIn(c, ...this.at); return [x, y, this.size[0] + 14, this.size[1] + 14, (90 - this.heading) * Math.PI / 180]; },
 };

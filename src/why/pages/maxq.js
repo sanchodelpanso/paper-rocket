@@ -1,6 +1,6 @@
 // Why slow down on the way up? The air pushes on the nose with half its density times the speed squared. Near the ground it is thick, but the rocket is slow; high up the rocket is fast, but the air is thin;
-// in between both come together: Max Q. The tin rocket bears 2450 Pa and no more. First it flies at full power and crumples like a drinks can (253 m up), then the child slides along the way of a rocket that
-// held and looks for the place where the needle goes farthest, and then flies it: hold the button for full power, let go to ease off. The air is the game's own (sim/rocket.js, gone at 1000 m), the climb as it was in the old page: 26 m/s² of push, minus gravity, minus drag.
+// in between both come together: Max Q. The tin rocket bears 5880 Pa and no more. First it flies at full power and crumples like a drinks can (520 m up), then the child slides along the way of a rocket that
+// held and looks for the place where the needle goes farthest, and then flies it: hold the button for full power, let go to ease off. The air is the game's own (sim/rocket.js), the climb: 29 m/s² of push, minus gravity, minus drag.
 // Beside it a little picture multiplies: as wide as the air is thick, as high as the speed counts (its square: twice as fast is four times as high), so its area is the push.
 // Shown otherwise than it is: the wind beside the rocket streams about fourteen times slower than the rocket flies, or one would see nothing but streaks.
 // Frame: pad (metres). The stage climbs along (Ride in _lawn.js), so all that stands still in the world hangs in `land`.
@@ -12,12 +12,14 @@ import { toyRocket } from '../props.js';
 import { Crowd } from './_air.js';
 import { Bits, Dial, Tin, tinR } from './_tin.js';
 import { el } from '../../ui/widgets.js';
+import { t as tongue } from '../../story/lang.js';
 import { Chute, Ride, STANDS, beside, clearSky, orSpace, stand, still } from './_lawn.js';
-import { density } from '../../sim/rocket.js';
-import { G0, clamp, smooth } from '../../sim/planet.js';
+import { density, SPACE } from '../../sim/rocket.js';
+import { G0, R as EARTH, clamp, smooth } from '../../sim/planet.js';
+import { AIR } from '../../sim/size.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), D = Math.PI / 180, KMH = 3.6, NOSE = 1.92, AZ = -14, AXIS = V(0, 0, 1);
-const POWER = 26, EASY = 0.45, DRAG = 0.0011, LIMIT = 2450, END = 1000;   // m/s² of push at full power · its share when the button is let go · what the air takes, m/s² for every Pa · Pa the hull can bear · where the air ends (m)
+const POWER = 29.2, EASY = 0.41, DRAG = 0.0011 / AIR, LIMIT = 2940 * AIR, END = SPACE, SPAN = 945;   // m/s² of push at full power · its share when the button is let go · what the air takes, m/s² for every Pa · Pa the hull can bear · where the air ends (m) · the speed at the upper edge of the little picture, km/h
 const thick = h => density(h) / density(0), push = (h, v) => 0.5 * density(h) * v * v / LIMIT, gain = (h, v, p) => POWER * p - G0 - push(h, v) * LIMIT * DRAG;   // push 1: just before it crumples
 // The whole way at full power, as if the hull had held: how fast it is after every metre.
 const WAY = (() => { const a = [0]; let v2 = 0; for (let h = 0; h < END + 60; h++) { for (let i = 0; i < 8; i++) v2 += 2 * gain(h + i / 8, Math.sqrt(v2), 1) / 8; a.push(Math.sqrt(v2)); } return a; })(), speedAt = h => { const i = Math.min(WAY.length - 2, Math.floor(h)); return WAY[i] + (WAY[i + 1] - WAY[i]) * (h - i); };
@@ -31,8 +33,8 @@ class Pane {
   }
   clear() { this.most = 0; this.m.setAttribute('width', 0); }
   set(air, v, q, col) {
-    const w = 110 * air, h = 90 * Math.min(1, (v * KMH / 610) ** 2), box = r => { r.setAttribute('width', w.toFixed(1)); r.setAttribute('height', h.toFixed(1)); r.setAttribute('y', (97 - h).toFixed(1)); }; box(this.p); this.p.setAttribute('fill', col); this.a.setAttribute('d', `M15 98H${(15 + w).toFixed(1)}`); this.s.setAttribute('d', `M14 97V${(97 - h).toFixed(1)}`);
-    if (q > this.most) { this.most = q; box(this.m); } this.t.textContent = w > 34 && h > 17 ? 'push' : ''; this.t.setAttribute('x', (15 + w / 2).toFixed(1)); this.t.setAttribute('y', (101.500 - h / 2).toFixed(1)); const a = `${Math.round(air * 100)}%`, k = `${Math.round(v * KMH / 5) * 5} km/h`; if (this.d.textContent !== a) this.d.textContent = a; if (this.v.textContent !== k) this.v.textContent = k;
+    const w = 110 * air, h = 90 * Math.min(1, (v * KMH / SPAN) ** 2), box = r => { r.setAttribute('width', w.toFixed(1)); r.setAttribute('height', h.toFixed(1)); r.setAttribute('y', (97 - h).toFixed(1)); }; box(this.p); this.p.setAttribute('fill', col); this.a.setAttribute('d', `M15 98H${(15 + w).toFixed(1)}`); this.s.setAttribute('d', `M14 97V${(97 - h).toFixed(1)}`);
+    if (q > this.most) { this.most = q; box(this.m); } this.t.textContent = w > 34 && h > 17 ? tongue('push') : ''; this.t.setAttribute('x', (15 + w / 2).toFixed(1)); this.t.setAttribute('y', (101.500 - h / 2).toFixed(1)); const a = `${Math.round(air * 100)}%`, k = `${Math.round(v * KMH / 5) * 5} km/h`; if (this.d.textContent !== a) this.d.textContent = a; if (this.v.textContent !== k) this.v.textContent = k;
   }
 }
 
@@ -49,9 +51,9 @@ export default {
     const chute = new Chute(L.set, { r: 1.9, up: 3.2 }), puffs = new Cotton(land, 230, { shadow: true }), bits = new Bits(L.fx, 170), arrow = new Arrow(L.set, '#ff7a45', { r: 0.15 });
     const air = new Crowd(L.fx, { max: innerWidth < 900 ? 300 : 420, hull: y => y > -1.25 ? tinR(y) : 0.4 * smooth(-2.6, -1.25, y), tip: NOSE });
     // ---------- Controls ----------
-    const slide = L.slider('left', { label: 'Height', min: 0, max: END, value: 250, fmt: v => String(Math.round(v / 10) * 10), unit: ' m', vertical: true, keys: ['ArrowDown', 'ArrowUp', 'KeyS', 'KeyW'] }), pane = new Pane(L.right), go = L.button('right', { label: 'Full power!', key: 'Space', kind: 'gold big', hold: true, onDown: () => press() }); slide.el.style.width = '92px'; slide.el.style.flex = '0 0 auto'; slide.el.style.justifySelf = 'start'; L.show([slide, pane, go], false);
+    const slide = L.slider('left', { label: 'Height', min: 0, max: END, value: 250 * AIR, fmt: v => String(Math.round(v / 10) * 10), unit: ' m', vertical: true, keys: ['ArrowDown', 'ArrowUp', 'KeyS', 'KeyW'] }), pane = new Pane(L.right), go = L.button('right', { label: 'Full power!', key: 'Space', kind: 'gold big', hold: true, onDown: () => press() }); slide.el.style.width = '92px'; slide.el.style.flex = '0 0 auto'; slide.el.style.justifySelf = 'start'; L.show([slide, pane, go], false);
     // ---------- The camera ----------
-    const view = { ...L.def.view, at: [...L.def.view.at] }, ride = new Ride(L, land, view), lift = h => h * h / (h + 3.4), down = h => Math.max(4, Math.acos(6000 / (6000 + h)) / D - 7), look = {   /* down: so that the horizon lies in the lower third */
+    const view = { ...L.def.view, at: [...L.def.view.at] }, ride = new Ride(L, land, view), lift = h => h * h / (h + 3.4), down = h => Math.max(4, Math.acos(EARTH / (EARTH + h)) / D - 7), look = {   /* down: so that the horizon lies in the lower third */
       lawn: () => beside(L, 0, 2.6, 5.4, { at: [tall() ? 0.35 : 0.9, tall() ? 3.7 : 3.5, 0], w: tall() ? 5.4 : 9, h: tall() ? 9 : low() ? 6.4 : 8.6, az: AZ, el: 4, fov: 38 }),
       fly: () => { const y = STANDS + S.h - ride.H; return beside(L, 0, y, 5.6, { at: [0.1, y + (tall() ? 0.5 : low() ? 0.7 : 0.9), 0], w: tall() ? 4.7 : 7, h: low() ? 5.4 : 7, az: AZ, el: down(S.h), fov: 38 }); },
       chute: () => { const y = STANDS + S.h - ride.H; return beside(L, 0, y + 1.4, 8, { at: [0.2, y + 1.3, 0], w: tall() ? 5.6 : 9, h: low() ? 7.6 : 8.6, az: AZ, el: down(S.h), fov: 38 }); },
@@ -70,12 +72,12 @@ export default {
       const y = STANDS + S.h; bits.burst(0, y + 0.6, 0.3, 46, { v: 7, up: 2, r: 0.05, life: 1.5 }); for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283; puffs.spawn(Math.cos(a) * 0.4, y + 0.7, Math.sin(a) * 0.4, Math.cos(a) * 5, 1 + Math.random() * 3, Math.sin(a) * 5, 0.22 + Math.random() * 0.16, 0.9 + Math.random() * 0.5, '#ffffff', { grow: 2, drag: 3 }); }
     }
     function through() {
-      S.mode = 'through'; S.over = 0; if (!S.free) L.say(''); S.time = S.clock; hoop.light('hit').nudge(3); L.play('win', 0.5); L.play('checkpoint', 0.5); const s = S.time.toFixed(1), rec = S.best && S.time < S.best - 0.05; S.best = S.best ? Math.min(S.best, S.time) : S.time; L.shout(rec ? `Record: ${s} s!` : `${s} seconds!`, S.time < 12.7 ? 'ace' : 'clean', 2.4);
+      S.mode = 'through'; S.over = 0; if (!S.free) L.say(''); S.time = S.clock; hoop.light('hit').nudge(3); L.play('win', 0.5); L.play('checkpoint', 0.5); const s = S.time.toFixed(1), rec = S.best && S.time < S.best - 0.05; S.best = S.best ? Math.min(S.best, S.time) : S.time; L.shout(rec ? `Record: ${s} s!` : `${s} seconds!`, S.time < 16.4 ? 'ace' : 'clean', 2.4);
       for (let i = 0; i < 3; i++) bits.burst(0, END + STANDS, 0, 40, { v: 13, up: 3, drag: 0, r: 0.06, life: 1.9, glow: 0.6, flat: 0.75, colors: [[1, 0.86, 0.4], [0.62, 0.95, 0.5], [1, 0.97, 0.85]] });   // no air up here: the sparks fly on like stones
     }
-    function home() { if (S.mode === 'home') return; if (S.mode === 'through') { chute.pop(); L.play('chute', 0.4); } S.mode = 'home'; S.over = 0; S.h0 = S.h; S.sec = clamp(S.h / 330, 0.9, 1.9); S.v = 0; L.untag('dial'); }
+    function home() { if (S.mode === 'home') return; if (S.mode === 'through') { chute.pop(); L.play('chute', 0.4); } S.mode = 'home'; S.over = 0; S.h0 = S.h; S.sec = clamp(S.h / 330 / AIR, 0.9, 1.9); S.v = 0; L.untag('dial'); }
     // ---------- The script ----------
-    const zone = h => h < 140 ? 'low' : h > 860 ? 'high' : Math.abs(h - MOST) < 75 ? 'mid' : '', say = { low: 'Near the ground the air is <b>thick</b>, but the rocket is still slow.', high: 'Up here it is <b>very fast</b>, but there is hardly any air left.', mid: 'A big push! Is there <b>even more</b> of it higher up?' };
+    const zone = h => h < 140 * AIR ? 'low' : h > 860 * AIR ? 'high' : Math.abs(h - MOST) < 75 * AIR ? 'mid' : '', say = { low: 'Near the ground the air is <b>thick</b>, but the rocket is still slow.', high: 'Up here it is <b>very fast</b>, but there is hardly any air left.', mid: 'A big push! Is there <b>even more</b> of it higher up?' };
     L.script([
       { id: 'look', view, sec: 0, say: 'Up to where <b>the air ends</b>, as fast as it can!', until: () => S.mode === 'chute' && S.over > 2, hint: () => S.mode === 'stand' ? `Press the yellow button${orSpace}.` : still(L), after: 9 },
       { id: 'slide', say: 'Here it is again, with a stronger hull. <b>Slide it up and down</b>: where does the air push hardest?', enter: () => { S.mode = 'slide'; S.over = 0; S.first = false; L.show(go, false); S.seen = {}; chute.stow(); tin.go(0); dial.mend(); dial.clear(); L.play('pop', 0.6, 0.7); slide.set(Math.round(S.h / 10) * 10); S.from = slide.value; pane.clear(); L.show([slide, pane]); }, until: () => S.seen.mid && (S.seen.high || S.seen.low) && S.read > 1.7 && !slide.held, hint: () => S.seen.mid ? 'Slide it <b>all the way up</b>, too!' : slide.value === S.from ? 'Drag the yellow knob on the left.' : 'Watch the needle. Where does it reach <b>farthest</b>?', after: 9 },
@@ -92,14 +94,14 @@ export default {
         if (S.mode === 'fly') {
           const want = S.first || go.down ? 1 : EASY; S.p += (want - S.p) * (1 - Math.exp(-dt / 0.12)); if (S.first) rate = 1 - 0.55 * smooth(0.7, 0.97, S.q); S.clock += dt; const n = Math.max(1, Math.ceil(dt * rate / 0.004)), s = dt * rate / n; for (let i = 0; i < n; i++) { S.v = Math.max(0, S.v + gain(S.h, S.v, S.p) * s); S.h += S.v * s; } S.q = push(S.h, S.v);
           if (S.first && S.q > 0.5 && !S.told) { S.told = 'push'; L.say('The faster it flies, the harder <b>the air pushes back</b>.'); }
-          S.idle = go.down || S.first ? 0 : S.idle + dt; if (!S.free && !S.first) { const m = S.idle > 1 && S.q < 0.66 ? S.h > 160 ? 'The needle sinks: <b>full power again!</b>' : 'Too slow. <b>Hold the button!</b>' : S.idle ? S.told : ''; if (S.told !== m && (m || S.clock > 2.5)) { S.told = m; L.say(m); } }
+          S.idle = go.down || S.first ? 0 : S.idle + dt; if (!S.free && !S.first) { const m = S.idle > 1 && S.q < 0.66 ? S.h > 160 * AIR ? 'The needle sinks: <b>full power again!</b>' : 'Too slow. <b>Hold the button!</b>' : S.idle ? S.told : ''; if (S.told !== m && (m || S.clock > 2.5)) { S.told = m; L.say(m); } }
           if (S.q > 1.008) { crush(); if (!S.free) L.say(S.first ? `<b>${Math.round(S.h)} metres.</b> The air has crushed it like a tin can!` : `<b>${Math.round(S.h)} metres.</b> Let go sooner, while the needle is yellow!`); } else if (S.h >= END) through();
         } else if (S.mode === 'crush') {   // slow for a moment, then the air brakes the bent thing hard
           rate = S.over < 0.4 ? 0.16 : 1; const n = Math.max(1, Math.ceil(dt * rate / 0.004)), s = dt * rate / n; for (let i = 0; i < n; i++) { S.v -= (G0 + 0.02 * S.v * Math.abs(S.v)) * s; S.h = Math.max(0, S.h + S.v * s); } S.p = 0; S.q = Math.min(S.q, push(S.h, S.v)); if ((S.puff += dt) > 0.05 && S.over < 1.2) { S.puff = 0; puffs.spawn((Math.random() - 0.5) * 0.3, STANDS + S.h - 1.7, (Math.random() - 0.5) * 0.3, (Math.random() - 0.5) * 2, -2, (Math.random() - 0.5) * 2, 0.22, 1.3, '#8d8a88', { grow: 2.4, drag: 2 }); }
           if (S.v < 5 && S.over > 0.7) { S.mode = 'chute'; S.over = 0; chute.pop(); L.play('chute', 0.6); }
         } else if (S.mode === 'chute') { S.v += (-6 - S.v) * (1 - Math.exp(-dt * 1.6)); S.h = Math.max(0, S.h + S.v * dt); S.q = 0; if (S.over > (S.free ? 2.4 : 1.7) && !S.first) home(); }
         else if (S.mode === 'home') { const k = Math.min(1, S.over / S.sec); S.h = S.h0 * (1 - k * k * k * (k * (k * 6 - 15) + 10)); S.p = 0; S.q = 0; S.v = 0; if (k >= 1) { ready(); L.play('touchdown', 0.35, 1.3); for (let i = 0; i < 10; i++) puffs.spawn(0, 0.4, 0, Math.cos(i * 0.63) * 3, 0.4, Math.sin(i * 0.63) * 3, 0.25, 0.9, '#ffffff', { grow: 1.8, drag: 3 }); } }
-        else if (S.mode === 'slide') { const d = slide.value - S.h; S.h += clamp(d * (1 - Math.exp(-dt * 6)), -520 * dt, 520 * dt); S.v = speedAt(S.h); S.q = push(S.h, S.v); S.p = 1; const z = Math.abs(d) < 90 ? zone(S.h) : ''; S.read = (S.read || 0) + dt; if (L.stepId === 'slide' && z && z !== S.told && S.over > 0.6) { S.told = z; if (!S.seen[z]) S.read = 0; S.seen[z] = true; L.say(say[z]); L.play('tick', 0.4, 1.2); } }
+        else if (S.mode === 'slide') { const d = slide.value - S.h; S.h += clamp(d * (1 - Math.exp(-dt * 6)), -520 * AIR * dt, 520 * AIR * dt); S.v = speedAt(S.h); S.q = push(S.h, S.v); S.p = 1; const z = Math.abs(d) < 90 * AIR ? zone(S.h) : ''; S.read = (S.read || 0) + dt; if (L.stepId === 'slide' && z && z !== S.told && S.over > 0.6) { S.told = z; if (!S.seen[z]) S.read = 0; S.seen[z] = true; L.say(say[z]); L.play('tick', 0.4, 1.2); } }
         else if (S.mode === 'through') { rate = 0.03 + 0.97 * Math.exp(-S.over * 3); S.v -= G0 * dt * rate; S.h += S.v * dt * rate; S.p *= Math.exp(-dt * 7); S.q = push(S.h, S.v); if (S.over > 2) S.done = true; if (S.over > 2 && S.over - dt <= 2) words(true); }
         // The stage and the camera.
         ride.lift(lift(S.h)); const H = ride.H, Y = STANDS + S.h - H, fly = S.mode === 'fly' || S.mode === 'slide'; bits.off = H; ride.ease(S.mode === 'stand' || S.mode === 'home' && S.over > S.sec * 0.6 ? look.lawn() : S.mode === 'chute' || S.mode === 'crush' && S.over > 0.4 || S.mode === 'home' && chute.on ? look.chute() : S.mode === 'through' ? look.top() : look.fly(), 1 - Math.exp(-dt * (S.mode === 'fly' ? 4 : 2.6)));
@@ -109,12 +111,12 @@ export default {
         chute.g.position.copy(tin.neck); if (tin.flat) chute.g.position.y = NOSE - 0.1; chute.g.position.applyAxisAngle(AXIS, S.turn).add(ship.position); chute.g.rotation.z = S.turn * 0.7; chute.update(dt);
         // The push on the nose, and the air that does it.
         const l = fly ? 1.75 * S.q : 0; { const e = smooth(0.15, 1, S.q); hot.setRGB(1, 0.72 - 0.58 * e, 0.3 - 0.26 * e); arrow.m.color.copy(hot); arrow.m.emissive.copy(hot); arrow.m.emissiveIntensity = 0.35; } if (l > 0.36) { arrow.set(p1.set(0, Y + NOSE + 0.2 + l, 0), 0, -l, 0); const k = 0.5 + 0.55 * S.q; arrow.g.scale.set(k, 1, k); } else arrow.show(false);
-        const a = thick(S.h); air.step(dt, p2.set(0, Y, 0), 0.25 + S.v * 0.07, S.q, a, fly || S.mode === 'through' ? 0.85 : S.mode === 'stand' ? 0.45 : 0, t);
+        const a = thick(S.h); air.step(dt, p2.set(0, Y, 0), 0.25 + S.v * 0.045, S.q, a, fly || S.mode === 'through' ? 0.85 : S.mode === 'stand' ? 0.45 : 0, t);
         if (S.mode === 'fly' && S.p > 0.2) for (const y = S.h - 1.9; S.py < y; S.py += 1.5 + S.v * 0.016) if (Math.random() < 0.35 + a) puffs.spawn((Math.random() - 0.5) * 0.35, STANDS + S.py, (Math.random() - 0.5) * 0.35, (Math.random() - 0.5) * 1.6, -2 - Math.random() * 3, (Math.random() - 0.5) * 1.6, (0.34 + Math.random() * 0.2) * (1 + 0.6 * (1 - a)), 1.7 + Math.random() * 1.1, '#ffffff', { grow: 2.3, drag: 1.8 });
         if (S.first && S.mode === 'fly' && S.q > 0.1) L.tag('dial', 'the push of the air', () => dialAt(p3), { side: 'r', gap: 10 });
-        if (S.peak) { if (Math.abs(S.h - MOST) < 45) L.tag('dial', `Max Q<small>${Math.round(MOST / 10) * 10} m</small>`, () => dialAt(p3), { side: 'r', col: '#ffb09c', gap: 10 }); else L.untag('dial'); }
+        if (S.peak) { if (Math.abs(S.h - MOST) < 45 * AIR) L.tag('dial', `Max Q<small>${Math.round(MOST / 10) * 10} m</small>`, () => dialAt(p3), { side: 'r', col: '#ffb09c', gap: 10 }); else L.untag('dial'); }
         if (S.mode === 'slide') pane.set(a, S.v, S.q, `#${hot.getHexString()}`);
-        L.loop('rocket', S.mode === 'fly' || S.mode === 'slide' ? 0.5 * S.p * (0.35 + 0.65 * a) : 0, 0.95 + 0.15 * S.p); L.loop('wind', fly ? clamp(0.55 * S.q, 0, 0.6) : S.mode === 'home' ? 0.2 : 0, 0.75 + S.v / 260);
+        L.loop('rocket', S.mode === 'fly' || S.mode === 'slide' ? 0.5 * S.p * (0.35 + 0.65 * a) : 0, 0.95 + 0.15 * S.p); L.loop('wind', fly ? clamp(0.55 * S.q, 0, 0.6) : S.mode === 'home' ? 0.2 : 0, 0.75 + S.v / 400);
         const c = S.mode === 'stand' || S.mode === 'home' || S.mode === 'slide' ? '' : S.first ? `${Math.round(S.h)}&nbsp;m` : S.mode === 'through' ? `${S.time.toFixed(1)}&nbsp;s|${S.best < S.time - 0.05 ? `best:&nbsp;${S.best.toFixed(1)}&nbsp;s` : ''}` : S.mode === 'fly' ? `${S.clock.toFixed(1)}&nbsp;s|${Math.round(S.h / 10) * 10}&nbsp;m` : `${Math.round(S.h)}&nbsp;m`; if (c !== S.chip) { S.chip = c; const [x, y] = c.split('|'); L.score(c ? `<span>${x}</span>${y ? `<small>${y}</small>` : ''}` : null); }
         hoop.update(dt); bits.update(dt); puffs.step(dt);
       },

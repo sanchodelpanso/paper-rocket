@@ -87,6 +87,9 @@
     "sea": {
       "file": "assets/sfx/sea.mp3"
     },
+    "falls": {
+      "file": "assets/sfx/falls.mp3"
+    },
     "hoop": {
       "file": "assets/sfx/hoop.mp3"
     },

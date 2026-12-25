@@ -4,6 +4,7 @@
 // the buildings changed since), they are planned here again, in a worker (townWorker.js), which takes a few seconds; where
 // workers are not allowed it returns null and decor.js plans on the main thread. ?replan skips the file.
 import { R, heightDir } from './planet.js';
+import { gunzip, again } from './tileMesh.js';
 
 // Model footprints come from kit.json, which the Blender build writes: { size: [width, height, depth] }.
 export const catalogOfKit = kit => Object.fromEntries(Object.entries(kit).filter(([, k]) => k.size).map(([n, k]) => [n, { w: k.size[0], h: k.size[1], d: k.size[2] }]));
@@ -30,29 +31,30 @@ function fits(data, kit) {
   return h.length === m.heights.length && h.every((v, i) => Math.abs(v - m.heights[i]) < 0.3);
 }
 
-const gunzip = b => new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
+const plan = async b => JSON.parse(new TextDecoder().decode(await gunzip(b)));
 
-// Call once the ground is ready (setEarth). Resolves to planSettlements' data, or null.
-export async function settlements() {
+// Resolves to planSettlements' data, or null. ground: a promise; the files are fetched meanwhile, but whether the plan still fits can only be seen once the ground is ready (setEarth).
+export async function settlements(ground = null) {
   if (!new URLSearchParams(location.search).has('replan')) {
     try {
       const get = p => fetch(new URL('../../assets/' + p, import.meta.url)).then(r => { if (!r.ok) throw new Error('no ' + p); return r; });
-      const [data, kit] = await Promise.all([get('settlements.bin').then(r => r.arrayBuffer()).then(gunzip), get('models/kit.json').then(r => r.json())]);
-      if (fits(data, kit)) return data;
+      const [data, kit] = await Promise.all([again(() => get('settlements.bin').then(r => r.arrayBuffer()).then(plan)), get('models/kit.json').then(r => r.json())]);
+      await ground; if (fits(data, kit)) return data;
       console.info('The land or the buildings changed since the towns were planned: planning them again. Run `npm run settle` to save the new plan.');
     } catch (e) { console.warn('settlements.bin:', e.message); }
   }
-  return settleInWorker();
+  await ground; return settleInWorker();
 }
 
-export function settleInWorker(limit = 30000) {
+// limit: how long to wait for a first sign of life (ms); a worker that has begun may take its time (~25 s on the M4 Max): planning on the main thread instead would only stand still for longer.
+export function settleInWorker(limit = 30000, most = 300000) {
   return new Promise(done => {
     let w = null;
     const end = v => { clearTimeout(timer); w?.terminate(); done(v); };
-    const timer = setTimeout(() => { console.warn('town worker: no answer, planning here instead'); end(null); }, limit);
+    const wait = ms => setTimeout(() => { console.warn('town worker: no answer, planning here instead'); end(null); }, ms); let timer = wait(limit);
     try {
       w = new Worker(new URL('./townWorker.js', import.meta.url), { type: 'module' });
-      w.onmessage = e => { if (e.data.error) console.warn('town worker:', e.data.error); end(e.data.error ? null : e.data); };
+      w.onmessage = e => { if (e.data.began) { clearTimeout(timer); timer = wait(most); return; } if (e.data.error) console.warn('town worker:', e.data.error); end(e.data.error ? null : e.data); };
       w.onerror = e => { console.warn('town worker:', e.message || 'not allowed here'); end(null); };
     } catch (e) { console.warn('town worker:', e.message); end(null); }
   });

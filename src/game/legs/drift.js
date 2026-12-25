@@ -1,4 +1,4 @@
-// Mission 9: park beside a stray satellite. Two walls of old junk stand in the way, each with one gap (a ring of lamps marks it), and no
+// Mission 9: park beside a stray satellite (Arthur's Kettle). Two walls of old junk stand in the way, each with one gap (a ring of lamps marks it), and no
 // straight line leads through both. Hold the button to push, turn with the keys, "turn round" points the engine to the front. Turning the nose does not
 // turn the way you glide: only a push does. A dashed line shows that way, and a ghost ship the place where you would stand still if you braked now. It has
 // to float in the lit frame beside the satellite. Only the motion between the two counts (sim/drift.js); drawn by view/driftSet.js and ui/closeMaps.js.
@@ -50,11 +50,11 @@ export const meet = {
   },
   tick(f, h) {
     const D = f.drift, m = f.m, v = pace(D), t = f.k.s.t - D.t0; if (f.over) return; m.time += h; m.fast = Math.max(m.fast || 0, v);
-    for (const j of m.junk) { if (Math.abs(D.x - j.x) > 6) continue; const p = junkAt(j, t), hit = bump(D, p.x, p.y, HIT, 0, p.v); if (hit) f.leg.bang(f, hit, 'an old piece of junk'); } const hit = bump(D, 0, 0, SAT); if (hit) f.leg.bang(f, hit, 'the satellite'); if (f.over) return;
+    for (const j of m.junk) { if (Math.abs(D.x - j.x) > 6) continue; const p = junkAt(j, t), hit = bump(D, p.x, p.y, HIT, 0, p.v); if (hit) f.leg.bang(f, hit, 'an old piece of junk'); } const hit = bump(D, 0, 0, SAT); if (hit) f.leg.bang(f, hit, 'the Kettle'); if (f.over) return;
     // Through a gap: the next one lights up. Whoever flies round a wall may do that, too. Knocked back out of a gap: it counts again.
     const g = GAPS[m.passed]; if (g && D.x > g.x) { m.passed++; m.since = 0; const good = Math.abs(D.y - g.y) < FREE + 1; if (good) m.through |= m.passed; if (m.passed > m.kept) { m.kept = m.passed; f.emit('gap', { i: m.passed - 1, good }); m.due = m.passed; } } else if (m.passed && D.x < GAPS[m.passed - 1].x - 5) m.passed--;
     if (m.due && D.x > GAPS[m.due - 1].x + 6.5) { m.due = 0; if (v < 5) f.save(true); }   // the checkpoint: only once the wall is behind, or every new try would start with the same bump
-    if (m.woke) { m.woke += h; if (m.woke > 3.4) f.win({ clean: !m.bumps, ace: D.used < ACE && m.through === 3 }, { shout: 'Got it!', wait: 2.2, best: Math.round(D.used * 100) + '% fuel', stats: [['Fuel used', Math.round(D.used * 100) + '%'], ['Bumps', m.bumps || 'none'], ['Fastest', m.fast.toFixed(1) + ' m/s'], ['Time', `${Math.floor(Math.round(m.time) / 60)} min ${Math.round(m.time) % 60} s`]] }); return; }
+    if (m.woke) { m.woke += h; if (m.woke > 3.4) f.win({ clean: !m.bumps, ace: D.used < ACE && m.through === 3 }, { shout: 'It whistles!', wait: 2.2, tell: 'ar9sing', papers: { id: 'kettle', tell: 'ar9stamp' }, best: Math.round(D.used * 100) + '% fuel', stats: [['Fuel used', Math.round(D.used * 100) + '%'], ['Bumps', m.bumps || 'none'], ['Fastest', m.fast.toFixed(1) + ' m/s'], ['Time', `${Math.floor(Math.round(m.time) / 60)} min ${Math.round(m.time) % 60} s`]] }); return; }
     const still = parked(D.x, D.y) && v < SLOW; if (still) { m.hold += h; if (m.hold >= HOLD) { m.woke = 0.01; f.emit('woke'); } } else m.hold = Math.max(0, m.hold - h * 2);
     // The line turns green, the ghost floats into the frame: both can be heard.
     if ((m.n = (m.n || 0) + 1) % 10 === 0) { const w = outlook(f), green = w.ok && v > 0.8; if (green && !m.green && D.push) f.emit('green'); m.green = green; if (w.on && !m.inside && v > 0.4) f.emit('ghost'); m.inside = w.on; }
@@ -66,8 +66,8 @@ export const meet = {
   action(f) { const m = f.m, w = outlook(f), back = m.face === 'back' || w.last && w.stop && aimed(f.drift, w.stop.a, 0.3), still = parked(f.drift.x, f.drift.y) && w.v < 0.4; return m.woke ? null : { id: 'push', label: 'Push', sub: still ? 'parked: hands off!' : back && w.last ? w.on || w.past ? 'hold until you stop' : 'wait for the ghost' : back ? 'hold: slows you down' : 'hold: a short burst', hold: true, hot: still ? false : back && w.last ? w.on || w.past : !m.pushed && aimed(f.drift, w.star, 0.3), run: () => {} }; },
   extra(f) { const m = f.m, w = outlook(f); return m.woke || parked(f.drift.x, f.drift.y) && w.v < 0.4 ? null : m.face === 'back' ? { id: 'front', label: 'To the star', sub: 'it turns by itself', run: () => { m.face = 'star'; } } : { id: 'back', label: 'Turn round', sub: 'engine to the front', hot: w.last && w.v > 0.5 && (w.ok || w.past) && !aimed(f.drift, w.stop?.a ?? null, 0.4), run: () => { m.face = 'back'; } }; },
   note(f) {
-    const m = f.m, D = f.drift, w = outlook(f), v = w.v, turned = v > 0.8 && Math.abs(wrap(Math.atan2(D.vy, D.vx) - D.a)) > 0.45, back = w.stop && aimed(D, w.stop.a, 0.35); if (m.woke) return 'Its lamp is on again! Welcome back, little satellite.'; if (D.fuel <= 0) return 'The tank is empty…';
-    if (parked(D.x, D.y) && v < SLOW) return 'Parked! Hold still: you are sending it a wake-up call.';
+    const m = f.m, D = f.drift, w = outlook(f), v = w.v, turned = v > 0.8 && Math.abs(wrap(Math.atan2(D.vy, D.vx) - D.a)) > 0.45, back = w.stop && aimed(D, w.stop.a, 0.35); if (m.woke) return 'Its lamp is on again, and it whistles!'; if (D.fuel <= 0) return 'The tank is empty…';
+    if (parked(D.x, D.y) && v < SLOW) return 'Parked! Hold still: your radio is knocking at its door.';
     if (!m.pushed) return aimed(D, w.star, 0.2) ? 'Now hold {act}! The dashed line shows where you will glide.' : 'Old junk floats in the way, and rings of lamps mark the gaps. Turn the nose to the star with {left} and {right}.';
     if (v > 6) return `${v.toFixed(0)} m/s is a lot. You pay for speed twice: once to get it, and once to lose it.`; if (closing(D) < -0.4 && D.x < -20) return 'You are gliding away from it. Turn the nose to the star and push.';
     if (w.last && w.past) return back ? 'The ghost is past the frame: push now, as long as you can!' : 'The ghost is past the frame already! Turn round with {act2} and push.';
@@ -79,7 +79,7 @@ export const meet = {
   show(f) {
     const D = f.drift, m = f.m, d = dist(D), w = outlook(f), v = w.v, need = w.stop?.d || 0, G = '#7cbf63', still = parked(D.x, D.y) && v < SLOW, left = Math.round(ACE * 100);
     return { chart: 'path', map: { kind: 'near', bay: BAY, gaps: GAPS, free: FREE, look: w, name: 'Park here' }, card: false, dial: true, guide: w.star === null ? null : 90 - w.star / D2R,
-      inst: [['Distance', d < 99.5 ? d.toFixed(0) + ' m' : m0(d) + ' m', 'to the satellite'], ['Glide speed', v.toFixed(1) + ' m/s', v > 0.3 ? `you stop in ${Math.max(1, Math.round(need))} m` : 'standing still'], ['Fuel', Math.round(D.fuel * 100) + '%', D.used < ACE ? `gold: use less than ${left}%` : 'left in the tank']],
+      inst: [['Distance', d < 99.5 ? d.toFixed(0) + ' m' : m0(d) + ' m', 'to the Kettle'], ['Glide speed', v.toFixed(1) + ' m/s', v > 0.3 ? `you stop in ${Math.max(1, Math.round(need))} m` : 'standing still'], ['Fuel', Math.round(D.fuel * 100) + '%', D.used < ACE ? `gold: use less than ${left}%` : 'left in the tank']],
       gauges: [still || m.hold > 0 || m.woke ? { label: 'Hold still', v: m.woke ? 1 : m.hold / HOLD, zones: [[0, 1, G]], text: m.woke ? 'Awake!' : `${Math.ceil(HOLD - m.hold)} s`, sub: 'wake-up call' } : { label: 'Glide speed', v: v / 8, zones: [[0, 0.125, G], [0.125, 0.45, '#b9d98a'], [0.45, 0.7, '#f0c24a'], [0.7, 1, '#d9483b']], text: v.toFixed(1) + ' m/s', sub: v > 0.3 ? `stops in ${Math.max(1, Math.round(need))} m` : 'standing still', warn: w.past }] };
   },
   other: f => spot(f.drift, f.k.s.t, 0, 0),
@@ -91,7 +91,7 @@ export const meet = {
     return tall ? stand({ az: -50 - n * 25, el: 9, d: 36 + n * 14, fov: 52, tau: 1.5 }, -0.12 - n * 0.36 - (last ? (1 - n) * 0.24 : 0), (last ? -0.18 : -0.1) - gy * (gy > 0 ? 0.32 : 0.42), W / H) : stand({ az: -26 - n * 27, el: 8, d: (30 + n * 13) * (H < 520 ? 1.12 + n * 0.22 : 1), fov: 50, tau: 1.5 }, -0.16 - n * 0.34, (H < 520 ? (last ? -0.1 : 0) : -0.1) - gy * (H < 520 ? 0.3 : 0.38), W / H);   // (a phone held sideways: cards above and below, so everything stands closer together)
   },
   tags(f, game) {
-    const s = game.set; if (!s?.sat?.visible) return []; const m = f.m, w = outlook(f), out = [{ id: 'sat', p: s.sat.position, text: m.woke ? 'Awake again!' : 'Stray satellite', lift: 4, minor: !m.woke }]; if (m.woke) return out; if (!w.last && (innerHeight > innerWidth || innerHeight < 520)) out.length = 0;
+    const s = game.set; if (!s?.sat?.visible) return []; const m = f.m, w = outlook(f), out = [{ id: 'sat', p: s.sat.position, text: m.woke ? 'Awake again!' : 'The Kettle', lift: 4, minor: !m.woke }]; if (m.woke) return out; if (!w.last && (innerHeight > innerWidth || innerHeight < 520)) out.length = 0;
     if (!w.last) out.unshift({ id: 'gap', p: s.rings[m.passed].g.position, text: w.ok ? 'Right through!' : 'Through here', lift: 7.6, edge: true }); if (w.hit && w.v > 0.5) out.unshift({ id: 'hit', p: s.junk[m.junk.indexOf(w.hit.j)].position, text: `Bump in ${Math.max(1, Math.round(w.hit.t))} s`, lift: 3.6 });
     if (w.last && w.stop && w.v > 0.5) out.unshift({ id: 'ghost', p: s.ghost.position, text: w.on ? 'You would stop here' : w.past ? 'Too far!' : 'You would stop here', lift: 3 }); return out;
   },

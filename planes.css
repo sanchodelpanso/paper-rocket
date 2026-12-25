@@ -3,6 +3,9 @@
 
 /* The route ribbon: a sign for every stop, filled when it is reached. */
 #route[hidden] { display: none; }
+/* How far the tank reaches (the flights of the journey) */
+#route .reach { position: absolute; top: 15px; height: 11px; border-radius: 6px; background: repeating-linear-gradient(115deg, #f0a32b 0 9px, #f8c259 9px 18px); box-shadow: 0 0 0 2px #fffaf0, 0 2px 5px rgba(40, 30, 10, .35); transition: background .4s; opacity: 0; }
+#route.tank .reach { opacity: 1; } #route .reach.ok { background: repeating-linear-gradient(115deg, #4fae4c 0 9px, #83cf6a 9px 18px); }
 #route .ic { width: 19px; height: 19px; top: 11px; overflow: visible; }
 #route .ic .f { fill: #fffaf0; stroke: var(--red); stroke-width: 1.7; stroke-linejoin: round; }
 #route .ic .l { fill: none; stroke: #7a5a3c; stroke-width: 1.1; stroke-linecap: round; stroke-linejoin: round; }
@@ -108,12 +111,12 @@ body.exploring :is(#clocks, #airgauge, #bRelight) { display: none !important; }
   #bRelight { left: auto; right: max(14px, env(safe-area-inset-right)); margin: 0; width: 108px; height: 108px; bottom: calc(max(14px, env(safe-area-inset-bottom)) + clamp(118px, calc(100vw - 222px), 168px) + 8px); }   /* in the compass's place, by the right thumb: in the middle it would hide the plane */
 }
 /* The gauge gives way to a long note on the smallest phones held sideways. */
-@media (max-height: 460px) and (max-width: 760px) and (min-aspect-ratio: 1/1) { #airgauge svg { height: min(142px, calc(100dvh - 146px - var(--ndown, 84px))); } }
+@media (max-height: 460px) and (max-width: 960px) and (min-aspect-ratio: 1/1) { #airgauge svg { height: min(142px, calc(100dvh - 146px - var(--ndown, 84px))); } }
 /* Mission 2 over the mountains: clocks and air gauge would share one place on small phones. The gauge matters more there. */
 @media (max-aspect-ratio: 1/1) and (max-height: 720px), (max-height: 460px) and (max-width: 760px) { #hud:has(#airgauge:not([hidden])) #clocks { display: none; } }
 /* Phones only 360 px high: a slightly smaller stick, and the switch card right above it, clear of the buttons. */
 @media (max-height: 372px) and (min-aspect-ratio: 1/1) { #pad { width: 118px; } #config { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 122px); grid-template-rows: repeat(3, auto); } #config #mG { display: none; } }
-@media (max-height: 460px) and (max-width: 700px) and (min-aspect-ratio: 1/1) { #gauges .read { padding: 0 8px; } #gauges .lab { font-size: 11px; letter-spacing: 0; } #ringdots { gap: 3px; max-width: 80px; } #ringdots i { width: 10px; height: 10px; } #mlabel { font-size: 11px; padding: 4px 8px; } }
+@media (max-height: 460px) and (max-width: 700px) and (min-aspect-ratio: 1/1) { #gauges .read { padding: 0 8px; } #gauges .lab { font-size: 11px; letter-spacing: 0; } #ringdots { gap: 3px; max-width: 80px; } #ringdots i { width: 10px; height: 10px; } #mlabel { font-size: 11px; padding: 4px 8px; letter-spacing: 0; } #clabel span { display: none; } #labels > * { max-width: calc(100vw - 446px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-sizing: border-box; } #hud:has(#bRelight:not([hidden])) #route { visibility: hidden; } }   /* "the English Channel" alone is long enough beside the switches */
 /* Phones with the engine window open (I) and the forces shown (V). Upright, the plane flies in the middle of the screen: the engine starts right of its wing tip, the clocks and the air gauge stand left of it. */
 @media (max-aspect-ratio: 1/1) and (max-width: 619px) {
   #engwin, #engwin[data-kind=jet] { width: calc(50vw - 46px); top: calc(var(--hdown, 236px) + 8px); border-width: 3px; border-radius: 11px; } #enghole { aspect-ratio: 1.36; } #engwin[data-kind=jet] #enghole { aspect-ratio: 1.9; }
@@ -138,3 +141,4 @@ body.exploring :is(#clocks, #airgauge, #bRelight) { display: none !important; }
 /* The button of Match Day: it counts down, then the paper flies. */
 #bRelight.own b { font-size: 24px; } #bRelight.own.count b { font-size: 40px; color: #1f57b4; } #bRelight.own svg { width: 34px; height: 34px; } #bRelight.own.count svg { display: none; }
 #ringdots.stands i { border-radius: 3px 3px 7px 7px; border-color: #1f57b4; } #ringdots.stands i.hit { background: #ffc21a; border-color: #1f57b4; }
+#spdlab.wind { color: #1f78c8; }

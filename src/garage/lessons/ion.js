@@ -40,7 +40,7 @@ class Load {
 }
 
 export default {
-  title: 'The ion thruster', models: ['engine_ion'], clear: true, hour: 20.6,
+  title: 'The ion thruster', speaker: 'alma', phone: true, models: ['engine_ion'], clear: true, hour: 20.6,
   view: { at: [-0.2, 1.75, 5], w: 6.6, h: 3.2, az: -6, el: 7, fov: 32 },
   build(L) {
     const M = L.models.engine_ion; if (!M) throw new Error('no ion engine model'); L.add(M.root); M.root.visible = true; M.root.position.copy(AT); const N = M.nodes, X = [M.root, ...M.root.children].find(o => o.userData.grids)?.userData || {}, own = parts(M.root);

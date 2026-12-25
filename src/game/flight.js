@@ -1,15 +1,17 @@
 // One rocket flight: the rocket, the legs of the mission one after the other, checkpoints, warp, fails and results.
 // Pure rules, no drawing, so tools/rocket.mjs can fly every mission in Node. A leg is an object of functions:
 //   enter(f) · tick(f, h) every 1/120 s · event(f, type, d) from the rocket · action(f) → what Space does now ·
-//   note(f) → the sticky note · show(f) → which gauges are out · pace(f) → how fast time runs · auto(f, h) → test pilot
+//   note(f) → the sticky note (a "!" in front: it cannot wait, whoever is speaking is cut short) · radio: whose face stands beside the notes, or a function of f · show(f) → which gauges are out · pace(f) → how fast time runs · auto(f, h) → test pilot
 import { Rocket, D2R } from '../sim/rocket.js';
 import { BUILDS, PARTS } from '../sim/parts.js';
 import { LAUNCH, breeze } from '../sim/launchSite.js';
 import { R, heightDir, WATER, dirOfGeo } from '../sim/planet.js';
 import { spaceOfWorld, worldOfSpace } from '../sim/celestial.js';
 import { coast } from '../sim/guide.js';
-import { elements, predict, pointAt, GM_MOON } from '../sim/orbit.js';
+import { elements, predict, pointAt, GM_MOON, SPACE } from '../sim/orbit.js';
 import { cross, dot, len, unit, flat, mul, add, mad, sub } from '../sim/vec.js';
+import { AIR } from '../sim/size.js';
+import { LINES, WHO, lasts } from '../story/lines.js';
 
 export const H = 1 / 120;
 const up0 = LAUNCH.dir, east = unit(sub(dirOfGeo(LAUNCH.lat, LAUNCH.lon + 0.05), dirOfGeo(LAUNCH.lat, LAUNCH.lon - 0.05))), north = cross(up0, east);   // world axes at the pad
@@ -22,7 +24,7 @@ export class Flight {
   // def: a mission of rocketMissions.js · ids: the stack built in the workshop, bottom first
   constructor(def, ids, { from = null, free = false, known = null } = {}) {
     this.def = def; this.id = def.id; this.ids = ids; this.free = free; this.known = known; this.fns = []; this.assist = true;
-    this.ctl = { tilt: 0, side: 0, push: 0 }; this.throttle = 1; this.acc = 0; this.real = 0; this.reset(from);
+    this.ctl = { tilt: 0, side: 0, push: 0 }; this.throttle = 1; this.acc = 0; this.real = 0; this.heard = new Set(); this.telling = null; this.hushT = 0; this.reset(from);
   }
   on(fn) { this.fns.push(fn); return this; }
   emit(type, d) { for (const f of this.fns) f(type, d); }
@@ -30,7 +32,7 @@ export class Flight {
   reset(from = null) {
     const d = this.def, b = BUILDS[this.id]; this.over = false; this.fail = null; this.result = null; this.saved = null; this.count = 0; this.speedUp = 1; this.goal = null; this.said = ''; this.sayT = 0; this.path = null; this.pathT = 0; this.throttle = 1; this.drift = null; this.finale = 0;
     this.m = { leg: 0, lift: null, top: 0, shots: {}, laps: 0, maxHeat: 0, used: 0, flags: {} };   // plain data: goes into the checkpoint
-    this.k = new Rocket(d.vehicle || this.ids, { qMax: b?.qMax || 3600, assist: true, tune: { ...d.tune } }); this.k.on((t, x) => this.event(t, x));
+    this.k = new Rocket(d.vehicle || this.ids, { qMax: b?.qMax || 3600 * AIR, assist: true, tune: { ...d.tune } }); this.k.on((t, x) => this.event(t, x));
     const brg = (d.bearing ?? 90) * D2R; this.east = add(mul(north, Math.cos(brg)), mul(east, Math.sin(brg)));   // downrange, world axes
     d.start(this, from); this.leg.enter?.(this); this.save(true);
   }
@@ -38,7 +40,7 @@ export class Flight {
   onPad(t) { const h = heightDir(...up0); this.k.pad(up0, h + LAUNCH.deck, this.def.bearing ?? 90, t); this.k.wind = (alt, u) => this.windAt(alt, u); }
   // Wind in the space frame (m/s): the mission's own, and the breeze round the buildings for whoever hangs under a parachute.
   windAt(alt, u) {
-    let w = mul(this.east, this.def.wind?.(alt) || 0); const c = this.k.s.chute; if (c && !c.flop && alt < 95) { const d = worldOfSpace(u, this.k.s.t), [a, b] = breeze(dot(d, east) * R, -dot(d, north) * R); w = add(w, add(mul(east, a), mul(north, -b))); } return spaceOfWorld(w, this.k.s.t);
+    let w = mul(this.east, this.def.wind?.(alt) || 0); const c = this.k.s.chute; if (c && !c.flop && alt < 52) { const d = worldOfSpace(u, this.k.s.t), [a, b] = breeze(dot(d, east) * R, -dot(d, north) * R); w = add(w, add(mul(east, a), mul(north, -b))); } return spaceOfWorld(w, this.k.s.t);
   }
   get leg() { return this.def.legs[this.m.leg]; }
   next() { this.m.leg++; this.goal = null; this.speedUp = 1; this.path = null; this.pathT = 0; if (!this.leg) return; this.leg.enter?.(this); this.save(); }
@@ -51,7 +53,7 @@ export class Flight {
   // ---------- Time ----------
   // dt real seconds → space seconds that went by.
   advance(dt) {
-    this.real += dt; if (this.sayT > 0) this.sayT -= dt; if (this.over === 'fail') return this.fail.after > (this.failT = (this.failT || 0) + dt) ? this.run(dt) : 0;
+    this.real += dt; this.talk(dt); if (this.sayT > 0) this.sayT -= dt; if (this.over === 'fail') return this.fail.after > (this.failT = (this.failT || 0) + dt) ? this.run(dt) : 0;
     const k = this.k; if (this.count > 0) { const a = Math.ceil(this.count / 0.7); this.count -= dt; const b = Math.ceil(Math.max(0, this.count) / 0.7); if (a !== b) this.emit('count', b); if (this.count <= 0) { this.count = 0; k.ignite(); } }
     if (this.goal) return this.skip(dt); if (this.speedUp > 1 && k.canWarp() && !this.drift) { const w = k.warp(Math.min(dt * this.speedUp, 40)); this.leg.tick?.(this, w); this.look(dt); return w; }
     return this.run(dt * (this.speedUp > 1 ? Math.min(this.speedUp, 4) : 1));
@@ -70,15 +72,26 @@ export class Flight {
   }
   // The path ahead, a few times a second: { pts, apex, apexT, hit, el, moon }
   look(dt) { this.pathT -= dt; if (this.pathT > 0 || this.drift) return; this.pathT = this.k.s.on ? 0.12 : 0.4; this.path = this.leg.path ? this.leg.path(this) : this.ahead(); }
-  ahead() { const k = this.k, s = k.s; if (s.clamp || s.landed) return null; const el = k.orbitNow; if (s.body === 'earth' && (el.rp < R + 960 || k.alt < 1000)) { const c = coast(k, { dur: 420, past: true }); return { kind: 'fall', ...c, el }; } return { kind: 'orbit', el, apex: el.ra - R }; }
+  ahead() { const k = this.k, s = k.s; if (s.clamp || s.landed) return null; const el = k.orbitNow; if (s.body === 'earth' && (el.rp < R + SPACE - 40 || k.alt < SPACE)) { const c = coast(k, { dur: 420, past: true }); return { kind: 'fall', ...c, el }; } return { kind: 'orbit', el, apex: el.ra - R }; }
 
   // ---------- What happens ----------
   event(type, d) { if (type === 'liftoff') this.m.lift = this.k.s.t; this.leg?.event?.(this, type, d); if (!this.over || type !== 'dead') this.emit(type, d); if (type === 'dead') this.broke(d); if (type === 'heavy') this.lose('STILL HERE', `This rocket weighs more than its engine can push. It needs to be lighter, or the engine stronger.`, 1.2); }
-  broke(why) { const L = this.leg.lost?.(this, why); if (L) return this.lose(...L); if (why === 'crumple') this.lose('CRUMPLED', 'Fast and low, the air pushed harder than the skin could take. Throttle down while the push needle is in the red.', 1); if (why === 'burn') this.lose('TOASTED', 'The flames got round the shield. Keep the blunt end facing the glow, within 15 degrees.', 1); if (why === 'glass') this.lose('SHATTERED', this.ids.includes('fairing') ? 'Down here the air is thick, and it hit the glass satellite like a wall. Wait until you are above 800 m.' : 'The glass stood out in the wind, and down here the air hits like a wall. It needs a fairing around it, all the way up to 800 m.', 1); if (why === 'foil') this.lose('TORN FOIL', 'The rushing air tore the thin gold foil to shreds. The lander needs its shells until the air is thin, above 800 m.', 1); if (why === 'roast') this.lose('HOT SEAT', 'The flame came out right on top of the part below it. An engine belongs at the very bottom of its stage, under its tank.', 1); }
-  lose(stamp, why, after = 1.6) { if (this.over) return; if (this.free) { this.over = 'fail'; } this.over = 'fail'; this.failT = 0; this.goal = null; this.fail = { stamp, why, after }; this.k.s.on = false; this.emit('fail', this.fail); }
-  win(got, extra = {}) { if (this.over) return; this.over = 'done'; this.goal = null; this.speedUp = 1; this.result = { done: true, ...got, ...extra }; this.emit('done', this.result); }
-  say(text, secs = 4) { this.said = text; this.sayT = secs; }
-  get note() { return this.sayT > 0 ? this.said : this.leg.note?.(this) || ''; }
+  broke(why) { const L = this.leg.lost?.(this, why); if (L) return this.lose(...L); if (why === 'crumple') this.lose('CRUMPLED', 'Fast and low, the air pushed harder than the skin could take. Throttle down while the push needle is in the red.', 1); if (why === 'burn') this.lose('TOASTED', 'The flames got round the shield. Keep the blunt end facing the glow, within 15 degrees.', 1); if (why === 'glass') this.lose('SHATTERED', this.ids.includes('fairing') ? 'Down here the air is thick, and it hit the glass like a wall. Wait until you are above ' + m0(800 * AIR) + ' m.' : 'The glass stood out in the wind, and down here the air hits like a wall. It needs a fairing around it, all the way up to ' + m0(800 * AIR) + ' m.', 1); if (why === 'foil') this.lose('TORN FOIL', 'The rushing air tore the thin gold foil to shreds. The lander needs its shells until the air is thin, above ' + m0(800 * AIR) + ' m.', 1); if (why === 'roast') this.lose('HOT SEAT', 'The flame came out right on top of the part below it. An engine belongs at the very bottom of its stage, under its tank.', 1); }
+  lose(stamp, why, after = 1.6) { if (this.over) return; this.hush(); if (this.free) { this.over = 'fail'; } this.over = 'fail'; this.failT = 0; this.goal = null; this.fail = { stamp, why, after }; this.k.s.on = false; this.emit('fail', this.fail); }
+  // extra.tell: the line that ends the flight; the card waits until it has been said. extra.papers: the stamp for the pilot's book
+  win(got, extra = {}) { if (this.over) return; this.over = 'done'; this.goal = null; this.speedUp = 1; this.result = { done: true, ...got, ...extra }; if (extra.tell && !this.free) { this.tell(extra.tell); this.result.wait = Math.max(this.result.wait ?? 2.8, lasts(extra.tell) + 0.9); } this.emit('done', this.result); }
+  say(text, secs = 4) { this.said = text; this.sayT = secs; this.hush(); }
+  get note() { if (this.sayT > 0) return this.said; const n = this.over ? '' : this.leg?.note?.(this) || ''; if (n[0] === '!') { this.hush(); return n.slice(1); } return this.telling ? LINES[this.telling.id] : n; }
+
+  // ---------- The story ----------
+  // def.tale: spoken lines (story/lines.js), each once in a flight, in a quiet moment: [{ id, when: f => true, gap: seconds of silence before it }]. Nobody talks over somebody else.
+  get who() { if (this.telling && !(this.sayT > 0)) return this.telling.who; const r = this.leg?.radio ?? this.def.radio; return (typeof r === 'function' ? r(this) : r) || 'beto'; }
+  tell(id) { if (!LINES[id]) return; this.heard.add(id); this.telling = { id, who: WHO[id], left: lasts(id) + 0.35 }; this.sayT = 0; this.emit('tell', id); }
+  hush() { if (!this.telling) return; this.telling = null; this.hushT = 0; this.emit('hush'); }
+  talk(dt) {
+    if (this.telling) { if ((this.telling.left -= dt) <= 0) { this.telling = null; this.hushT = 0; } return; } this.hushT += dt; if (this.free || this.over || this.sayT > 0 || !this.def.tale) return;
+    for (const b of this.def.tale) if (!this.heard.has(b.id) && this.hushT >= (b.gap ?? 1) && b.when(this)) return this.tell(b.id);
+  }
   get action() { if (this.over) return null; if (this.goal) return { id: 'stop', label: 'Stop here', sub: 'back to normal time', run: () => this.stopSkip() }; if (this.count > 0) return { id: 'count', label: String(Math.ceil(this.count / 0.7)), off: true }; return this.leg.action?.(this) || null; }
   act() { const a = this.action; if (!a) return false; if (a.off) { if (a.why) this.say(a.why, 3); this.emit('refuse'); return false; } a.run(); this.emit('act', a.id); return true; }
   second() { const a = !this.over && this.leg.extra?.(this); if (!a || a.off) return false; a.run(); this.emit('act', a.id); return true; }
@@ -87,7 +100,9 @@ export class Flight {
 
   // ---------- Where it is, seen from the pad ----------
   // x metres downrange, z metres to the side (south), h height above the sea
-  get local() { const d = worldOfSpace(this.k.up, this.k.s.t), x = Math.atan2(dot(d, this.east), dot(d, up0)) * R, z = Math.asin(clampN(dot(d, cross(this.east, up0)), -1, 1)) * R; return { x, z, h: this.k.alt, d: Math.acos(clampN(dot(d, up0), -1, 1)) * R }; }
+  get local() { return this.spot(this.k.s.r, this.k.s.t); }
+  // The same of any place r in space at time t.
+  spot(r, t) { const d = worldOfSpace(unit(r), t), x = Math.atan2(dot(d, this.east), dot(d, up0)) * R, z = Math.asin(clampN(dot(d, cross(this.east, up0)), -1, 1)) * R; return { x, z, h: len(r) - R, d: Math.acos(clampN(dot(d, up0), -1, 1)) * R }; }
   // A place downrange of the pad, in world axes: { x, z, h } → [x, y, z]
   place(x, z, h) { const a = x / R, s = cross(this.east, up0); return mul(unit(add(add(mul(up0, Math.cos(a)), mul(this.east, Math.sin(a))), mul(s, z / R))), R + h); }
   get T() { return this.m.lift === null ? 0 : this.k.s.t - this.m.lift; }

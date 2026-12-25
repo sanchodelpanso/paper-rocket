@@ -7,6 +7,7 @@
 // Choose with ?look=classic or ?look=anime in the URL, the K key, the brush button in the toolbar (wide windows only: it would push the bar under the
 // flight card) or "Painted look" in the pause card; the choice is remembered in this browser.
 import * as THREE from 'three';
+import { t as tongue } from '../story/lang.js';
 const KEY = 'paperRocket.look2';   // (2: choices from before the painted look was the default are forgotten)
 
 export class Looks {
@@ -35,7 +36,7 @@ export class Looks {
   }
   label() {
     this.btn?.setAttribute('aria-pressed', this.name === 'anime');
-    if (this.pauseBtn) this.pauseBtn.textContent = this.name === 'anime' ? 'Classic look' : 'Painted look';
+    if (this.pauseBtn) this.pauseBtn.textContent = tongue(this.name === 'anime' ? 'Classic look' : 'Painted look');
   }
   toggle() { return this.set(this.name === 'anime' ? 'classic' : 'anime'); }
 
@@ -61,12 +62,12 @@ export class Looks {
   button() {
     const tools = document.getElementById('tools'), before = document.getElementById('bSound'); if (!tools) return;
     const b = this.btn = document.createElement('button');
-    b.id = 'bLook'; b.title = 'Painted look on / off (K)'; b.setAttribute('aria-label', 'Painted look'); b.setAttribute('aria-pressed', false);
+    b.id = 'bLook'; b.title = tongue('Painted look on / off (K)'); b.setAttribute('aria-label', tongue('Painted look')); b.setAttribute('aria-pressed', false);
     b.innerHTML = '<svg viewBox="0 0 24 24"><path d="M20 3c-5 2-9 6-11 10l3 3c4-2 7-6 8-13z" fill="#e2a33c"/><path d="M8.5 13.5c-3 0-4 2-4 4 0 1.500-1 2.500-2.500 3 4 1 9 .5 9.500-4z" fill="#3d8fd6"/></svg>';
     b.onclick = () => { this.toggle(); b.blur(); };
     tools.insertBefore(b, before);
     const wide = matchMedia('(min-width: 1200px)'), fit = () => { b.style.display = wide.matches ? '' : 'none'; }; wide.addEventListener('change', fit); fit();
     const row = document.querySelector('#paused .row'), p = this.pauseBtn = document.createElement('button');
-    p.className = 'alt'; p.textContent = 'Painted look'; p.onclick = () => { this.toggle(); p.blur(); }; row?.append(p); this.label();
+    p.className = 'alt'; p.textContent = tongue('Painted look'); p.onclick = () => { this.toggle(); p.blur(); }; row?.append(p); this.label();
   }
 }

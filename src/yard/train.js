@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { GROUPS } from '../sim/workshop.js';
 import { NAME } from './words.js';
+import { t as tongue } from '../story/lang.js';
 import { makeItem, grip, spread } from './pieces.js';
 
 export const RT = 21, PLANKS = 0.95;   // radius of the track round the pad; height of the wagons' floor over the rails
@@ -34,7 +35,7 @@ export class Train {
   // All name boards are one mesh with one picture of all the names.
   boards() {
     const ids = Object.keys(NAME), cv = document.createElement('canvas'); cv.width = 1024; cv.height = 128 * Math.ceil(ids.length / 2); const c = cv.getContext('2d'); c.fillStyle = '#f7ecd2'; c.fillRect(0, 0, cv.width, cv.height); c.fillStyle = '#3b2b20'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    ids.forEach((id, i) => { let z = 78; do { c.font = `600 ${z}px Fredoka, "Arial Rounded MT Bold", sans-serif`; z -= 3; } while (c.measureText(NAME[id]).width > 474); c.fillText(NAME[id], 256 + (i % 2) * 512, 66 + (i >> 1) * 128); }); this.ids = ids;
+    ids.forEach((id, i) => { let z = 78; do { c.font = `600 ${z}px Fredoka, "Arial Rounded MT Bold", sans-serif`; z -= 3; } while (c.measureText(tongue(NAME[id])).width > 474); c.fillText(tongue(NAME[id]), 256 + (i % 2) * 512, 66 + (i >> 1) * 128); }); this.ids = ids;
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; const g = new THREE.BufferGeometry(), n = 18, ix = []; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 12), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 12), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 8), 2)); for (let i = 0; i < n; i++) ix.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3); g.setIndex(ix);
     this.board = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: tex })); this.board.frustumCulled = false; this.board.receiveShadow = true; this.g.add(this.board);
   }

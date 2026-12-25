@@ -1,7 +1,7 @@
-// Why does the satellite wear a shell? On its way up a rocket flies into a wind of its own making, 600 km/h here. First on the lawn, under a wind machine: without its shell the glass satellite is taken apart,
+// Why does the satellite wear a shell? On its way up a rocket flies into a wind of its own making, 850 km/h here. First on the lawn, under a wind machine: without its shell the glass satellite is taken apart,
 // feelers, wings and panes, with a sound for every pane. With the shell on, the same wind slides round it, and inside nothing stirs. Then the rocket flies up, and
-// the child slides the height, drops the shell where it likes and counts the pieces; from 790 m on nothing breaks, and the shell opens like a flower among the stars.
-// The push of the wind is half the air's density times the speed squared, with the game's own air (sim/rocket.js, gone at 1000 m). The satellite bears 2600 Pa, as in Mission 7; at 600 km/h that is 790 m.
+// the child slides the height, drops the shell where it likes and counts the pieces; from 1,590 m on nothing breaks, and the shell opens like a flower among the stars.
+// The push of the wind is half the air's density times the speed squared, with the game's own air (sim/rocket.js). The satellite bears what bare glass bears in Mission 7 (BARE); at 850 km/h that is 1,590 m.
 // Shown otherwise than it is: the rocket waits at the height that is chosen while the wind goes on, the air streams about fourteen times slower than it would, and a fan could never blow this hard.
 // Frame: pad (metres). The stage climbs along (Ride in _lawn.js), so all that stands still in the world hangs in `land`; the satellite and its shell live in `top`, whose origin is the satellite's foot.
 import * as THREE from 'three';
@@ -13,16 +13,17 @@ import { WindMachine } from './_fan.js';
 import { Ghost, Rods, Satellite, Shell, Sweep, bareR, shellR, silo } from './_glass.js';
 import { Bits } from './_tin.js';
 import { Ride, beside, clearSky, orSpace, still } from './_lawn.js';
-import { density } from '../../sim/rocket.js';
+import { BARE, density, SPACE } from '../../sim/rocket.js';
 import { R, clamp, smooth } from '../../sim/planet.js';
+import { AIR } from '../../sim/size.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), lerp = (a, b, k) => a + (b - a) * k, D = Math.PI / 180, PI = Math.PI;
-const SPEED = 600 / 3.6, BEAR = 2600, FOOT = 1.05, BELOW = 9.85, SAFE = 790, SHOWN = 12, AZ = -9;   // m/s · Pa the satellite can bear · how high its foot stands over the grass, and how much rocket is under it (m) · from here on nothing breaks (m) · how fast the wind is drawn (m/s)
+const SPEED = 850 / 3.6, BEAR = BARE.high, FOOT = 1.05, BELOW = 9.85, SAFE = 1590, SHOWN = 12, AZ = -9;   // m/s · Pa the satellite can bear · how high its foot stands over the grass, and how much rocket is under it (m) · from here on nothing breaks (m) · how fast the wind is drawn (m/s)
 const thick = h => density(h) / density(0), press = h => 0.5 * density(h) * SPEED * SPEED / BEAR;
 const NOTES = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26, 28, 31, 33].map(n => 392 * 2 ** (n / 12)), TUNE = [0, 3, 5, 8, 6, 5, 8, 10, 8, 10, 12, 14];   // a note for every pane · the tune it plays when all is well
 
 export default {
-  frame: 'pad', at: [33, 25], hour: 16.6, box: 15, title: 'Why does the satellite wear a shell?', limit: [40, 6, 30],
+  frame: 'pad', at: [33, 25], hour: 16.6, box: 15, title: 'Why does the lantern wear a shell?', limit: [40, 6, 30],
   view: { at: [0, 3.75, 0], w: 9.6, h: 8, az: AZ, el: 4, fov: 38 },
   take: 'Fast, thick air hits <b>like a wall</b>, and the shell takes the blow. Up where the air is thin, it is <b>only weight</b>.',
   build(L) {
@@ -36,7 +37,7 @@ export default {
     const puffs = new Cotton(land, 260, { shadow: true }), bits = new Bits(L.fx, 120), sweep = new Sweep(L.fx), glow = L.fx.add(new Grains(L.fx, { max: 1, soft: 1, shine: 0, add: true, order: 5 }));
     const hull = y => lerp(bareR(y), shellR(y), S.wrap), stream = new Crowd(L.fx, { max: innerWidth < 900 ? 300 : 430, wide: 2.1, up: 5.3, down: 1.0, size: 0.068, hull, tip: 1.6, L: 1.15, dam: 0.42 });
     // ---------- Controls ----------
-    const slide = L.slider('left', { label: 'Height', min: 50, max: 1000, value: 150, fmt: v => String(Math.round(v / 10) * 10), unit: ' m', vertical: true, keys: ['ArrowDown', 'ArrowUp', 'KeyS', 'KeyW'], onChange: v => { S.goal = Math.round(v / 10) * 10; } }), bAir = L.bar('right', { label: 'Air', min: 0, max: 1, col: '#7cc8ff' }), go = L.button('right', { label: 'Wind on!', key: 'Space', kind: 'gold big', onClick: () => press1() }); bAir.el.style.width = '112px'; slide.el.style.width = '92px'; slide.el.style.flex = '0 0 auto'; slide.el.style.justifySelf = 'start'; L.show([slide, bAir, go], false); const name = t => { if (S.name !== t) { S.name = t; go.label(t); } };
+    const slide = L.slider('left', { label: 'Height', min: 100, max: SPACE, value: 300, fmt: v => String(Math.round(v / 10) * 10), unit: ' m', vertical: true, keys: ['ArrowDown', 'ArrowUp', 'KeyS', 'KeyW'], onChange: v => { S.goal = Math.round(v / 10) * 10; } }), bAir = L.bar('right', { label: 'Air', min: 0, max: 1, col: '#7cc8ff' }), go = L.button('right', { label: 'Wind on!', key: 'Space', kind: 'gold big', onClick: () => press1() }); bAir.el.style.width = '112px'; slide.el.style.width = '92px'; slide.el.style.flex = '0 0 auto'; slide.el.style.justifySelf = 'start'; L.show([slide, bAir, go], false); const name = t => { if (S.name !== t) { S.name = t; go.label(t); } };
     // ---------- The camera ----------
     const view = { ...L.def.view, at: [...L.def.view.at] }, ride = new Ride(L, land, view), lift = h => h * h / (h + 5), down = h => Math.max(4, Math.acos(R / (R + h)) / D - 7), Y = () => FOOT + S.h - ride.H, look = {
       lawn: () => ({ at: [0, tall() ? 3.4 : low() ? 3.3 : 3.75, 0], w: tall() ? 5.6 : 9.6, h: low() ? 6.9 : 8, az: AZ, el: 4, fov: 38 }),
@@ -67,15 +68,15 @@ export default {
     function verdict() {
       S.told = true; const n = sat.gone, at = S.at, air = Math.round(thick(at) * 100); S.lost = n;
       if (n) { big(`${n} ${n === 1 ? 'piece' : 'pieces'} gone!`, 'bad'); if (!S.free) L.say(`At <b>${at} metres</b> there is still <b>${air}% of the air</b>. That is too much for glass!`); L.wait(S.free ? 1.4 : 2.6).then(() => { if (S.mode === 'open') again(); }); return; }
-      const rec = !S.best || at < S.best; S.best = S.best ? Math.min(S.best, at) : at; sat.open = 1; S.sing = 0; S.beat = 0.5; L.play('servo', 0.3, 1.3); big('Not a scratch!', at <= SAFE + 20 ? 'ace' : 'clean');
-      if (!S.free) { L.say(at > SAFE + 60 ? `Only <b>${air}% of the air</b> is left here. For the last ${at - SAFE} metres the shell was <b>only weight</b>.` : `Only <b>${air}% of the air</b> is left here. Too thin to hurt even glass!`); L.wait(5).then(() => { S.done = true; }); } else if (rec && S.tries > 1) L.play('checkpoint', 0.5); S.act = 'again'; name('Shell on!'); L.wait(1.6).then(() => { go.enable(true); slide.enable(true); });
+      const rec = !S.best || at < S.best; S.best = S.best ? Math.min(S.best, at) : at; sat.open = 1; S.sing = 0; S.beat = 0.5; L.play('servo', 0.3, 1.3); big('Not a scratch!', at <= SAFE + 40 ? 'ace' : 'clean');
+      if (!S.free) { L.say(at > SAFE + 120 ? `Only <b>${air}% of the air</b> is left here. For the last ${at - SAFE} metres the shell was <b>only weight</b>.` : `Only <b>${air}% of the air</b> is left here. Too thin to hurt even glass!`); L.wait(5).then(() => { S.done = true; }); } else if (rec && S.tries > 1) L.play('checkpoint', 0.5); S.act = 'again'; name('Shell on!'); L.wait(1.6).then(() => { go.enable(true); slide.enable(true); });
     }
     // ---------- The script ----------
     L.script([
-      { id: 'look', view, sec: 0, say: 'A satellite made of <b>glass</b>. On its way up, the wind hits it with <b>600 km/h</b>.', enter: () => { S.act = 'storm'; S.lock = false; L.show(go); }, until: () => S.after > 3.2, hint: () => S.act ? `Press the yellow button${orSpace}.` : still(L), after: 9 },
+      { id: 'look', view, sec: 0, say: 'A lantern made of <b>glass</b>. On its way up, the wind hits it with <b>850 km/h</b>.', enter: () => { S.act = 'storm'; S.lock = false; L.show(go); }, until: () => S.after > 3.2, hint: () => S.act ? `Press the yellow button${orSpace}.` : still(L), after: 9 },
       { id: 'dress', say: 'All of it back in its place, and now the <b>shell!</b>', enter: () => { S.pling = -1; S.over = 0; L.wait(sat.mend(0.62, 0.05) + 0.15).then(() => { S.act = 'dress'; name('Shell on!'); go.enable(true); L.show(go); }); }, until: () => S.calm > 1.3, hint: () => S.act ? `Press the yellow button${orSpace}.` : still(L), after: 10 },
       { id: 'calm', say: 'The same wind! But now it <b>slides past</b>. Inside, not a breath.', enter: () => ghost.go(1), ok: 'Up we go!' },
-      { id: 'up', say: 'The wind comes along: <b>600 km/h</b>, all the way up.', enter: () => { S.blow = 0; S.act = ''; L.show([slide, bAir, go], false); ghost.go(0); L.wait(0.5).then(() => { fan.swing(1); L.play('servo', 0.4, 1); }); L.wait(1.7).then(() => { if (L.stepId === 'up') launch(150); }); }, until: () => S.here > 0.5 },
+      { id: 'up', say: 'The wind comes along: <b>850 km/h</b>, all the way up.', enter: () => { S.blow = 0; S.act = ''; L.show([slide, bAir, go], false); ghost.go(0); L.wait(0.5).then(() => { fan.swing(1); L.play('servo', 0.4, 1); }); L.wait(1.7).then(() => { if (L.stepId === 'up') launch(300); }); }, until: () => S.here > 0.5 },
       { id: 'try', say: 'The shell is heavy: off with it, <b>as low as you dare!</b> Slide the height, then drop it.', enter: () => { ready(); L.tag('feel', 'feelers in the wind', () => p2.set(1.5, top.position.y - 0.25, 0.1), { side: tall() ? 'b' : 'r', col: '#ffb09c' }); }, update: () => { if (S.tries) L.untag('feel'); }, until: () => !!S.done, hint: () => S.act === 'drop' ? S.tries && press(S.goal) > 1 ? 'Slide it <b>higher</b>. The red feelers outside show how hard the wind still pushes.' : `Press the yellow button${orSpace}.` : still(L), after: 11 },
     ]);
     function launch(h) {
@@ -92,7 +93,7 @@ export default {
         if (S.storm && S.blow && lawn && shell.mode === 'lawn' && sat.gone >= sat.total - 1 && S.over > 2.9) { S.blow = 0; }
         if (S.after !== undefined && !S.lastPane && S.after > 0.35) { S.lastPane = true; sat.pop(sat.last); L.wait(0.9).then(() => L.say('Oops. At that speed, air hits <b>like a wall!</b>')); }
         // The rocket: out of its silo, then as fast as one likes to where the slider stands.
-        if (S.mode === 'up') { const lim = 26 * S.over + 460 * smooth(1.05, 1.9, S.over), d = S.goal - S.h; S.h += clamp(d * (1 - Math.exp(-dt * 4.5)), -lim * dt, lim * dt); if (d < 1.5) S.here += dt; } else if (!lawn) { const d = S.goal - S.h; S.h += clamp(d * (1 - Math.exp(-dt * 6)), -520 * dt, 520 * dt); }
+        if (S.mode === 'up') { const lim = 26 * S.over + 460 * AIR * smooth(1.05, 1.9, S.over), d = S.goal - S.h; S.h += clamp(d * (1 - Math.exp(-dt * 4.5)), -lim * dt, lim * dt); if (d < 1.5) S.here += dt; } else if (!lawn) { const d = S.goal - S.h; S.h += clamp(d * (1 - Math.exp(-dt * 6)), -520 * AIR * dt, 520 * AIR * dt); }
         S.fire += ((lawn ? 0 : 1) - S.fire) * (1 - Math.exp(-dt * 9)); ride.lift(lift(S.h)); const H = ride.H, y = Y(), air = thick(S.h), load = S.wind * S.wind * press(S.h), off = bare(); bits.off = 0; top.position.y = y; ship.g.position.set(0, y - BELOW + ship.W.cm, 0); ship.fire(S.fire * (0.94 + 0.06 * Math.sin(t * 31)), clamp(air, 0, 1), t, 1);
         // The shell and the satellite.
         const floor = lawn ? -FOOT : null, pull = lawn ? 9.8 : 13; if (shell.step(dt, load, wind, floor, pull)) { L.play('touchdown', 0.6, 0.8); L.play('hoop', 0.25, 0.8); L.rig.shake = 1.4; if (lawn) { S.blow = 1; S.calm = 0; L.play('starter', 0.4, 1); } else if (S.mode === 'mend') ready(); } if (S.calm !== undefined && S.wind > 0.95) S.calm += dt;

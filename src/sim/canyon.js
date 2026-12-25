@@ -2,9 +2,10 @@
 // rivers, and east of it a low red plain with the buttes and mesas of Monument Valley. The rock lies in level layers, so every wall
 // steps back at the same heights: that is what makes the terraces. Heights are metres above R. The mesh is baked with the mountains
 // (tools/terrain/bake.mjs): bake again after changing anything here. How it is painted: view/canyonGround.js.
+import { PER_DEG } from './size.js';
 import { smooth, clamp, noise } from './ridges.js';
 
-const M = 6000 * Math.PI / 180, LA = 36.7, LO = -111.4, CL = Math.cos(LA * Math.PI / 180);
+const M = PER_DEG, LA = 36.7, LO = -111.4, CL = Math.cos(LA * Math.PI / 180);
 const X = lon => (lon - LO) * M * CL, Y = lat => (lat - LA) * M;
 const BOX = [34.2, 39.9, -114.8, -107.6];
 export const RIM = 49;

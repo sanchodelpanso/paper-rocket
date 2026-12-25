@@ -89,7 +89,7 @@ export function nightGround(sh) {
           float glow = texture2D(uNightMap, uvN).r;
           // lamplight falling on the ground; stronger seen from far, where the towns are only a few pixels. Little of it among
           // mountains: their walls stand in its way, and it would turn a whole valley red
-          totalEmissiveRadiance += diffuseColor.rgb * uLandCol * glow * uLandGlow * (1.0 - 0.88 * vRock.x) * night * (1.0 + 2.5 * smoothstep(800.0, 6000.0, length(vViewPosition)));
+          totalEmissiveRadiance += diffuseColor.rgb * uLandCol * glow * uLandGlow * (1.0 - 0.88 * vRock.x) * night * (1.0 + 0.9 * smoothstep(800.0, 6000.0, length(vViewPosition)));
         }
         // violet rim at grazing angles, only in the dark and near the ground (from space the sky draws the air's rim)
         // (mountains take it from their smooth shape, or every small facet would get a glowing edge)
@@ -102,6 +102,7 @@ export function nightGround(sh) {
 // Which decor kinds light up: anything with window glass, plus the older models by name.
 const LIT_NAMES = /^(city_|house|church|farmhouse|lighthouse|station|market)/;
 function hasGlass(geo) {
+  if (geo.glass) return geo.glass();   // a packed model can tell (models.js)
   const c = geo.attributes.color;
   if (!c || c.itemSize < 4) return false;
   for (let i = 0; i < c.count; i++) if (Math.abs(c.getW(i) - 0.5) < 0.2) return true;
@@ -112,7 +113,7 @@ function hasGlass(geo) {
 export function buildNightLights(scene, decor) {
   const lit = {};
   for (const [name, k] of Object.entries(decor.kinds)) {
-    if (!k?.geo?.attributes) continue;
+    if (!k?.geo) continue;
     if (!(hasGlass(k.geo) || LIT_NAMES.test(name))) continue;
     k.geo.boundingBox || k.geo.computeBoundingBox();
     lit[name] = k.geo.boundingBox.max.y;
@@ -148,14 +149,14 @@ export function buildNightLights(scene, decor) {
         vec3 up = normalize(position);
         float d = distance(cameraPosition, position);
         float on = nightOn(dot(up, uSun), aSeed);
-        float near = smoothstep(220.0, 650.0, d);                       // up close the lit windows take over
+        float near = smoothstep(380.0, 1100.0, d);                       // up close the lit windows take over
         float over = step(${(R * 0.995).toFixed(1)} / length(cameraPosition), dot(up, normalize(cameraPosition)) + 0.02);  // not past the horizon
         vI = on * near * over * aBright * uCityGlow;
         vec3 transformed = position + (cameraPosition - position) / d * min(d * 0.01, 40.0);   // a little toward the camera, clear of the ground
         #include <project_vertex>
         float px = aSize * uCitySize * uPx / max(-mvPosition.z, 1.0);
         vI *= min(1.0, px / 1.2);                                        // smaller than that: dimmer, not smaller
-        gl_PointSize = vI > 0.002 ? clamp(px, 2.0, 40.0) : 0.0;
+        gl_PointSize = vI > 0.002 ? clamp(px, 2.0, 14.0) : 0.0;
       }`,
     fragmentShader: /* glsl */ `
       uniform vec3 uCityCol;
@@ -193,8 +194,8 @@ const _v2 = new THREE.Vector2();
 // around every lit building (~18 m per pixel at the equator; 2 MB).
 function landGlowMap(spots) {
   const W = 2048, H = 1024, acc = new Float32Array(W * H), mpp = Math.PI * R / H;
-  const core = 24 / mpp, halo = 75 / mpp, reach = Math.ceil(halo * 3);
-  const G = 24, glow = Float32Array.from({ length: reach * reach * G + 2 }, (_, i) => Math.exp(-i / G / (2 * core * core)) + 0.2 * Math.exp(-i / G / (2 * halo * halo)));   // the light at a squared distance of i / G pixels
+  const core = 16 / mpp, halo = 34 / mpp, reach = Math.ceil(halo * 3);
+  const G = 24, glow = Float32Array.from({ length: reach * reach * G + 2 }, (_, i) => Math.exp(-i / G / (2 * core * core)) + 0.14 * Math.exp(-i / G / (2 * halo * halo)));   // the light at a squared distance of i / G pixels
   const cells = new Map();   // houses on the same pixel count as one light, in their middle
   for (const [d, w] of spots) {
     const [lat, lon] = geoOfDir(d.x, d.y, d.z), x = (lon / 360 + 0.5) * W, y = (lat / 180 + 0.5) * H, k = Math.floor(y) * W + Math.floor(x), c = cells.get(k);

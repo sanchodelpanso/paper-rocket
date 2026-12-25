@@ -24,6 +24,9 @@
 <link rel="stylesheet" href="cinema.css">
 <link rel="stylesheet" href="why.css">
 <link rel="stylesheet" href="yard.css">
+<link rel="stylesheet" href="story.css">
+<link rel="stylesheet" href="trips.css">
+<link rel="stylesheet" href="quiet.css">
 <script>
   // When the game cannot start, the browser has mostly mixed files of an old and a new version. Then it fetches all its code afresh, once, and starts again.
   let mending = false;
@@ -44,6 +47,14 @@
   try { navigator.serviceWorker.getRegistration().then(r => { if (!r?.waiting) return; navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true }); r.waiting.postMessage('now'); }).catch(() => {}); } catch {}
   addEventListener('error', e => { if (!window.__game?.drawn && (e.message ? e.lineno && (e.filename || '').startsWith(location.origin) : e.target?.tagName === 'SCRIPT')) mend(e.message || 'a file did not load'); }, true);   // only for our own files, not for a browser extension's
 </script>
+<script>
+  // The workers that help to make the Earth start with the page, not after the game's own code: they load while it loads, and src/view/crew.js takes them over. What they say until then is kept.
+  // How many: two on phones and where there is little memory (each takes ~400 MB until the Earth is made), else what the processor can spare. ?noworker and ?land do without them.
+  try {
+    const cores = navigator.hardwareConcurrency || 4, n = matchMedia('(pointer: coarse)').matches || navigator.deviceMemory <= 4 ? 2 : cores >= 10 ? 6 : Math.max(2, Math.min(4, cores - 2));
+    if (!/[?&](land|noworker)\b/.test(location.search)) window.__hands = Array.from({ length: n }, () => { const w = new Worker('src/view/tileWorker.js', { type: 'module' }), h = { w, heard: [] }; w.onmessage = e => h.heard.push(e); w.onerror = e => { h.wrong = e; }; return h; });
+  } catch {}
+</script>
 <!-- Three.js 0.187.0 and Rapier 3D 0.21.0 ship with the game so the installed app works offline. -->
 <script type="importmap">
 { "imports": {
@@ -54,7 +65,7 @@
 </script>
 </head>
 <body>
-<div id="loading"><div class="card"><b>Paper Rocket</b><span id="loadmsg">Building the planet…</span></div></div>
+<div id="loading"><div class="card"><b>Paper Rocket</b><span id="loadmsg">…</span></div></div>
 
 <!-- Phones held upright: the game is played sideways (style.css, `upright` in main.js). -->
 <div id="turn" role="alert"><div class="card">
@@ -63,15 +74,15 @@
 </div></div>
 
 <canvas id="view"></canvas>
-<div id="grain"></div><div id="vignette"></div><div id="bars"></div><div id="replay" aria-hidden="true"><b>Replay</b><span></span></div>
+<div id="grain"></div><div id="vignette"></div><div id="bars"></div><div id="replay" aria-hidden="true"><b></b><span></span></div>
 
 <div id="hud" hidden>
   <div class="top">
-    <div id="note" class="card tape"><p id="notetext"></p></div>
+    <div id="note" class="card tape"><span id="noteface"></span><p id="notetext"></p></div>
     <div id="board">
     <div id="gauges" class="card pin">
       <div class="read"><span class="lab">Altitude</span><b id="alt">0 m</b></div>
-      <div class="read"><span class="lab">Speed</span><b id="spd">0 km/h</b>
+      <div class="read"><span class="lab" id="spdlab">Speed</span><b id="spd">0 km/h</b>
       <svg class="dial" viewBox="0 0 100 62" aria-label="Speed dial">
         <path d="M10 56 A40 40 0 0 1 90 56" fill="none" stroke="#e4dac3" stroke-width="9"/>
         <path id="greenarc" fill="none" stroke="#7cbf63" stroke-width="9"/>
@@ -123,8 +134,8 @@
       <path d="M50 35 c1.6 0 2.3 1.6 2.3 4 v5.5 l12 5.5 v3.4 l-12 -2.4 v7.6 l4.6 3 v2.6 l-6.9 -1.6 l-6.9 1.6 v-2.6 l4.6 -3 v-7.6 l-12 2.4 v-3.4 l12 -5.5 v-5.5 c0 -2.4 0.7 -4 2.3 -4z" fill="#d9483b"/></svg>
     <b id="hdg">0° N</b>
   </div>
-  <div id="pad" class="card" aria-label="Flight stick: drag up to climb, down to dive, sideways to turn">
-    <span class="lab t"><i>climb</i><i>ahead</i></span><span class="lab b"><i>dive</i><i>back</i></span><span class="lab l">◀</span><span class="lab r">▶</span>
+  <div id="pad" class="card" aria-label="Flight stick: push it forward to dive, pull it back to climb, sideways to turn">
+    <span class="lab t"><i>dive</i><i>ahead</i></span><span class="lab b"><i>climb</i><i>back</i></span><span class="lab l">◀</span><span class="lab r">▶</span>
     <div id="padknob"></div>
   </div>
   <div id="route" class="card"><div class="line"></div></div>
@@ -149,7 +160,7 @@
     <h1>Paper Rocket</h1>
     <h2>From an old propeller plane to the Moon, on a tiny Earth</h2>
     <p class="how">Sound on! The story starts in space.</p>
-    <div class="row"><button class="go" id="bBegin">Begin</button><button class="alt" id="bSkipToFly">Skip to flying</button><button class="alt" id="bExploreT">Explore the Earth and the Moon</button></div>
+    <div class="row"><button class="go" id="bBegin">Begin</button><button class="alt" id="bSkipToFly">Skip to flying</button><button class="alt" id="bExploreT">Explore the Earth and the Moon</button><span class="lang" role="group" aria-label="Español / English"><button type="button" data-lang="es" lang="es">Español</button><button type="button" data-lang="en" lang="en">English</button></span></div>
   </div>
 </section>
 

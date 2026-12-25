@@ -38,6 +38,7 @@ export const RACER = [
 // Which parts open which lesson, and what a sign there says. `dive`: where the camera goes, if not to the floating part (the tail is back on the plane by then).
 export const DOORS = {
   tunnel: { nodes: ['wing_top_L', 'wing_bot_L', 'wing_frame_L', 'ail_L', 'wing_top_R', 'wing_bot_R', 'wing_frame_R', 'ail_R'], sign: 'wing_top_L', at: [0, 0.25, -0.5], tall: [0.2, 0.25, 1.35], name: 'The wing', ask: 'What holds a plane up?', side: 'r', done: 'wing' },
+  prop: { nodes: ['prop', 'spinner'], sign: 'prop', at: [0.12, 0.45, 0], name: 'The propeller', ask: 'What pulls a plane forward?', side: 't', done: 'propeller' },   // no step of the journey: a part of the story, before the engine
   piston: { nodes: ['engine'], sign: 'engine', at: [0.1, 0.55, 0], name: 'The engine', ask: 'How can fire turn a propeller?', side: 't', done: 'engine' },
   steer: { nodes: ['tailplane_L', 'tailplane_R', 'fin', 'elev', 'rudder'], sign: 'fin', at: [0, 0.35, 0], dive: [0, 1.95, -4.4], name: 'The tail', ask: 'How do you steer in thin air?', side: 't', done: 'tail' },
 };
@@ -112,7 +113,7 @@ export class Jet extends Machine {
       for (const o of take) { (o.name === 'shell_front' ? S : E).add(o); if (/^(fan|compressor|turbine|shaft)$/.test(o.name)) nodes.rotors.push(o); }
       for (const [g, n, pull] of [[E, 'engine', [-0.80, 1.34, 0]], [S, 'shell', [-0.62, 1.60, -1.0]]]) { g.name = n; g.position.set(-1.6, 0, 0); g.rotation.x = Math.PI; g.scale.setScalar(0.52); g.userData.pull = pull; root.add(g); nodes[n] = g; }
     }
-    super('jet', { root, nodes }, { list: JET, doors: { jet: { nodes: ['engine', 'shell'], sign: 'engine', at: [0.1, -1.15, 0], tall: [0.4, -1.15, 0], body: [-0.8, 0, 0], into: [-0.1, 0, 0], name: 'The jet engine', ask: 'What if an engine had no pistons at all?', side: 't', done: 'jet engine', glow: 0.45 } }, inside: ['engine', 'shell'] }); this.z = 1.15; this.repaint(); this.pose(0);
+    super('jet', { root, nodes }, { list: JET, doors: { globe: { nodes: ['wing_L', 'wing_R'], sign: 'wing_L', at: [-0.4, 0.25, -2.6], name: 'One tank of fuel', ask: 'How far does it take you?', side: 'b', done: 'tank' }, jet: { nodes: ['engine', 'shell'], sign: 'engine', at: [0.1, -1.15, 0], tall: [0.4, -1.15, 0], body: [-0.8, 0, 0], into: [-0.1, 0, 0], name: 'The jet engine', ask: 'What if an engine had no pistons at all?', side: 't', done: 'jet engine', glow: 0.45 } }, inside: ['engine', 'shell'] }); this.z = 1.15; this.repaint(); this.pose(0);
   }
   repaint() { paintPlane(this.root, paintOf(progress.get('paint', 'red'))); }
   stance(lift, t) { this.root.position.set(0, 1.55 + 0.62 * lift + Math.sin(t * 0.7) * 0.03 * lift, this.z + this.out); this.root.rotation.set(0, -Math.PI / 2, (0.02 + Math.sin(t * 0.43) * 0.007) * lift, 'YXZ'); }

@@ -19,6 +19,8 @@ export class Rig {
   go(q, sec = 1.8) { this.view = q; this.path = null; if (sec <= 0) { this.v = this.solve(q); this.t = 1; return; } this.from = { ...this.v, at: this.v.at.clone() }; this.t = 0; this.sec = sec; this.tyaw = this.tpitch = 0; }
   // A film shot through places: [[t, [camera], [looks at], fov], …] in the garage's frame. Ends in the view given.
   film(keys, view, last = 2) { this.path = { keys, t: 0, view, last }; this.t = 1; }
+  // Somebody else moves the camera: fn(dt, P, A, up) sets where it stands, what it looks at and what is up (garage's frame) and returns the lens. null: the rig takes over from where it is.
+  lead(fn) { if (!fn && this.hand && this.here) { const P = this.here, A = this.aim, x = P.x - A.x, y = P.y - A.y, z = P.z - A.z, d = Math.hypot(x, y, z) || 1; this.v = { at: A.clone(), az: Math.atan2(x, z) / D, el: Math.asin(y / d) / D, d, fov: this.cam.fov, x: 0, y: 0 }; this.t = 1; this.yaw = this.pitch = this.tyaw = this.tpitch = 0; } this.hand = fn; this.path = null; }
   get busy() { return this.t < 1 || !!this.path; }
   resize(w, h) { this.aspect = w / h; }
   look(dx, dy) { this.tyaw = clamp(this.tyaw - dx * 0.25, -this.limit[0], this.limit[0]); this.tpitch = clamp(this.tpitch + dy * 0.2, -this.limit[1], this.limit[2]); }
@@ -35,8 +37,9 @@ export class Rig {
     if (P.z > 7.4) { const u = (7.4 - A.z) / (P.z - A.z); if (Math.abs(A.x + (P.x - A.x) * u) > 5.6) t = Math.min(t, u); else if (Math.abs(P.x) > 5.6) t = Math.min(t, (5.6 - Math.sign(P.x) * A.x) / Math.abs(P.x - A.x)); } return clamp(t, 0.2, 1);
   }
   update(dt) {
-    this.t0 += dt; const P = this.p, A = this.a, cam = this.cam; let fov;
-    if (this.path) {
+    this.t0 += dt; const P = this.p, A = this.a, cam = this.cam, up = (this.top ||= new THREE.Vector3()).set(0, 1, 0); let fov;
+    if (this.hand) fov = this.hand(dt, P, A, up);
+    else if (this.path) {
       const f = this.path; f.t += dt; const K = f.keys, n = K.length; let i = 0; while (i < n - 2 && f.t > K[i + 1][0]) i++; const a = K[i], b = K[i + 1], k = clamp((f.t - a[0]) / (b[0] - a[0]), 0, 1), cr = (j, c) => { const p0 = K[Math.max(0, i - 1)][j][c], p1 = a[j][c], p2 = b[j][c], p3 = K[Math.min(n - 1, i + 2)][j][c], t0 = K[Math.max(0, i - 1)][0], t1 = a[0], t2 = b[0], t3 = K[Math.min(n - 1, i + 2)][0], h = t2 - t1, m1 = t2 > t0 ? (p2 - p0) / (t2 - t0) * h : 0, m2 = t3 > t1 ? (p3 - p1) / (t3 - t1) * h : 0, u = k, u2 = u * u, u3 = u2 * u; return (2 * u3 - 3 * u2 + 1) * p1 + (u3 - 2 * u2 + u) * m1 + (3 * u2 - 2 * u3) * p2 + (u3 - u2) * m2; };
       P.set(cr(1, 0), cr(1, 1), cr(1, 2)); A.set(cr(2, 0), cr(2, 1), cr(2, 2)); fov = mix(a[3] ?? 40, b[3] ?? 40, k);
       if (f.view) { const w = f.keys[n - 1][0] - f.last; if (f.t > w) { const e = smoother(clamp((f.t - w) / f.last, 0, 1)), v = this.solve(f.view), p = new THREE.Vector3(), q = new THREE.Vector3(); this.put(v, 0, 0, 1, p, q); P.lerp(p, e); A.lerp(q, e); fov = mix(fov, v.fov, e); if (e >= 1) { this.path = null; this.view = f.view; this.v = v; this.yaw = this.pitch = this.tyaw = this.tpitch = 0; } } } else if (f.t >= K[n - 1][0]) this.path = null;
@@ -46,9 +49,9 @@ export class Rig {
       const s = 1 - Math.exp(-dt * 9); this.yaw += (this.tyaw - this.yaw) * s; this.pitch += (this.tpitch - this.pitch) * s;
       const w = this.sway, y = Math.sin(this.t0 * 0.31) * 0.35 * w, p = Math.sin(this.t0 * 0.23 + 1) * 0.25 * w; this.put(this.v, this.yaw + y, this.pitch + p, this.zoom, P, A); fov = this.v.fov;
     }
-    if (this.indoors && !this.path) { this.wall += (this.room(A, P) - this.wall) * (1 - Math.exp(-dt * 8)); if (this.wall < 0.999) P.lerpVectors(A, P, this.wall); } else this.wall = 1;
+    if (this.indoors && !this.path && !this.hand) { this.wall += (this.room(A, P) - this.wall) * (1 - Math.exp(-dt * 8)); if (this.wall < 0.999) P.lerpVectors(A, P, this.wall); } else this.wall = 1;
     if (this.shake > 0.001) { const k = this.shake * 0.05, t = this.t0 * 47; P.x += Math.sin(t) * k; P.y += Math.sin(t * 1.31 + 2) * k; A.x += Math.sin(t * 0.9 + 1) * k; this.shake *= Math.exp(-dt * 6); }
     this.dist = P.distanceTo(A); this.here = (this.here || new THREE.Vector3()).copy(P); this.aim = (this.aim || new THREE.Vector3()).copy(A);
-    cam.up.set(0, 1, 0).transformDirection(this.M); cam.position.copy(P).applyMatrix4(this.M); cam.lookAt(this.look3 = (this.look3 || new THREE.Vector3()).copy(A).applyMatrix4(this.M)); if (Math.abs(cam.fov - fov) > 1e-3) { cam.fov = fov; cam.updateProjectionMatrix(); } cam.updateMatrixWorld();
+    cam.up.copy(up).transformDirection(this.M); cam.position.copy(P).applyMatrix4(this.M); cam.lookAt(this.look3 = (this.look3 || new THREE.Vector3()).copy(A).applyMatrix4(this.M)); if (Math.abs(cam.fov - fov) > 1e-3) { cam.fov = fov; cam.updateProjectionMatrix(); } cam.updateMatrixWorld();
   }
 }

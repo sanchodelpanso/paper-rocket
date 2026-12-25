@@ -2,10 +2,12 @@
 // range with passes between them, side ranges reaching out over the valleys, volcanoes along the Altiplano, lone peaks on
 // the valley floors. One stretch near 30° S is composed after docs/reference/art-target-andes.webp (HERO, heroPlaces).
 // Everything is worked out at start from fixed seeds; planet.js asks for heights with andesAt(lat, lon).
+import { placeClears } from './places.js';
+import { PER_DEG, GROWN } from './size.js';
 import { Net, Relief, rng, noise, shards, smooth, clamp } from './ridges.js';
 import { EYE, LEFT, RIGHT, FAR, SPUR, EDGE, LONE, LONE_FEET, LONE_SLABS, CRYSTALS, PATHS, PROPS } from './andesPlace.js';
 
-const D2R = Math.PI / 180, M = 6000 * D2R, LON0 = -71;   // metres per degree; a flat map (sinusoidal) true to scale along the range
+const D2R = Math.PI / 180, M = PER_DEG, LON0 = -71;   // metres per degree; a flat map (sinusoidal) true to scale along the range
 export const beltXY = (lat, lon, out = [0, 0]) => { out[0] = (lon - LON0) * Math.cos(lat * D2R) * M; out[1] = lat * M; return out; };
 export const beltGeo = (x, y) => { const lat = y / M; return [lat, LON0 + x / (M * Math.cos(lat * D2R))]; };
 export const LIFT = 31;                                  // m: how far the valley floors stand above the plains
@@ -148,20 +150,24 @@ export function buildAndes({ floor, shore, lakes = [] }) {
     for (let k = 0; k < 4; k++) { const l = r.in(52, 78); ang += r.in(-0.3, 0.3); x += Math.cos(ang) * l; y += Math.sin(ang) * l; const f = fl(x, y); z = f + (z - f) * r.in(0.66, 0.96); if (z - f < 24 || !ok(x, y, k ? 82 : 54)) break; out.push({ x, y, z }); }
     if (out.length > 1) { net.chain(out, style()); note(out.slice(1), 0); }
   }
-  const [bx0, by0, bx1, by1] = [-900, -57 * M, 900, 12 * M];
-  for (let i = 0; i < 6000; i++) {   // free-standing ridges fill the widest valleys, leaving floors ~100 m wide between the walls
+  const [bx0, by0, bx1, by1] = [-900 * GROWN, -57 * M, 900 * GROWN, 12 * M];
+  for (let i = 0; i < 6000 * GROWN ** 2; i++) {   // free-standing ridges fill the widest valleys, leaving floors ~100 m wide between the walls
     let x = r.in(bx0, bx1), y = r.in(by0, by1), a = r.in(0, 6.283); if (belt(x, y) < 0.7 || !ok(x, y, 118)) continue;
     const pts = [], top = r.in(44, 92), n = 2 + Math.floor(r() * 3);
     for (let k = 0; k < n && ok(x, y, 96); k++) { pts.push({ x, y, z: fl(x, y) + top * r.in(0.62, 1) }); const l = r.in(50, 74); a += r.in(-0.5, 0.5); x += Math.cos(a) * l; y += Math.sin(a) * l; }
     run(pts, style());
   }
-  for (let i = 0; i < 9000; i++) {   // lone peaks and small pyramids on what is left of the valley floors
-    const x = r.in(bx0, bx1), y = r.in(by0, by1), big = i < 2600; if (belt(x, y) < 0.75 || !ok(x, y, big ? 84 : 58)) continue;
+  for (let i = 0; i < 9000 * GROWN ** 2; i++) {   // lone peaks and small pyramids on what is left of the valley floors
+    const x = r.in(bx0, bx1), y = r.in(by0, by1), big = i < 2600 * GROWN ** 2; if (belt(x, y) < 0.75 || !ok(x, y, big ? 84 : 58)) continue;
     const z = fl(x, y) + (big ? r.in(34, 78) : r.in(9, 22)); net.pyramid(x, y, z, { n: 4 + Math.floor(r() * 2), g: big ? r.in(1.4, 2) : r.in(1.1, 1.5), crystals: 1 }); use(x, y, big ? 0 : -14);
   }
   for (const [a, b, q] of OPEN) { const [x, y] = heroXY(a, b); clears.push({ x, y, r: q }); }   // after everything is placed, so the rest of the range stays as it is
+  for (const [la, lo, r] of placeClears()) { const [x, y] = beltXY(la, lo); if (belt(x, y) > 0) clears.push({ x, y, r }); }   // places built by hand bring their own mountains (places.js)
   relief = new Relief(net.segs, (x, y) => fl(x, y) - 3, 20, net.tris);
 }
+// The grown range as plain numbers, and the same put in place in another thread (land.js).
+export const packAndes = () => ({ relief: relief.pack(), clears });
+export function takeAndes(d, { floor }) { floorOf = floor; net = null; clears = d.clears; relief = Relief.from(d.relief, (x, y) => { const [la, lo] = beltGeo(x, y); return floor(la, lo) - 3; }); }
 const _p = [0, 0];
 // Height of the rock at a place (m above R), or -99 where there is none: near towns, lakes and the sea it sinks away.
 export function andesAt(lat, lon, floor, shore) {

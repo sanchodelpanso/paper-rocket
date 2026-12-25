@@ -7,14 +7,14 @@
 // worked out here, in the shader, for every picture. Read by mats.prop* (toy.js) and their painted twins (anime/materials.js).
 //   red    reach: where it has shrunk to nothing. Over 700 m: measured along the ground, and it also shrinks high up (GONE_UP), where the near tiles end
 //   green  until: from here on only the lighter version is drawn          blue  from: up to here only the fuller version is drawn
-import * as THREE from 'three';
+import { Vector3 } from '../../vendor/three/three.core.js';   // by its path: a worker knows no import map (tileWorker.js)
 import { R } from '../sim/planet.js';
 
 export const LOD_TREE = 230, LOD_FAR = 450;    // full tree → light tree → a crown of a few triangles (farTree.js), in metres
 export const BLEND = 0.8;                      // the change takes the last fifth of the way
 export const REACH = 1690;                     // trees and houses are drawn this far, along the ground
 export const GONE_UP = [1350, 1750];           // seen from higher up than this, trees shrink away
-export const reachLook = { uEye: { value: new THREE.Vector3(0, R, 0) } };   // where the camera is (in a shadow pass the shader's own camera is the sun)
+export const reachLook = { uEye: { value: new Vector3(0, R, 0) } };   // where the camera is (in a shadow pass the shader's own camera is the sun)
 
 const n8 = m => 8 * Math.min(255, Math.max(0, Math.round(m / 8)));
 export function codeTint(arr, i, reach = 0, until = 0, from = 0) { arr[3 * i] += n8(reach); arr[3 * i + 1] += n8(until); arr[3 * i + 2] += n8(from); }

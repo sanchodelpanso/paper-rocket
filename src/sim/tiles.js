@@ -1,9 +1,9 @@
 // Cube-sphere tiling of the planet. Each of 6 cube faces is cut into T×T tiles; each tile is a
 // grid of N×N quads on the sphere. Shared by the physics (colliders) and the view (ground meshes).
 import { R, heightDir, earthLoaded, geoOfDir } from './planet.js';
-import { sandSea } from './asia.js';
+import { sandAt } from './africa.js';
 
-export const T = 8;          // tiles per face edge (~1180 m each)
+export const T = 16;         // tiles per face edge (~1180 m each)
 export const NH = 48;        // quads per tile edge, near detail (~25 m)
 export const NL = 12;        // quads per tile edge, far detail (~98 m); enough to read the continents from space
 // Rough tiles (mountains, mesas, ice cliffs) get finer grids, so peaks and cliffs are built from many small facets
@@ -47,17 +47,20 @@ export function tileDetail(t) {
     if (ii) steep = Math.max(steep, Math.abs(h - H[k - 1]));
     if (jj) steep = Math.max(steep, Math.abs(h - H[k - S - 1]));
   }
-  const rough = steep > 28 || sandSea(...geoOfDir(...faceDir(t.f, -1 + 2 * (t.i + 0.5) / T, -1 + 2 * (t.j + 0.5) / T))) > 0.25;   // dunes, too, need the finer grid
+  const rough = steep > 28 || sandAt(...geoOfDir(...faceDir(t.f, -1 + 2 * (t.i + 0.5) / T, -1 + 2 * (t.j + 0.5) / T))) > 0.25;   // dunes, too, need the finer grid
   d = rough ? { near: NHR, far: NLR, rough } : { near: NH, far: NL, rough };
   if (earthLoaded()) detail.set(t.id, d);
   return d;
 }
 export const tileAt = (f, i, j) => tiles[(f * T + i) * T + j];
+// The ground worker has looked already (it takes 1 to 3 ms): remember its answer.
+export function knowDetail(id, rough) { if (!detail.has(id)) detail.set(id, rough ? { near: NHR, far: NLR, rough } : { near: NH, far: NL, rough }); }
 
 // Mountain tiles with a baked irregular mesh (tileMesh.js) use it instead of a grid, for physics and drawing alike.
 let MESHES = new Map();
 export const setTileMeshes = m => { MESHES = m; cache.clear(); };
 export const isBaked = t => MESHES.has(t.id);
+export const packedMesh = id => MESHES.get(id)?.bytes || null, lendMesh = (id, b) => MESHES.get(id)?.lend(b), forgetMeshes = () => { for (const m of MESHES.values()) m.forget(); cache.clear(); };   // (tileMesh.js, Baked)
 // The ground of a baked tile, as tileGrid gives it for a grid: positions, directions, heights, plus triangles (idx),
 // the border vertices (sides) and the shading bytes (at).
 export const tileMesh = (t, far = false) => done(tileMeshSteps(t, far));
@@ -71,6 +74,7 @@ export function* tileMeshSteps(t, far = false) {
     const hh = heightDir(d[0], d[1], d[2]), r = R + hh; h[k] = hh; dir.set(d, 3 * k); pos[3 * k] = d[0] * r; pos[3 * k + 1] = d[1] * r; pos[3 * k + 2] = d[2] * r;
   }
   const g = { mesh: m, n, pos, dir, h, idx: m.idx, sides: m.sides, at: m.at };
+  if (!far) known.set(t.id, h);
   cache.set(key, g); if (cache.size > 48) cache.delete(cache.keys().next().value);
   return g;
 }
@@ -91,6 +95,15 @@ function bakedHeight(t, u, v) {
 const cache = new Map();
 export const clearTileGrids = () => { cache.clear(); known.clear(); };     // after the heights change (decor.js levels town ground)
 export const tileGrid = (t, N) => done(tileGridSteps(t, N));
+// The near ground of a tile (tileGrid's or tileMesh's), where it is kept, or null: whoever is in no hurry asks here first (physics3d.js).
+const nearKey = t => t.id * 1000 + (isBaked(t) ? 2 : tileDetail(t).near);
+export const nearGrid = t => (isBaked(t) || detail.has(t.id) ? cache.get(nearKey(t)) : null) || null;
+// It changes hands between the ground worker and the game (view/tileWorker.js, terrainView.js): taken out there, put in here. pos may be longer than needed.
+export function takeGrid(t) { const k = nearKey(t), g = cache.get(k); cache.delete(k); known.delete(t.id); return g; }
+export function putGrid(t, { pos, dir, h, n }) {
+  pos = pos.subarray(0, 3 * n); const m = MESHES.get(t.id)?.near; if (m) known.set(t.id, h); const N = m ? 0 : tileDetail(t).near;
+  cache.set(nearKey(t), m ? { mesh: m, n, pos, dir, h, idx: m.idx, sides: m.sides, at: m.at } : { N, n: N + 1, pos, dir, h }); if (cache.size > 48) cache.delete(cache.keys().next().value);
+}
 export function* tileGridSteps(t, N) {
   const key = t.id * 1000 + N;
   if (cache.has(key)) { const g = cache.get(key); cache.delete(key); cache.set(key, g); return g; }

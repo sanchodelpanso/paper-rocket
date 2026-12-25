@@ -4,14 +4,19 @@ import * as THREE from 'three';
 import './view/chunks.js';   // first: keeps a copy of three.js's own lighting code before the game patches it
 import { loadPhysics, Physics, PlaneSim, STEP } from './sim/physics3d.js';
 import { drawnPlane } from './view/drawnPlane.js';
-import { M1, R, clamp, dirOf, dirOfGeo, setEarth, smooth } from './sim/planet.js';
-import { Mission1 } from './game/mission1.js';
+import { M1, R, clamp, coastsOf, dirOf, dirOfGeo, openEarth, setEarth, smooth } from './sim/planet.js';
+import { HOOPS } from './game/mission1.js';
 import { progress } from './game/progress.js';
 import { album } from './game/album.js';
 import { stepOf, nextOf } from './game/steps.js';
 import { autopilot } from './game/autopilot.js';
 import { initMaterials, rng, INK, mats } from './view/toy.js';
-import { Terrain } from './view/terrain.js';
+import { Terrain } from './view/terrainView.js';
+import { Crew } from './view/crew.js';
+import { gate, installGate } from './view/gate.js';
+import { GATE_R } from './game/mission3.js';
+import { Waterfalls } from './view/waterfalls.js';
+import { Moments, groundOf } from './view/moments.js';
 import { buildWorld3d, paintRing } from './view/world3d.js';
 import { buildPlane, loadRacer } from './view/plane.js';
 import { ChaseCam } from './view/chase.js';
@@ -23,13 +28,24 @@ import { ForceArrows3d } from './view/fx3d.js';
 import { Hud } from './ui/hud.js';
 import { Journey } from './ui/journey.js';
 import { Cards } from './ui/cards.js';
+import { Quiet } from './ui/quiet.js';
+import { PauseCard, WAYS } from './ui/pause.js';
+import { SkyPath } from './view/skyPath.js';
+import { Child, Easy } from './game/easy.js';
+import { LANG, dressPage, onLang, setLang, t as tongue, tr, wireLang } from './story/lang.js';
 import { planeMissions } from './game/planeMissions.js';
 import { RocketGame } from './game/rocketGame.js';
 import { buildJet } from './view/jetView.js';
 import { Input } from './platform/input.js';
 import { Sound } from './platform/audio.js';
 import { Assets } from './platform/assets.js';
-import { Opening, CAPTIONS, HAND_OVER } from './view/opening.js';
+import { Opening, CAPTIONS, HAND_OVER, PAPER } from './view/opening.js';
+import { callsFor, partBefore } from './garage/hub.js';
+import { BEFORE } from './story/calls.js';
+import { narrator } from './story/narrator.js';
+import { face } from './story/people.js';
+import { phone } from './ui/phone.js';
+import { book } from './ui/book.js';
 import { SkySpacePipeline } from './view/skySpace.js';
 import { SkyPreview } from './view/skyInspector.js';
 import { Looks } from './view/looks.js';
@@ -41,7 +57,8 @@ import { heightDir, WATER } from './sim/planet.js';
 import { setTileMeshes } from './sim/tiles.js';
 import { settlements } from './sim/settle.js';
 import { FarShadow } from './view/farShadow.js';
-import { readTileMeshes } from './sim/tileMesh.js';
+import { loadPlaceMap } from './view/placeGround.js';
+import { loadTileMeshes, forgetful } from './sim/tileMesh.js';
 import { loadCountries } from './sim/countries.js';
 import { space, tOfClock } from './sim/celestial.js';
 import { FreeCam } from './view/freecam.js';
@@ -55,28 +72,31 @@ import { inland } from './sim/inland.js';
 import { setInlandMap } from './view/inlandWater.js';
 
 const $ = id => document.getElementById(id);
-const say = t => { const m = $('loadmsg'); if (m) m.textContent = t; };
+const say = t => { const m = $('loadmsg'); if (m) m.textContent = tongue(t); };
 const coarse = matchMedia('(pointer: coarse)').matches;
 const V3 = o => new THREE.Vector3(o.x, o.y, o.z);
 // How to fly, for the map's help card (ui/journey.js splits it at the dots).
 const HOWTO = coarse
-  ? 'Left: throttle lever. Right: thumb stick. Drag up to climb, down to dive, sideways to turn. Let go and the wings level out.'
+  ? 'Left: throttle lever. Right: thumb stick. Pull it down to climb, push it up to dive, sideways to turn. Let go and the wings level out.'
   : 'Shift / X: throttle (keep holding Shift at 100% to boost: watch the engine heat) · W / S or ↑ / ↓: push / pull the stick (nose down / up; Y flips it) · A / D or ← / →: roll · Q / E: rudder · G: gear · F: flaps · B: brakes · H: helpers · V: forces · I: engine · M: movie camera · C: explore · P: pause. A gamepad works too. Let go and the wings level out.';
 
 async function boot() {
+  const lang = new URLSearchParams(location.search).get('lang'); LANG.now = LANG.all[lang] ? lang : progress.get('lang', LANG.now); dressPage(document.body, '#lever .lab, #config .lab, #pad .lab'); onLang(k => progress.set('lang', k)); wireLang($('start'));   // before the first word is seen (story/lang.js)
   installBend();
+  const hands = window.__hands; delete window.__hands; const crew = hands?.length ? new Crew(hands, coarse ? 1 : 2) : null;   // workers that share the making of the Earth, and make the ground in flight (view/crew.js); the page has started them already (index.html), and without them (?noworker, ?land) the game makes it all itself
   say('Waking up the physics…');
   const assets = new Assets();
-  const mountains = fetch('assets/terrain/andes.bin').then(r => (r.ok ? r.arrayBuffer() : null)).then(b => b && readTileMeshes(b)).catch(() => null);   // optional: without it the Andes use the plain grids
+  const mountains = loadTileMeshes('assets/terrain/andes.bin').catch(e => { console.warn('no mountain meshes:', e.message); crew?.quit('the game itself has no mountain meshes'); return null; });   // optional: without it the Andes use the plain grids
   const [earth, meshes] = await Promise.all([fetch('assets/earth.json').then(r => r.json()), mountains, loadPhysics(), assets.load()]);
   if (meshes) setTileMeshes(meshes);
-  setEarth(Uint8Array.from(atob(earth.data), c => c.charCodeAt(0)));   // also draws the lakes and rivers (inland.js)
-  const settling = settlements();   // towns and highways, planned ahead (npm run settle) or in a worker meanwhile
+  loadPlaceMap();   // the ground's paint at the places built by hand (view/placeGround.js); no need to wait for it
+  const coasts = coastsOf(earth), land = (async () => { if (crew) { openEarth(coasts); if (await crew.land()) return; } setEarth(coasts); })();   // the mountains, lakes and rivers (sim/planet.js): grown by the workers, or here
+  const settling = settlements(land);   // towns and highways, planned ahead (npm run settle) or in a worker meanwhile
   say('Building the tiny Earth…');
   await new Promise(r => setTimeout(r, 30));
 
   const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, coarse ? 2 : 1.75));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, coarse ? 2 : 1.75)); installGate(renderer);
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.05;
@@ -89,36 +109,43 @@ async function boot() {
   if (grassTex) { mats.ground.map = grassTex; mats.ground.needsUpdate = true; }
   // Decor first: it levels the ground under the towns (planet.js setTownFlats), which the world's roads, fields and
   // props must already stand on.
-  const decor = buildDecor(scene, models, facadeTex, await settling);
+  const racer = loadRacer(), settled = await settling;
+  const decor = await buildDecor(scene, models, facadeTex, settled, crew);
+  const falls = new Waterfalls(scene, decor, models);   // before the farms and the trees, which keep off them
+  const farms = crew?.share('farms', { taken: decor.clears.list(), wheels: Object.keys(models).filter(n => /_(rotor|wheel)$/.test(n)) });   // the farms of the Earth, laid out by the workers while the rest of the world is built here
   setInlandMap(inland);   // after the decor: the river mouths are fitted to the ground as it is drawn
   const world = buildWorld3d(scene, { crops: cropsTex, models, taken: d => decor.clears.has(d, true) });
   if (waterTex) world.setRipples(waterTex);
-  const terrain = new Terrain(scene, decor, models);
+  const terrain = new Terrain(scene, decor, models, crew, (await farms)?.flat().sort((a, b) => a[0] - b[0]).map(f => f[1]));
   const landShadow = new FarShadow(renderer, scene);
   const night = buildNightLights(scene, decor);   // windows, city lights and town glow after sunset
   world.light.shadow.mapSize.set(coarse ? 1024 : 2048, coarse ? 1024 : 2048);
-  let pv = buildPlane(await loadRacer()); scene.add(pv.group);
+  let pv = buildPlane(await racer); scene.add(pv.group); await terrain.ready();
   const craft = { racer: pv };   // what is flown: the racer, or the jet (made when it is first needed)
   const paint = () => { for (const k in craft) paintPlane(craft[k].group, paintOf(progress.get('paint', 'red'))); };   // the paint chosen in the passport
   paint();
-  const puffs = new Puffs(scene), trail = new Puffs(scene, 36, cloudPuffs(), { drag: 0.6, clearView: true, vertexColors: true, glow: '#e6ecf3', glowK: 0.62 }), arrows = new ForceArrows3d(scene);
+  const puffs = new Puffs(scene), trail = new Puffs(scene, 36, cloudPuffs(), { drag: 0.6, clearView: true, vertexColors: true, glow: '#e6ecf3', glowK: 0.62 }), arrows = new ForceArrows3d(scene), moments = new Moments(scene);   // moments: splash, touchdown, crash, hoop
   const cam = new ChaseCam(camera), film = new Cinema(camera, { fog: p => (looks.name === 'anime' && looks.anime?.clouds?.thick?.(p)) || 0 });   // film: the movie camera (M)
   const opening = new Opening(camera);
   const sky = new SkySpacePipeline(renderer, { resolutionScale: 0.5 });
   const skyPreview = new SkyPreview(camera, world, sky);
   const looks = new Looks(sky, { renderer, world, terrain, decor, flyer: () => (state === 'rocket' ? { at: rocket.shade, size: 1.2 } : state === 'flying' && !free.active ? { at: pv.group.position, size: 1 } : null) });   // which art direction draws the world: classic, or the painted one (src/anime)
 
-  const phys = new Physics(), plane = new PlaneSim(phys);
+  const phys = new Physics(); phys.patient = true; const plane = new PlaneSim(phys);
   let seen = null;   // the plane between two steps of the physics: what is drawn (view/drawnPlane.js)
   const hud = new Hud(), input = new Input(), sound = new Sound(); assets.sound = sound;
   // The plane missions, by step. `mission` is the one being flown, `stepId` the step of the journey we are on.
-  const missions = { m1: new Mission1(), ...planeMissions({ scene, models, decor, world, plane }) };
+  const missions = planeMissions({ scene, models, decor, world, plane });
   let mission = missions.m1, stepId = 'm1';
-  const free = new FreeCam(camera, $('view'), input), xcard = new ExploreCard(free, coarse), moon = new MoonStage(sky);   // moon: its ground, seen from closer than 30 km
+  // The flights that know their way (mission.goalNow: all of them) have the quiet screen, arrows in the sky and three ways of flying: easy (as long as nobody chooses another), pilot, ace. docs/plan/19.
+  const asked = new URLSearchParams(location.search);
+  let mode = [asked.get('fly'), progress.get('fly')].find(k => WAYS.some(w => w.id === k)) || 'easy', aid = true;   // aid: the helpers of the other flights (H)
+  const quiet = new Quiet(input, hud), easy = new Easy(), skyPath = new SkyPath(scene); let kid = new Child();   // kid: the test pilot of easy flying
+  const free = new FreeCam(camera, $('view'), input), xcard = new ExploreCard(free, coarse), moon = new MoonStage(sky); if (crew) moon.view.map.wait(crew.moon);   // moon: its ground, seen from closer than 30 km
   sound.load();
   const fxr = rng(99);
 
-  let lastNote = '', thin = false, thinT = 0, alert = null, alertCand = null, alertT = 0;
+  let lastNote = '', lastWho, later = null, thin = false, thinT = 0, alert = null, alertCand = null, alertT = 0;
   // Warnings for the sticky note, most urgent first. While one shows, mission notes wait (thin = true).
   const ALERTS = {
     seized: () => 'The engine has seized: it got too hot! The propeller won’t turn again. Glide down and land gently.',
@@ -132,6 +159,7 @@ async function boot() {
   const alertNow = () => plane.seized ? 'seized' : plane.fuel <= 0 ? 'empty' : plane.cut ? 'negg' : plane.temp > 245 ? 'hot'
     : plane.fuel < 0.12 ? 'low' : plane.wingG > 6.2 ? 'bend' : thinT > 0.6 && !mission.talksThin ? 'thin' : null;   // on a climb that is about the thin air, the mission's own notes explain it
   let indoors = null;   // what runs in state 'garage'
+  let chain = 0, over = '', overT = 0, skimming = 0, drenched = 0;   // hoops in a row; what lies below, low down; spray
   let state = 'menu', paused = false, acc = 0, shake = 0, trailT = 0, failAt = 0, endShown = false, streamT = 0;
 
   let rotateOk = false;
@@ -144,23 +172,33 @@ async function boot() {
   $('bRotOk').onclick = () => { rotateOk = true; $('rotate').hidden = true; };
 
   // ---------- Mission events ----------
+  moments.hit = wet => { failAt = performance.now() - 500; shake = wet ? 0.35 : 0.6; sound.play(wet ? 'splash' : 'crash', 0.8); if (!wet) moments.fling(pv.blades, moments.wreck.v); };   // what fell out of the sky arrives
+  const tell = d => { later = null; lastNote = (coarse && d.touch ? d.touch : d.note).replace('{up}', input.upKey); lastWho = d.who; if (quiet.on) quiet.say(lastNote, d.who, d.tell ? 0 : 4); else if (!thin) hud.note(lastNote, lastWho); if (d.tell) narrator.say(d.tell, 0.35, { phone: !mission.busy }); };   // over the radio, unless one stands beside the plane
   const onMission = (type, d) => {
-    if (type === 'note') { lastNote = (coarse && d.touch ? d.touch : d.note).replace('{up}', input.upKey); if (!thin) hud.note(lastNote); }
-    if (type === 'ring') {
+    if (type === 'note') { if (d.tell || narrator.over) tell(d); else later = d; }   // nobody talks over somebody else
+    if (type === 'visit') { cam.cue(d ? 'visit' : mission.over ? 'orbit' : 'chase'); } if (type === 'jump') melt.ask(() => { d(); cam.ready = false; cam.cue(mission.busy ? 'visit' : 'chase'); }); if (type === 'hush') narrator.stop(); if (type === 'load') cam.cue('load');
+    if (type === 'papers') book.stamp(d.id, { tell: d.tell, spanish: quiet.on }).then(d.done); if (type === 'call') phone.call(d.id, { air: mission.phase === 'air' }).then(d.done);
+    if (type === 'schooled') progress.seen('school');
+    if (type === 'ring' && d.school) {   // a hoop of the practice round
+      if (d.ok) { const g = d.goal, row = d.i % 6; skyPath.hit(); sound.play('hoop', 0.7, 2 ** ([0, 2, 4, 7, 9, 12][row] / 12)) || sound.blip(660, 1320, 0.25); moments.hoop(new THREE.Vector3(...g.c).multiplyScalar(R + g.alt), new THREE.Vector3(...g.n), g.r, V3(plane.v), clamp(1 - d.off / 8, 0, 1)); }
+    } else if (type === 'ring') {
       if (mission === missions.m1) paintRing(world.rings[d.i], d.ok ? 'hit' : 'miss');
       if (d.ok) {
-        sound.play('hoop', 0.7) || sound.blip(660, 1320, 0.25);
+        const row = Math.min(chain++, 5); sound.play('hoop', 0.7, 2 ** ([0, 2, 4, 7, 9, 12][row] / 12)) || sound.blip(660, 1320, 0.25);   // hoop after hoop the chime climbs; a miss starts it over
+        if (mission === missions.m1) world.rings[d.i].pop = 0;
         const g = d.hoop, dd = dirOfGeo(g.lat, g.lon), c = new THREE.Vector3(dd[0], dd[1], dd[2]).multiplyScalar(R + g.alt);
-        for (let i = 0; i < 30; i++) puffs.spawn(c, new THREE.Vector3((fxr() - 0.5) * 18, (fxr() - 0.5) * 18, (fxr() - 0.5) * 18), [INK.gold, INK.red, INK.cream, '#3d8fd6'][i % 4], 0.26, 1.3, 0.3);
-      } else sound.play('miss', 0.5) || sound.blip(400, 260, 0.2, 'square', 0.12);
+        const v = V3(plane.v); moments.hoop(c, mission === missions.m1 ? new THREE.Vector3(...HOOPS[d.i].n) : v, mission === missions.m1 ? M1.ringR : d.hoop.r || (mission === missions.m3 ? GATE_R : 8), v, d.off == null ? 0.4 : clamp(1 - d.off / 6, 0, 1));
+      } else chain = 0, sound.play('miss', 0.5) || sound.blip(400, 260, 0.2, 'square', 0.12);
     }
-    if (type === 'checkpoint') { sound.play('checkpoint', 0.6) || sound.blip(520, 780, 0.15); iced = tAll; }
+    if (type === 'checkpoint' && !d?.quiet) { sound.play('checkpoint', 0.6) || sound.blip(520, 780, 0.15); iced = tAll; }
     if (type === 'takeoff') sound.play('takeoff', 0.45) || sound.blip(500, 900, 0.2);
     if (type === 'touchdown') sound.play('touchdown', 0.7) || sound.blip(300, 420, 0.12, 'sine', 0.2);
     if (type === 'fail') {
-      failAt = performance.now(); shake = 0.6; sound.play('crash', 0.9) || sound.crunch(); sound.quiet(); cam.cue('crash');
-      const c = V3(plane.p);
-      for (let i = 0; i < 34; i++) puffs.spawn(c, new THREE.Vector3((fxr() - 0.5) * 14, (fxr() - 0.5) * 14, (fxr() - 0.5) * 14), [INK.red, INK.cream, '#cfc6b3'][i % 3], 0.6, 1.4, 0.4);
+      narrator.stop(); later = null; phone.hang();
+      // Water splashes, ground flies up, and what breaks high in the air simply comes apart.
+      const c = V3(plane.p), v = V3(plane.v), on = groundOf(c), high = plane.agl > 9 && c.length() - R - WATER > 9, sea = !high && on === 'water', tone = paintOf(progress.get('paint', 'red')), paints = [tone.hex, tone.trim, INK.wood];
+      failAt = performance.now(); shake = sea ? 0.35 : 0.6; sound.play(sea ? 'splash' : 'crash', 0.9) || sound.crunch(); sound.quiet(); cam.cue('crash');
+      if (sea) { moments.splash(c.clone().setLength(R + Math.max(WATER, c.length() - R - Math.max(0, plane.agl))), v); moments.settle('water', v); } else if (high) moments.apart(c, v, paints); else if (['WRONG_FIELD', 'MOWED', 'BELLY'].includes(d.key)) { moments.touchdown(wheelsOf(plane), v, 2.6, on); moments.settle('slide', v); } else { moments.crash(c.clone().setLength(c.length() - Math.max(0.6, plane.agl - 0.3)), v, on, paints); moments.settle('ground', v); moments.fling(pv.blades, v); }
     }
     if (type === 'done') {
       const id = stepId, had = { ...progress.stamps(id) }; progress.award(id, d, d.best, d.rule); cam.cue('orbit'); assets.stop(); sound.play('win', 0.8) || sound.blip(520, 1040, 0.35);
@@ -172,7 +210,7 @@ async function boot() {
   // A picture for the album (game/album.js), one per flight: over the ice, where the propeller gasps, on top of the leap.
   const photo = (wait = 0) => { if (!album.shot) album.ask(stepId, wait, () => { const p = V3((mission.past ? mission.view.ghost : plane).p).project(camera); return [(p.x + 1) / 2, (1 - p.y) / 2]; }); };
   let iced = 0;   // when the turn hoop over the ice was passed
-  const bestMoment = { boca: () => mission.past && mission.tv?.t > 3.4, m1: () => iced && (Math.abs(plane.bank) > 32 || tAll > iced + 6), m2: () => mission.next >= 6 && plane.alt > 300, m3: () => plane.cfg?.jet && !plane.lit && plane.alt > 680 && V3(plane.v).dot(V3(plane.up)) < 3 };
+  const bestMoment = { boca: () => mission.past && mission.tv?.t > 3.4, m1: () => mission.crate != null && mission.t - mission.crate > 3, m2: () => mission.next >= 6 && plane.alt > 300, m3: () => plane.cfg?.jet && !plane.lit && plane.alt > 680 && V3(plane.v).dot(V3(plane.up)) < 3 };
 
   // ---------- The journey: one step at a time ----------
   // One switch for the sound, wherever its button is. It is remembered.
@@ -180,13 +218,13 @@ async function boot() {
   if (progress.get('quiet')) toggleSound(true);
   const cards = new Cards({ sound });
   const engineCam = new EngineCam({ renderer, looks });   // the running engine in its window (key I)
-  const melt = new Melt(renderer.domElement);
+  const melt = new Melt(renderer.domElement); melt.busy = () => gate.busy || !terrain.settled();
   const garage = new Garage({ renderer, melt, canvas: $('view'), scene, camera, looks, world, sound, assets, cards, progress, toggleSound, onExit: where => go(where), setHour: h => { if (!params.has('time')) { sky.setTime(h); space.t = tOfClock(355, h); } } });   // the lessons in 3D
-  const journey = new Journey({ progress, sound, onGo: go, onOpening: playOpening, onExplore: () => { toTitle(); explore(true); }, onFree: kind => freeFlight(kind), howto: () => HOWTO });
-  const rocket = new RocketGame({ renderer, scene, camera, world, terrain, decor, sky, input, sound, assets, puffs, trail, coarse, progress, cards, models, hud, moon, looks, toggleSound, onExit: where => go(where) });
+  const journey = new Journey({ progress, sound, onGo: go, onOpening: playOpening, onEvening: () => go('last'), onExplore: () => { toTitle(); explore(true); }, onFree: kind => freeFlight(kind), howto: () => HOWTO });
+  const rocket = new RocketGame({ renderer, scene, camera, world, terrain, decor, sky, input, sound, assets, puffs, trail, moments, coarse, progress, cards, models, hud, moon, looks, toggleSound, onExit: where => go(where) });
   function clearScreens() {
     if (free.active) { free.active = false; free.hold = 0; free.release(); document.body.classList.remove('exploring'); }
-    mission.leave?.();   // its kites or gates go with it; setMission brings them back
+    narrator.stop(); later = null; phone.hang(); mission.leave?.();   // its kites or gates go with it; setMission brings them back
     sky.coverage = 0;
     for (const id of ['start', 'paused', 'cine', 'hud']) hud.show(id, false);
     cards.close(); if (state === 'map') journey.close((page, end) => melt.cover(page, end)); if (garage.active) garage.leave(); rocket.close(); opening.active = false; paused = false; sound.pause(false); sound.quiet(); document.body.classList.remove('rocket');
@@ -196,18 +234,19 @@ async function boot() {
   function go(id, opts) { return melt.ask(() => goNow(id, opts)); }
   function goNow(id, opts) {
     const landed = state === 'flying' || state === 'rocket'; clearScreens(); sound.start();
-    if (id === 'title') return toTitle(); if (id === 'shelf') return openMap({ shelf: true }); if (id === 'garage') return intoGarage(opts);
+    if (id === 'title') return toTitle(); if (id === 'paper') { hud.show('cine'); garage.prepare(); opening.start(); opening.t = PAPER - 0.4; paper = false; state = 'opening'; return; } if (id === 'shelf') return openMap({ shelf: true }); if (id === 'garage') return intoGarage(opts);
     if (LOOSE.includes(id)) { state = 'rocket'; document.body.classList.add('rocket'); const up = rocket.open(id, opts); resize(); return up; }
+    if (id === 'prop' || id === 'globe' || id === 'last') { clearScreens(); state = 'garage'; indoors = garage; toGarage(id === 'last' ? 'opening' : 'lab'); return garage.open(id); }   // the paper plane's propeller and Beto's globe, parts of the story without stamps
     if (missions[id] && !stepOf(id)) return begin(false, id);   // 'free' and 'freejet': the racer and the jet without a mission
     const s = stepOf(id); if (!s) return openMap(opts);
     stepId = id;
-    if (hasLesson(id) && !opts?.direct && (landed || garage.unseen(id))) return intoGarage({ step: id });   // after a flight, and when a machine is new, the lesson begins at the machine it is about
+    if (hasLesson(id) && !opts?.direct && (landed || garage.unseen(id) || partBefore(id))) return intoGarage({ step: id });   // after a flight, when a machine is new, and when a part of the story comes first, the lesson begins at the machine it is about
     if (hasLesson(id)) { state = 'garage'; indoors = garage; toGarage(); return garage.open(id).catch(e => { console.error(e); openMap(); }); }
-    if (s.kind === 'plane') { if (!missions[id]) return openMap(); return begin(false, id); }
-    state = 'rocket'; document.body.classList.add('rocket'); const up = rocket.open(id, opts); resize(); return up;
+    if (s.kind === 'plane') { if (!missions[id]) return openMap(); if (!opts?.direct && callsFor(id)) return intoGarage({ step: id }); return begin(false, id); }   // somebody wants to talk to him first (hub.js)
+    state = 'rocket'; document.body.classList.add('rocket'); const up = rocket.open(id, { ...opts, calls: !opts?.direct && callsFor(id) ? BEFORE[id] : null }); resize(); return up;   // somebody rings first
   }
   // The world as the garage needs it: a late sunny afternoon at home, the plane out of the way.
-  function toGarage() { assets.play('lab'); setMission('m1'); mission.reset(false); mission.start(plane); pv.group.visible = false; if (!params.has('time')) { sky.setTime(17.5); space.t = tOfClock(355, 17.5); pv.group.visible = false; } garage.resize(innerWidth, innerHeight); }
+  function toGarage(music = 'lab') { assets.play(music); setMission('m1'); mission.reset(false); mission.start(plane); pv.group.visible = false; if (!params.has('time')) { sky.setTime(17.5); space.t = tOfClock(355, 17.5); pv.group.visible = false; } garage.resize(innerWidth, innerHeight); }
   function intoGarage(opts) { clearScreens(); state = 'garage'; indoors = garage; toGarage(); return garage.openHub(opts); }
   function openMap(opts = {}) { clearScreens(); state = 'map'; assets.play('lab'); melt.keep(journey.root); journey.open({ focus: stepId, ...opts }); }
   function turnAway(k) { if (camera.aspect > 1.9) camera.rotateY(k * Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect * 0.52)); else camera.rotateX(-0.135 * k); }
@@ -215,7 +254,7 @@ async function boot() {
   // After Mission 13 (or with "let me try everything"): fly anything, no goals.
   function freeFlight(kind) { if (kind === 'racer' || kind === 'jet') return begin(false, kind === 'racer' ? 'free' : 'freejet'); go(kind === 'rocket' ? 'own' : kind); }
   function showResult(r) {
-    const nx = nextOf(r.step.id);
+    const id = r.step.id, nx = id === 'atl' && progress.get('toMum') && !progress.done('bcn') ? stepOf('bcn') : id === 'bcn' ? stepOf('aurora') : nextOf(id);   // Arthur asked whether he wants to surprise his mum first
     cards.result({ ...r, next: nx, onNext: () => go(nx.id), onAgain: () => begin(false), onMap: () => go('map') });
   }
 
@@ -224,10 +263,15 @@ async function boot() {
     clearScreens(); hud.show('cine');
     sound.start(); assets.play('opening');
     setMission('m1'); mission.reset(false); mission.start(plane); world.rings.forEach(r => paintRing(r, 'open'));
-    garage.prepare(); opening.start(); state = 'opening'; tilt = 1; if (!params.has('time')) { sky.setTime(17.5); space.t = tOfClock(355, 17.5); pv.group.visible = false; }
+    garage.prepare(); delete $('caption').dataset.id; opening.start(); paper = false; state = 'opening'; tilt = 1; if (!params.has('time')) { sky.setTime(17.5); space.t = tOfClock(355, 17.5); pv.group.visible = false; }
+  }
+  // The second half of the film, which the player flies: a paper plane comes in from the side (garage/lessons/paper.js). The fall goes on until everything for it is there.
+  let paper = false;
+  function paperPlane() {
+    paper = true; toGarage('opening'); garage.open('paper', { fall: opening, still: () => state === 'opening' && opening.active }).then(L => { if (!L) return; opening.active = false; hud.show('cine', false); $('caption').classList.remove('on'); $('ctitle').className = ''; state = 'garage'; indoors = garage; }).catch(e => console.error('paper plane:', e));
   }
   function endOpening() {
-    hud.show('cine', false); $('caption').classList.remove('on'); $('ctitle').className = '';
+    narrator.stop(); hud.show('cine', false); $('caption').classList.remove('on'); $('ctitle').className = '';
     opening.active = false; const first = !progress.seen('garage'); progress.seen('opening'); hud.show('cine', false);
     state = 'garage'; indoors = garage; toGarage(); garage.arrive({ first });   // one move, from space to the racer
   }
@@ -236,7 +280,7 @@ async function boot() {
   let tilt = 0;   // how much of the title's turned-away view is left
   $('view').addEventListener('pointerdown', () => { if (state === 'opening' && opening.quick && opening.t > 1) endOpening(); });
   $('bBegin').onclick = comeIn;
-  $('bSkip').onclick = endOpening;
+  $('bSkip').onclick = () => { if (opening.quick || paper) return endOpening(); narrator.stop(); opening.t = Math.max(opening.t, PAPER - 0.4); paperPlane(); };   // past the fall, to the paper plane, which has a "Skip" of its own
   $('bSkipToFly').onclick = () => begin(false, 'm1');
 
   // ---------- Free camera: explore the Earth from the title screen or in flight (the flight waits) ----------
@@ -249,7 +293,7 @@ async function boot() {
       exploreFrom = state;
       if (state === 'title') { hud.show('start', false); hud.show('hud'); }
       hud.show('paused', false); sound.pause(false); sound.quiet();   // music keeps playing; engine and wind go quiet
-      $('bBack').textContent = (state === 'flying' ? 'Back to the plane' : 'Back to the title') + (coarse ? '' : ' (C)');
+      $('bBack').textContent = tongue(state === 'flying' ? 'Back to the plane' : 'Back to the title') + (coarse ? '' : ' (C)');
       free.enter(); if (!coarse) free.grab(); document.body.classList.add('exploring'); $('bExplore').setAttribute('aria-pressed', true);
     } else {
       free.active = false; free.hold = 0; free.release(); input.wheel = 0; document.body.classList.remove('exploring'); $('bExplore').setAttribute('aria-pressed', false);   // wheel turns made while exploring set no throttle
@@ -270,14 +314,15 @@ async function boot() {
 
   // Take a plane mission's own plane and its things in the world (hoops, kites, gates).
   function setMission(id) {
-    const m = missions[id] || missions.m1, kind = m.vehicle || 'racer'; if (mission !== m) mission.leave?.(); mission = m; if (missions[id]) stepId = id;
+    const m = missions[id] || missions.m1, kind = m.vehicle || 'racer'; if (mission !== m) mission.leave?.(); mission = m; m.mode = undefined; quiet.set(null); if (missions[id]) stepId = id;
     if (!craft[kind]) { craft[kind] = buildJet(); scene.add(craft[kind].group); craft[kind].ready?.then(paint); }
     paint(); if (m.paint) paintPlane(craft[kind].group, m.paint); for (const k in craft) craft[k].group.visible = k === kind; pv = craft[kind] || craft.racer; pv.group.visible = true; plane.setKind?.(kind);
     for (const r of world.rings) r.mesh.visible = m === missions.m1; mission.enter?.(); hud.setMission(mission, stepOf(id));
   }
   function begin(fromCheckpoint, id = missions[stepId] ? stepId : 'm1') {
-    clearScreens(); setMission(id); album.drop(); iced = 0;
+    clearScreens(); setMission(id); album.drop(); iced = 0; chain = 0; moments.clear();
     sound.start(); assets.play(mission.music || 'flight');
+    if (mission.goalNow) { mission.mode = mode; mission.skip = !!progress.d.seen.school; quiet.set(mission, mode); easy.reset(); kid = new Child(); } plane.assist = mission.goalNow ? mode !== 'ace' : aid; if (plane.assist) plane.autoGear = true;
     mission.reset(fromCheckpoint);
     if (!params.has('time')) { sky.setTime(mission.hour); space.t = tOfClock(355, mission.hour); }   // every plane flight has its own hour, on 21 December (a Moon flight may have left the clock weeks later)
     sky.coverage = mission.clouds ?? 0;
@@ -291,8 +336,15 @@ async function boot() {
   }
   function pause(p) {
     if (state !== 'flying' || mission.over || free.active) return;
-    paused = p; hud.show('paused', p); sound.pause(p);
+    paused = p; hud.show('paused', p); sound.pause(p); pauseCard.open(p && quiet.on); if (!p) $('view').focus?.();
   }
+  // Another way of flying, also in the middle of a flight.
+  function flyAs(id) {
+    mode = id; progress.set('fly', id); if (!quiet.on) return; mission.mode = id; plane.assist = id !== 'ace'; plane.autoGear = true; easy.reset(); quiet.set(mission, id);
+    if (id === 'easy') { plane.flapCmd = 0; } else { input.throttle = plane.throttle; input.pitch = input.roll = 0; mission.dropSchool?.(); }
+  }
+  const pauseCard = new PauseCard($('paused'), { mode: flyAs, lang: k => { setLang(k); quiet.set(mission, mode); }, movie: () => { movie(); if (paused) pause(false); }, forces: () => forces(), engine: () => engine(), explore: () => explore(true), sound: () => toggleSound(), flip: () => invert(), resume: () => pause(false), again: () => begin(false), map: () => go(home()) },
+    () => ({ mode, title: tr(mission.title), pad: input.gamepad, up: input.nose > 0, sound: !sound.muted, forces: arrows.group.visible, engine: !$('engwin').hidden }));
   const toggle = (btn, el, on) => { btn.setAttribute('aria-pressed', on); if (el) hud.show(el, on); };
 
   $('bRestart2').onclick = () => begin(false);
@@ -308,22 +360,23 @@ async function boot() {
   // Gear, flaps, helpers and the stick direction. The card beside the throttle shows them and can be tapped.
   const flying = () => state === 'flying' && !free.active && !mission.over;
   // The movie camera films while you fly: M or its button switches it on and off, N or a tap on the picture cuts to the next shot.
-  let filming = false; const movie = (on = !filming, sure = false) => { if (on && !sure && !flying()) return; filming = on; $('bMovie2').textContent = on ? 'Normal camera' : 'Movie camera'; if (on && paused) pause(false); }, cut = () => { if (film.live && !paused) film.next(); };
+  let filming = false; const movie = (on = !filming, sure = false) => { if (on && !sure && !flying()) return; filming = on; $('bMovie2').textContent = tongue(on ? 'Normal camera' : 'Movie camera'); if (on && paused) pause(false); }, cut = () => { if (film.live && !paused) film.next(); };
   $('bMovie').onclick = () => { movie(); $('bMovie').blur(); }; $('bMovie2').onclick = () => { movie(); if (paused) pause(false); }; input.bind('KeyN', cut); input.bind('Pad8', () => movie()); $('view').addEventListener('pointerdown', () => { if (mission.past && state === 'flying') mission.press(); else cut(); });
-  $('filmkeys').innerHTML = coarse ? 'Tap the picture for the next shot' : '<b>M</b> back to the plane &nbsp; <b>N</b> next shot';
+  const filmkeys = () => { $('filmkeys').innerHTML = tongue(coarse ? 'Tap the picture for the next shot' : '<b>M</b> back to the plane &nbsp; <b>N</b> next shot'); }; filmkeys(); onLang(filmkeys);
   // Called every frame: starts and stops it with the flight. After a crash or the landing the other camera goes on from where this one stood.
   function movieLive() {
-    const on = filming && flying(); if (on === film.live) return on;
+    const on = filming && flying() && !mission.busy; if (on === film.live) return on;
     document.body.classList.toggle('cinema', on); $('bMovie').setAttribute('aria-pressed', on);
     if (on) film.start(); else { film.stop(); cam.fit(camera.aspect); if (state === 'flying' && mission.over) { cam.pos.copy(camera.position); cam.look.set(plane.p.x, plane.p.y, plane.p.z); cam.ready = 'here'; } else cam.ready = false; }
     return on;
   }
-  const gear = () => { if (flying() && plane.toggleGear()) sound.play('click', 0.5); };
-  const flaps = () => { if (flying()) { plane.cycleFlaps(); sound.play('click', 0.5); } };
-  const helpers = () => { plane.assist = !plane.assist; if (plane.assist) plane.autoGear = true; hud.note(plane.assist
+  const mine = () => flying() && mission.mode !== 'easy';   // in easy flying the wheels and the flaps are not the player's business
+  const gear = () => { if (mine() && plane.toggleGear()) sound.play('click', 0.5); };
+  const flaps = () => { if (mine()) { plane.cycleFlaps(); sound.play('click', 0.5); } };
+  const helpers = () => { if (quiet.on) { if (mode !== 'easy' && flying()) { flyAs(mode === 'ace' ? 'pilot' : 'ace'); quiet.tip(tr(WAYS.find(w => w.id === mode).name)); } return; } aid = plane.assist = !plane.assist; if (plane.assist) plane.autoGear = true; hud.note(plane.assist
     ? 'Helpers on: the wings level when you let go, turns are coordinated, the stall guard and auto gear are on.'
     : 'Helpers off: you fly it all yourself. Watch the stall, use the rudder (Q/E), and lower the gear (G) to land!'); };
-  const invert = () => { const inv = input.toggleInvert(); hud.note(inv ? 'Stick flipped: W / ↑ now lifts the nose.' : 'Stick normal: W / ↑ pushes the nose down, S / ↓ pulls it up.'); };
+  const invert = () => { const inv = input.toggleInvert(); quiet.stick(); if (quiet.on) { if (!paused) quiet.tip(tr(inv ? { es: '↑ nariz arriba', en: '↑ nose up' } : { es: '↓ nariz arriba', en: '↓ nose up' })); return; } hud.note(inv ? 'Stick flipped: W / ↑ now lifts the nose.' : 'Stick normal: W / ↑ pushes the nose down, S / ↓ pulls it up.'); };
   input.bind('KeyG', gear); input.bind('KeyF', flaps); input.bind('KeyH', helpers); input.bind('KeyY', invert);
   input.bind('Pad0', gear); input.bind('Pad2', flaps); input.bind('Pad3', helpers); input.bind('Pad9', () => pause(!paused));
   input.bindBoost($('bBoost'));
@@ -336,26 +389,32 @@ async function boot() {
   input.bindPad($('pad'), $('padknob'));
   input.bindLever($('track'));
 
-  if (progress.count || progress.d.seen.opening) $('bBegin').textContent = 'Continue';
+  if (progress.count || progress.d.seen.opening) { const go = () => { $('bBegin').textContent = tongue('Continue'); }; go(); onLang(go); }
 
   const params = new URLSearchParams(location.search);
   let auto = params.has('auto');   // the test pilot flies (also __game.pilot = true)
   const skyMode = params.has('sky');
   const controls = () => {
-    if (auto || mission.hands) { const a = (mission.autopilot || autopilot)(plane, mission); input.throttle = a.throttle; input.pitch = a.pitch; input.roll = a.roll; }
+    if (mission.mode === 'easy') { const a = easy.fly(STEP, plane, mission, auto ? kid.want(STEP, plane, mission, easy) : input.wish()); plane.throttle = input.throttle = a.throttle; plane.pitch = a.pitch; plane.roll = a.roll; plane.yaw = 0; plane.brake = a.brake; plane.boost = a.boost; return; }
+    const own = !auto && mission.auto; mission.nose = input.nose; if (own) mission.wish = input.wish();   // `auto`: the flight holds the stick itself for a while (mission.steer), and the keys do something else
+    if (auto || mission.hands || own) { const a = own ? mission.steer(plane, mission.wish) : (mission.autopilot || autopilot)(plane, mission); input.throttle = a.throttle; input.pitch = a.pitch; input.roll = a.roll; }
     plane.throttle = input.throttle; plane.pitch = input.pitch; plane.roll = input.roll; plane.yaw = input.yaw;
-    plane.brake = !auto && !mission.hands && input.brake; plane.boost = !auto && !mission.hands && input.boost;
+    if (mission.busy) { plane.throttle = input.throttle = 0; plane.brake = true; plane.boost = false; return; }   // a stop with people: she stands still
+    plane.brake = !auto && !own && !mission.hands && input.brake; plane.boost = !auto && !own && !mission.hands && input.boost;
   };
+  // Where the main wheels touch, and what they roll on (a strip that floats on the sea is a wooden deck).
+  const wheelsOf = P => [1.45, -1.45].map(z => V3(P.p).addScaledVector(V3(P.fwd), 0.9).addScaledVector(V3(P.bup), -1.6).addScaledVector(new THREE.Vector3().crossVectors(V3(P.fwd), V3(P.bup)), z)), landOf = P => { const g = groundOf(V3(P.p)); return g === 'water' ? 'rock' : g; };
+  let rolls = null, exhaust = 0;
   const simStep = () => {
-    if ((streamT = (streamT + 1) % 60) === 0) phys.stream(plane.p.x, plane.p.y, plane.p.z);
-    controls(); plane.preStep(STEP); phys.step(); plane.postStep(STEP); mission.tick(STEP, plane); seen?.step();
+    if ((streamT = (streamT + 1) % 12) === 0) phys.stream(plane.p.x, plane.p.y, plane.p.z, 700, 1);
+    controls(); plane.preStep(STEP); phys.step(); plane.postStep(STEP); if (plane.touchdown) moments.touchdown(wheelsOf(plane), V3(plane.v), plane.touchdown.descent, landOf(plane)); mission.tick(STEP, plane); seen?.step();
   };
   // Fast-forward for automated checks: step the simulation without drawing.
   const ff = sec => { for (let i = 0; i < sec / STEP && !mission.over; i++) simStep(); cam.ready = false; cam.cue('chase'); tAll += sec; };
-  window.__game = { renderer, looks, melt, landShadow, plane, get mission() { return mission; }, missions, go, rocket, journey, cards, progress, begin, ff, input, trail, world, camera, scene, cam, film, movie, opening, sky, skyPreview, playOpening, endOpening, sound, assets, decor, terrain, night, moon, free, explore, get pv() { return pv; }, get state() { return state; }, get indoors() { return indoors; }, set pilot(on) { auto = on; rocket.auto = on; } };
+  window.__game = { renderer, gate, looks, melt, landShadow, plane, get mission() { return mission; }, missions, go, rocket, journey, cards, progress, begin, ff, input, trail, world, camera, scene, cam, film, movie, quiet, skyPath, easy, flyAs, LANG, pause, falls, moments, opening, sky, skyPreview, playOpening, endOpening, sound, assets, decor, terrain, night, moon, free, explore, get pv() { return pv; }, get state() { return state; }, get indoors() { return indoors; }, set pilot(on) { auto = on; rocket.auto = on; } };
 
   // ---------- Loop ----------
-  let last = performance.now(), tAll = 0, replay = false;
+  let last = performance.now(), begun = Infinity, tAll = 0, replay = false, through = false;
   const ex = new THREE.Vector3(), tmp = new THREE.Vector3(), q = new THREE.Quaternion();
   // The graphics can be gone at any moment, even in the middle of a picture (see `wait` below). Such a picture is left out, and the loop goes on until they are back.
   const gone = () => renderer.getContext().isContextLost();
@@ -366,29 +425,31 @@ async function boot() {
     requestAnimationFrame(frame);
   }
   function picture(now) {
-    const dt = Math.min(0.05, (now - last) / 1000); last = now;
-    const shot = movieLive(); if (state === 'map') { window.__game.drawn = true; return; }   // paper only: the planet rests
-    const flight = state === 'rocket';
+    const dt = melt.held || !window.__game.drawn && now - begun < 8000 ? 1e-4 : Math.min(0.05, (now - last) / 1000); last = now;   // behind the old picture nothing goes on until the new place can be seen
+    gate.open(); const shot = movieLive(); if (state === 'map') { window.__game.drawn = true; return; }   // paper only: the planet rests
+    const flight = state === 'rocket'; phone.tick(dt); book.tick(dt); phone.auto = book.auto = auto;
+    if (state === 'flying' && !paused && !free.active) { narrator.tick(dt); if (later && narrator.over) tell(later); }
     if (flight) tAll += rocket.update(dt);
     if (state === 'flying' && !paused && !free.active) {
       if (!mission.over) {
         input.update(dt);
-        acc += dt;
+        acc += dt * (mission.slow ?? 1);   // slower while two pictures lie side by side (view/trips/usa.js)
         while (acc >= STEP) { simStep(); acc -= STEP; if (mission.over) break; }
-      } else if (mission.fail && !endShown && now - failAt > 1400) {
+      } else if (mission.fail && !endShown && now - failAt > (moments.wreck?.kind === 'fall' ? 4500 : 1800)) {
         endShown = true;
-        cards.fail({ step: stepOf(stepId), title: mission.title, ...mission.fail, onRetry: mission.checkpoint ? () => begin(true) : null, onRestart: () => begin(false), onMap: () => go(home()) });
+        cards.fail({ step: stepOf(stepId), who: mission.who || 'beto', ...mission.fail, title: tr(mission.title), stamp: tr(mission.fail.stamp), why: tr(mission.fail.why), own: quiet.on, onRetry: mission.checkpoint ? () => begin(true) : null, onRestart: () => begin(false), onMap: () => go(home()) });
       }
       tAll += dt;
     }
     const real = (seen ||= drawnPlane(plane)).at(acc / STEP);   // where it is now, not at the last physics step: or it trembles
     mission.blend = acc / STEP; mission.paused = paused || free.active; const past = state === 'flying' && !free.active && mission.past, P = past ? mission.view.pose(mission, real) : real;   // past: Match Day shows the last seconds again
     if (state === 'flying' && !free.active && !mission.over && mission.pace && !params.has('time')) space.t = tOfClock(355, mission.hour);   // its day waits for a slow flyer
-    if (!!past !== replay) { replay = !!past; document.body.classList.toggle('replay', replay); document.body.classList.toggle('cinema', replay || film.live); $('replay').querySelector('span').textContent = coarse ? 'Tap to go on' : 'Space to go on'; if (!replay) { mission.view.filming = false; cam.fit(camera.aspect); cam.ready = false; cam.cue('chase'); } }
+    if (!!past !== replay) { replay = !!past; document.body.classList.toggle('replay', replay); document.body.classList.toggle('cinema', replay || film.live); $('replay').querySelector('b').textContent = tr({ es: 'Repetición', en: 'Replay' }); $('replay').querySelector('span').textContent = coarse ? tr({ es: 'Tocá para seguir', en: 'Tap to go on' }) : tr({ es: 'Espacio para seguir', en: 'Space to go on' }); if (!replay) { mission.view.filming = false; cam.fit(camera.aspect); cam.ready = false; cam.cue('chase'); } }
     pv.group.position.set(P.p.x, P.p.y, P.p.z);
     pv.group.quaternion.set(P.q.x, P.q.y, P.q.z, P.q.w);
     pv.animate(P, dt);   // ailerons, elevator and rudder follow the controls
-    if (mission.fail && state !== 'rocket') pv.group.scale.set(1, 0.8, 0.92);
+    if (mission.fail && state !== 'rocket') { if (moments.wreck?.kind === 'ground') pv.group.scale.set(1, 0.8, 0.92); if (!past) moments.pose(pv.group); }
+    if (!paused) moments.step(dt);
     mission.animate?.(tAll, dt, P, camera);
 
     // Animation: propeller, wind pump, flag, hoops, clouds and puffs.
@@ -398,13 +459,13 @@ async function boot() {
       if (pv.blades) { pv.blades.rotation.x += (plane.rpm / 60) * Math.PI * 2 * dt * 0.21 + dt * 3; pv.disc.material.opacity = clamp((plane.rpm - 900) / 2200, 0, shot ? 0.2 : 0.4); }
       for (const s of world.spin) s.obj.rotation[s.axis || 'z'] -= s.rate * dt * 2;
       world.flag?.wave(tAll);
-      world.rings.forEach(g => { if (g.state !== 'hit') { g.mesh.matrix.copy(g.base); g.mesh.matrix.multiply(new THREE.Matrix4().makeRotationX(Math.sin(tAll * 2.4) * 0.05)); } });
+      world.rings.forEach(g => { if (g.state !== 'hit') { g.mesh.matrix.copy(g.base); g.mesh.matrix.multiply(new THREE.Matrix4().makeRotationX(Math.sin(tAll * 2.4) * 0.05)); } else if (g.pop < 1.5) { g.pop += dt; const s = 1 + 0.09 * Math.exp(-4 * g.pop) * Math.sin(g.pop * 22); g.mesh.matrix.copy(g.base).multiply(new THREE.Matrix4().makeScale(1, s, s)); } });
       puffs.step(pdt);
       world.seaTime.value = tAll;
       // The smoke trail: separate fluffy puffs that drop away below and behind the plane, spaced so the
       // world shows between them. Puffs near the camera or in its line of sight to the plane fade out.
       trailT -= dt;
-      if (state === 'flying' && !free.active && !mission.over && !past && !plane.contact.wheel && plane.agl > 3 && plane.spool > 0.25 && trailT <= 0) {
+      if (state === 'flying' && !free.active && !mission.over && !past && !mission.noTrail && !plane.contact.wheel && plane.agl > 3 && plane.spool > 0.25 && trailT <= 0 && !(plane.cfg.jet && plane.alt > 300)) {   // a jet above the clouds leaves nothing until its long white trail begins (view/jetView.js)
         trailT = Math.max(0.12, 9 / Math.max(plane.speed, 1));   // about one puff every 9 m
         const f = P.fwd, u = P.bup, w = P.up;
         tmp.set(P.p.x - f.x * 3.6 - u.x * 0.9, P.p.y - f.y * 3.6 - u.y * 0.9, P.p.z - f.z * 3.6 - u.z * 0.9);
@@ -416,16 +477,16 @@ async function boot() {
       if (state === 'flying' && !free.active && !mission.over && !past) {
         const f = P.fwd, u = P.bup;
         ex.set(P.p.x + f.x * 2.4 - u.x * 0.55, P.p.y + f.y * 2.4 - u.y * 0.55, P.p.z + f.z * 2.4 - u.z * 0.55);
-        if (plane.spool > 0.04 && fxr() < 0.22) {
+        if (!plane.cfg.jet && (exhaust = Math.min(1.5, plane.spool > 0.04 ? exhaust + dt * 13 : 0)) >= 1) {   // as many puffs a second at any frame rate (the jet has its fire instead: view/jetTail.js)
+          exhaust--;
           const cough = plane.misfire > 0 || plane.engine < 0.6 || plane.temp > 245 || plane.wear > 0.2;
           tmp.set(-f.x * 4 + plane.v.x * 0.3, -f.y * 4 + plane.v.y * 0.3, -f.z * 4 + plane.v.z * 0.3);
           puffs.spawn(ex, tmp, cough ? '#8f8a86' : '#ece6da', cough ? 0.26 : 0.1 + plane.spool * 0.06, 0.55, cough ? 1.4 : 1.1);
         }
-        if (plane.contact.wheel && plane.speed > 7 && fxr() < 0.12) {
-          const up = P.up;
-          tmp.set(P.p.x - up.x * 1.6 + f.x * 0.9, P.p.y - up.y * 1.6 + f.y * 0.9, P.p.z - up.z * 1.6 + f.z * 0.9);
-          puffs.spawn(tmp, new THREE.Vector3(-plane.v.x * 0.15 + up.x * 2, -plane.v.y * 0.15 + up.y * 2, -plane.v.z * 0.15 + up.z * 2), '#e8dcc0', 0.2 + fxr() * 0.25, 0.5, 1.2);
-        }
+        if (plane.contact.wheel && plane.speed > 7) moments.roll(dt, wheelsOf(P), V3(plane.v), rolls ||= landOf(plane)); else rolls = null;
+        // Low over the water, the sand or the snow; and through a waterfall's spray.
+        if (plane.agl < 9 && !plane.contact.wheel) { if ((overT -= dt) < 0) { overT = 0.12; over = groundOf(pv.group.position); } skimming = moments.skim(dt, pv.group.position, V3(plane.v), over, plane.agl); } else skimming = 0;
+        if ((drenched -= dt) < 0 && falls.touch(pv.group.position)) { drenched = 1.2; moments.drench(pv.group.position.clone(), V3(plane.v)); sound.play('splash', 0.35, 1.5); }
       }
       if (state === 'flying') engineCam.frame(plane, free.active ? 0 : pdt);
     }
@@ -439,22 +500,24 @@ async function boot() {
       sky.tick(tAll); free.update(dt); xcard.update(dt);   // the clock first: the camera rides along with the Moon
     } else if (state === 'garage') { tAll += dt; space.t -= dt * 0.96; indoors.frame(dt, tAll);   /* in here the sun all but stands still */   // the garage and its lessons (src/garage)
     } else if (state === 'opening') {
-      opening.update(dt * (opening.rate || 1)); if (tilt > 0) { tilt = Math.max(0, tilt - dt * 0.7); turnAway(tilt * tilt * (3 - 2 * tilt)); } if (opening.t >= HAND_OVER) endOpening();
+      opening.update(dt * (opening.rate || 1)); if (tilt > 0) { tilt = Math.max(0, tilt - dt * 0.7); turnAway(tilt * tilt * (3 - 2 * tilt)); } if (!opening.quick && !paper && opening.t >= PAPER) paperPlane(); if (opening.t >= HAND_OVER) endOpening();
       const t = opening.t, on = opening.quick ? [] : CAPTIONS.filter(([a, b]) => t >= a && t < b);
       $('ctitle').className = on.some(c => c[3] === 'title') ? 'on' + (on.some(c => c[3] === 'sub') ? ' sub' : '') : '';
-      const note = on.find(c => c[3] === 'note'), el = $('caption');
-      if (note && el.textContent !== note[2]) { el.textContent = note[2]; }
+      narrator.tick(dt); const note = on.find(c => c[3] === 'tell'), el = $('caption');
+      if (note && el.dataset.id !== note[2]) { el.dataset.id = note[2]; el.innerHTML = `${face('beto')}<span>${narrator.say(note[2])}</span>`; }
       el.classList.toggle('on', !!note);
     } else if (state === 'title') { opening.update(opening.t < 5 ? dt * 0.15 : 0); turnAway(1); }   // the Earth stands above the title card, on a sideways phone beside it
     else if (past) mission.view.film(mission, camera, dt, P);
+    else if (state === 'flying' && (through = mission.view?.eye?.(mission, camera, dt, P))) { if (through !== 'keep') cam.ready = false; }   // a flight that looks through a camera of its own (view/trips/aurora.js; 'keep': it moves the ordinary one along itself, usa.js)
     else if (shot) {   // whatever goes wrong with the film, the flight goes on, with the normal camera
       try { film.update(paused ? 0 : dt, P, pv.group.position, () => mission.target()); document.body.classList.toggle('steer', film.steering); if (!Number.isFinite(camera.position.x + camera.quaternion.x)) throw new Error('no place for the camera'); }
       catch (e) { console.error('movie camera:', e); movie(false); movieLive(); cam.update(dt, P); }
     }
-    else { cam.high = state === 'flying' && plane.cfg?.jet && !plane.lit && !plane.contact.wheel ? smooth(640, 860, plane.alt) : 0; cam.tow = state === 'flying' && !mission.over && mission.towCam ? mission.towCam(camera.aspect) : null; cam.update(dt, P); }   // the jet's fire is out and it coasts: look down at the round Earth
+    else { cam.toward = quiet.on && !mission.over && !mission.busy ? mission.skyWay?.aim : null; cam.high = state === 'flying' && plane.cfg?.jet && !plane.lit && !plane.contact.wheel ? smooth(1.0, 1.3, plane.alt / plane.cfg.outAlt) : 0; cam.tow = state === 'flying' && !mission.over && mission.towCam ? mission.towCam(camera.aspect) : null; cam.update(dt, moments.wreck && !past ? Object.create(P, { p: { value: pv.group.position } }) : P); }   // the jet's fire is out and it coasts: look down at the round Earth
     if (shake > 0) { shake -= dt; camera.position.x += (fxr() - 0.5) * shake; camera.position.y += (fxr() - 0.5) * shake; camera.position.z += (fxr() - 0.5) * shake; }
+    const lit = quiet.on && state === 'flying' && !free.active && !past; skyPath.show(lit); if (lit && !paused) skyPath.update(dt, P, mission, camera, mission.goalAfter?.()); if (quiet.on && mission === missions.m1) world.rings.forEach((r, i) => { r.mesh.visible = !mission.school && i < mission.next + 2 && (i >= mission.next || r.state === 'hit' && r.pop < 1.5 || r.state === 'miss' && i === mission.next - 1); });   // only the next ones: the hoops of the way home stand right beside those of the way out
     if (!flight && state !== 'garage') arrows.update(P, camera.position);
-    terrain.update(camera.position);
+    terrain.update(camera.position); falls.update(dt, camera.position, world.sunDir); sound.loopTo('falls', paused || !['flying', 'title', 'rocket'].includes(state) ? 0 : 0.42 * falls.near, 1, 0.25);
     const calt = camera.position.length() - R;
     const far = Math.max(9000, calt + 2 * R + 6000), near = state === 'garage' ? indoors.near : flight && rocket.near ? rocket.near : Math.max(0.4, Math.min(calt * 0.02, camera.position.distanceTo(P.p) - 6.5));   // a far-off camera needs a far near plane, or sea and sea floor flicker; but it must not cut the plane open
     if (camera.far !== far || camera.near !== near) { camera.far = far; camera.near = near; camera.updateProjectionMatrix(); }
@@ -473,9 +536,9 @@ async function boot() {
 
     if (state === 'flying') {
       hud.update(plane, mission, input);
-      hud.aim(P, mission.over ? null : mission.target(), camera, tmp);
+      if (!quiet.on) hud.aim(P, mission.over ? null : mission.target(), camera, tmp); else if (!paused && !free.active) { quiet.over(hud.place, mission); quiet.update(dt, P, mission, camera, tmp, !narrator.over); }
       if (!mission.over) {
-        if (bestMoment[stepId]?.()) photo();
+        if (bestMoment[stepId] ? bestMoment[stepId]() : mission.best?.(plane)) photo();
         // Thin air: up high the engine can't get enough air and starts to cough. Say so once, then give the
         // mission note back when the plane is low enough to breathe again.
         thinT = plane.starving ? Math.min(thinT + dt, 2) : Math.max(thinT - dt, 0);
@@ -484,24 +547,26 @@ async function boot() {
         if (a !== alertCand) { alertCand = a; alertT = 0; } else alertT += dt;
         if (alertCand !== alert && alertT > (alertCand ? 0.4 : 0.8)) {
           alert = alertCand; thin = !!alert;
-          if (alert) { hud.note(ALERTS[alert]()); if (alert !== 'thin' && alert !== 'bend') sound.play('click', 0.6); }
-          else if (lastNote) hud.note(lastNote);
+          if (quiet.on) quiet.warn(alert); else if (alert) { hud.note(ALERTS[alert]()); if (alert !== 'thin' && alert !== 'bend') sound.play('click', 0.6); }
+          else if (lastNote) hud.note(lastNote, lastWho);
         }
         sound.engine(plane.rpm, plane.spool, plane.speed, !paused && !free.active, film.live ? film.sound : undefined);
         // The ground below: birdsong over land, surf over water.
         const u = plane.up, low = 1 - smooth(25, 110, plane.agl), wet = heightDir(u.x, u.y, u.z) < WATER;
-        const quiet = paused || free.active;
-        sound.ambience(wet || quiet ? 0 : low, wet && !quiet ? low : 0);
+        const still = paused || free.active;
+        sound.ambience(wet || still ? 0 : low * (1 - falls.near), still || !wet ? 0 : low * (1 - 0.6 * falls.near) + 0.8 * skimming);
       }
     }
     night.update(camera, world.sunDir, renderer);
     landShadow.update(camera, world.sunDir, now / 1000, R);   // the mountains' own shadows (farShadow.js)
     if (!flight) { moon.eager = free.active; moon.update(camera, dt); }   // rocket flights draw their own Moon
+    gate.work();   // what will be needed soon, drawn ahead
     looks.render(scene, camera);
     if (!flight && moon.on) looks.overlay(moon.scene, moon.cam, { vac: 1 });
+    if (state === 'flying' && !free.active) mission.view?.after?.(renderer, camera);   // … and what it does with the finished picture
     if (state === 'flying' && !free.active && !film.live) engineCam.draw(world.sunDir);
     if (flight) rocket.draw();   // in space: the ship, the Moon and whatever floats about, in front of the planet
-    album.tick(renderer.domElement); melt.tick(); window.__game.drawn = true;   // until then index.html mends a mix of old and new files (`mend`)
+    album.tick(renderer.domElement); gate.tick(melt.held || !window.__game.drawn ? Infinity : 1); melt.tick(); if (!window.__game.drawn && !gate.was) { window.__game.drawn = true; forgetful(); }   // until then index.html mends a mix of old and new files (`mend`)
   }
 
   // Out of sight: no sound, and a flight waits on its pause card until the player is back. A phone may put the sound to sleep by itself (a call): the next tap wakes it.
@@ -531,8 +596,8 @@ async function boot() {
     import('./view/landPanel.js').then(m => m.landPanel({ free, explore, terrain, sky })).catch(e => console.error(e));
   }
   // Title screen backdrop: the tiny Earth from space, turning slowly.
-  opening.t = 0; opening.update(0);
-  requestAnimationFrame(frame); requestAnimationFrame(() => requestAnimationFrame(() => $('loading')?.remove()));   // the loading card stays until the first picture is there: its shaders take a moment
+  if (state !== 'opening') opening.t = 0; opening.update(0);
+  requestAnimationFrame(frame); begun = performance.now(); const shown = () => { if (window.__game.drawn || performance.now() - begun > 8000) $('loading')?.remove(); else requestAnimationFrame(shown); }; requestAnimationFrame(shown);   // the loading card stays until the first picture is there and complete: its shaders take a moment
 
   // Installed as an app, the game fetches the rest of its files in the background, so that it also plays without a network (sw.js).
   try {

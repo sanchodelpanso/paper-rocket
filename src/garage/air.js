@@ -11,6 +11,7 @@
 // The wind: GLSL `vec4 wind(vec3 p)`, p in the overlay's frame (metres); xyz: velocity in metres a second, w: push, the pressure
 // against calm air (1: stopped air presses hardest, 0: calm, negative: thin fast air), +10 where the air is muddled (a stall's wake).
 import * as THREE from 'three';
+import { gate } from '../view/gate.js';
 
 const rgb = h => { const n = new THREE.Color(h).getHex(); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };   // a colour as it shows on screen
 export const PUSH_GLSL = /* glsl */`
@@ -49,7 +50,7 @@ export class Overlay {
     this.own = own; this.renderer = renderer; this.looks = looks; this.world = scene; this.scene = new THREE.Scene(); this.scene.matrixWorldAutoUpdate = false;
     this.root = new THREE.Group(); this.root.matrixAutoUpdate = false; this.root.matrix.copy(matrix); this.items = new Set(); this.home = null;
     this.u = { tDepth: { value: null }, uOver: { value: 1 }, uRes: { value: new THREE.Vector2(1, 1) }, uZ: { value: new THREE.Vector2(0.1, 100) }, uOff: { value: new THREE.Vector2() } };
-    this.draw = (r, camera, q) => { if (!this.items.size || !this.root.visible) return; this.u.tDepth.value = q.depth; this.u.uOff.value.set(q.x || 0, q.y || 0); this.u.uRes.value.set(q.width, q.height); this.u.uZ.value.set(camera.near, camera.far); const a = r.autoClear; r.autoClear = false; for (const x of this.items) x.before?.(r, camera, q); r.render(this.scene, camera); r.autoClear = a; };
+    this.draw = (r, camera, q) => { if (!this.items.size || !this.root.visible) return; this.u.tDepth.value = q.depth; this.u.uOff.value.set(q.x || 0, q.y || 0); this.u.uRes.value.set(q.width, q.height); this.u.uZ.value.set(camera.near, camera.far); const a = r.autoClear; r.autoClear = false; gate.through(() => { for (const x of this.items) x.before?.(r, camera, q); r.render(this.scene, camera); }); r.autoClear = a; };
     const g = this.quad = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3))); g.frustumCulled = false; this.qs = new THREE.Scene(); this.qs.add(g); this.qc = new THREE.Camera();
     // A phone may take the graphics away while the game is in the background, and give them back empty: what lives in textures (air, smoke, gas) then starts afresh.
     this.solvers = new Set(); this.back = () => { for (const x of this.items) x.reset?.(); for (const s of this.solvers) s.fresh = true; }; renderer.domElement.addEventListener('webglcontextrestored', this.back);
@@ -65,6 +66,8 @@ export class Overlay {
   material(vertexShader, fragmentShader, uniforms, extra = {}) {
     return new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, transparent: true, depthWrite: false, depthTest: !this.u.uOver.value, side: THREE.DoubleSide, toneMapped: false, uniforms: { ...this.u, ...uniforms }, vertexShader: vertexShader.replace('/*ribbon*/', RIBBON), fragmentShader: `precision highp float; out vec4 col;\n${SEEN}\n${PUSH_GLSL}\n${fragmentShader}`, ...extra });
   }
+  // Are the shaders of a simulation ready? Until then it does not begin (view/gate.js). list: [material, a target it will draw into], …
+  able(list) { const n = gate.left; gate.through(() => { for (const [m, t] of list) this.run(m, t); }); return gate.left === n; }
   // Run a shader over a texture (one step of the particles).
   run(material, target, view = null) {
     const r = this.renderer, a = r.autoClear, t = r.getRenderTarget(), s = r.shadowMap.autoUpdate; r.autoClear = false; r.shadowMap.autoUpdate = false; this.quad.material = material;
@@ -110,7 +113,7 @@ export class Flecks {
   }
   reset() { this.fresh = true; }
   update(dt) {
-    if (dt <= 0 && !this.fresh) return; const u = this.u, fx = this.fx; let left = Math.min(dt, 0.1); const n = Math.max(1, Math.ceil(left / 0.02));
+    if (dt <= 0 && !this.fresh || !(this.able ||= this.fx.able([[this.step, this.b], [this.copy, this.trail]]))) return; const u = this.u, fx = this.fx; let left = Math.min(dt, 0.1); const n = Math.max(1, Math.ceil(left / 0.02));
     for (let k = 0; k < n; k++) {
       u.uDt.value = left / n; u.uFrame.value = this.frame = (this.frame + 1) >>> 0; u.uReset.value = this.fresh ? 1 : 0; u.tPos.value = this.a.textures[0]; fx.run(this.step, this.b); const t = this.a; this.a = this.b; this.b = t;
       this.acc += left / n; if (this.fresh || this.acc > this.len) { this.acc = this.fresh ? 0 : Math.min(this.acc - this.len, this.len); const all = this.fresh ? this.K : 1; for (let i = 0; i < all; i++) { u.tPos.value = this.a.textures[0]; this.copy.uniforms.uAt.value = this.head; fx.run(this.copy, this.trail, [0, this.head * this.size[1], this.size[0], this.size[1]]); this.head = (this.head + 1) % this.K; } }
@@ -153,7 +156,7 @@ export class Smoke {
   }
   reset() { this.fresh = true; }
   update(dt) {
-    if (dt <= 0 && !this.fresh) return; const u = this.u, fx = this.fx, left = Math.min(dt, 0.1), n = Math.max(1, Math.ceil(left / 0.02));
+    if (dt <= 0 && !this.fresh || !(this.able ||= this.fx.able([[this.step, this.b]]))) return; const u = this.u, fx = this.fx, left = Math.min(dt, 0.1), n = Math.max(1, Math.ceil(left / 0.02));
     for (let k = 0; k < n; k++) {
       const h = left / n; u.uDt.value = h; this.acc += h; let born = 0; while (this.acc >= this.every && born < 8) { this.acc -= this.every; born++; } this.head = (this.head + born) % this.W;
       u.uHead.value = this.head; u.uNew.value = this.on ? born : -born; u.uAcc.value = this.acc; u.uReset.value = this.fresh ? 1 : 0; u.tPos.value = this.a.textures[0]; fx.run(this.step, this.b); const t = this.a; this.a = this.b; this.b = t; this.fresh = false;
